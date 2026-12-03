@@ -1,18 +1,18 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { mark3DStale } from './three-state.js?v=20261203-build778';
-import { currentLanguage, volume, filterRebuildTimer, sourceVolume, setFilterRebuildTimer, incFilterRebuildRevision, setVolume, filterRebuildRevision, filterOrder, setDeferAutomatic3D, setMemoryGpuPreviewActive, incSourceRenderRevision } from './state.js?v=20261203-build778';
-import { clearMemoryFilterPreviewCache, applyCpuFilter } from './rebuild-3d.js?v=20261203-build778';
-import { scheduleSourceMprWarmup, renderPlane, renderAll } from './mpr-render.js?v=20261203-build778';
-import { setProcessingBusy } from './busy.js?v=20261203-build778';
-import { planes, footer, gaussianStrength, spatialPasses, smoothingType, spikeHoleStrength, spikeHoleThreshold, nlmStrength, nlmSearchRadius, nlmPatchRadius, anisotropicStrength, anisotropicIterations, sigmoidStrength, sigmoidCenter, sigmoidWidth, bilateralStrength, bilateralSpatial, bilateralIntensity, bilateralPasses, tvWeight, tvIterations, unsharpRadius, unsharpAmount, unsharpThreshold, gaussianBtn, spikeHoleBtn, nlmBtn, anisotropicBtn, sigmoidBtn, bilateralBtn, tvBtn, unsharpBtn, resetFilterBtn, mainViewSlot, filterControlList, filterAddButton, filterAddSelect, anisotropicKappa, tvEps } from './ui-shell.js?v=20261203-build778';
-import { planeRenderRevision, sourceFilterStages, filterState, sourceFilterRuntime } from './source-filters.js?v=20261203-build778';
-import { gpuFilterRuntime, gpuStagesSupported, setGpuComputeBackend } from './gpu-compute.js?v=20261203-build778';
-import { tr } from './i18n.js?v=20261203-build778';
-import { FILTER_UNITS, isValidUnitValue, unitScaleFor, scaledUnitDef } from './filter-units.js?v=20261203-build778';
-import { refreshGpuVolumeData } from './gpu-volume-data.js?v=20261203-build778';
-import { render3D } from './surface-build.js?v=20261203-build778';
-import { SEGMENT_PRESET_ORDER, segmentState, segmentHasProcessedMask } from './segments.js?v=20261203-build778';
+import { mark3DStale } from './three-state.js?v=20261203-build780';
+import { currentLanguage, volume, filterRebuildTimer, sourceVolume, setFilterRebuildTimer, incFilterRebuildRevision, setVolume, filterRebuildRevision, filterOrder, setDeferAutomatic3D, setMemoryGpuPreviewActive, incSourceRenderRevision } from './state.js?v=20261203-build780';
+import { clearMemoryFilterPreviewCache, applyCpuFilter } from './rebuild-3d.js?v=20261203-build780';
+import { scheduleSourceMprWarmup, renderPlane, renderAll } from './mpr-render.js?v=20261203-build780';
+import { setProcessingBusy } from './busy.js?v=20261203-build780';
+import { planes, footer, gaussianStrength, spatialPasses, smoothingType, spikeHoleStrength, spikeHoleThreshold, nlmStrength, nlmSearchRadius, nlmPatchRadius, anisotropicStrength, anisotropicIterations, sigmoidStrength, sigmoidCenter, sigmoidWidth, bilateralStrength, bilateralSpatial, bilateralIntensity, bilateralPasses, tvWeight, tvIterations, unsharpRadius, unsharpAmount, unsharpThreshold, gaussianBtn, spikeHoleBtn, nlmBtn, anisotropicBtn, sigmoidBtn, bilateralBtn, tvBtn, unsharpBtn, resetFilterBtn, mainViewSlot, filterControlList, filterAddButton, filterAddSelect, anisotropicKappa, tvEps } from './ui-shell.js?v=20261203-build780';
+import { planeRenderRevision, sourceFilterStages, filterState, sourceFilterRuntime } from './source-filters.js?v=20261203-build780';
+import { gpuFilterRuntime, gpuStagesSupported, setGpuComputeBackend } from './gpu-compute.js?v=20261203-build780';
+import { tr } from './i18n.js?v=20261203-build780';
+import { FILTER_UNITS, isValidUnitValue, unitScaleFor, scaledUnitDef } from './filter-units.js?v=20261203-build780';
+import { refreshGpuVolumeData } from './gpu-volume-data.js?v=20261203-build780';
+import { render3D } from './surface-build.js?v=20261203-build780';
+import { SEGMENT_PRESET_ORDER, segmentState, segmentHasProcessedMask } from './segments.js?v=20261203-build780';
 export const FILTER_CATALOG_ORDER=['spikeHole','nlm','anisotropic','gaussian','sigmoid','bilateral','tv','unsharp'];
 export const liveFilterState={timer:null,base:null,key:null};
 export function renderFilterOrder(){
