@@ -44,6 +44,7 @@ describe('partFieldSet on a worker (runPartSet)', () => {
     const got = await runPartSet([A, B, lone]), want = await partFieldSet([A, B, lone], localRun);
     same(got.body.data, want.body.data); got.parts.forEach((p, i) => same(p.data, want.parts[i].data)); expect(got.parts[2].data).toBe(lone.data);
     expect(await runPartSet([])).toBe(null);
+    expect(Object.keys(got.tm).every(k => ['J', 'L', 'F'].includes(k) && got.tm[k].n > 0 && got.tm[k].ms >= 0)).toBe(true); // the part log's breakdown of the set (tasks by kind: count and ms)
   }, 60000);
 });
 
@@ -112,6 +113,7 @@ describe('runPartSet on real threads: the tasks of a group on a pool', () => {
       const got = await runPartSet([A, B, Cc, codesOf(lone)]);
       expect(pick(got)).toEqual(pick(want)); expect(got.own.map(o => o.p)).toEqual([3]); same(got.own[0].data, lone.data);
       expect(made.filter(r => r === 'set').length).toBe(1); expect(made.filter(r => r === 'task').length).toBeGreaterThan(1); // the pool had several workers
+      expect(Object.values(got.tm).reduce((a, x) => a + x.n, 0)).toBeGreaterThan(1); // the pool's tasks, timed by kind (the part log's breakdown)
     });
   }, 120000);
   it('a task that fails fails its group only: that group is made unsmoothed (counted), the answer still comes; a set worker that dies is retried by the same path (smoothed, not counted)', async () => {

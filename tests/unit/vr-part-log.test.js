@@ -66,6 +66,31 @@ describe('vr-part-log.js: the lines', () => {
   });
 });
 
+describe('vr-part-log.js: the added numbers (the program copy of a part, the target rate, the auto resolution, the composites left out, the device)', () => {
+  it('a part names the copy of the ordinary program it is drawn by; a row ends with hz / auto / compSkip only when they are given', () => {
+    const s = formatRow(1000, { parts: [{ id: 4, n: true, s: 'done', f: 'hb' }, { id: 1, n: true, s: 'done', f: 'b' }, { id: 2, n: false, s: 'making', f: '' }], hz: 72, auto: true, compSkip: 3.2 });
+    expect(s).toContain('[u4:N/done/hb u1:N/done/b u2:P/making]');
+    expect(s.endsWith(' partBytes=0 hz=72 auto=1 compSkip=3')).toBe(true);
+    expect(formatRow(0, { hz: 90, auto: false, compSkip: 0 }).endsWith(' hz=90 auto=0 compSkip=0')).toBe(true);
+  });
+  it('the header names the parallel compile and the VRL_CLSBOX text when they are given', () => {
+    expect(formatHeader({ prep: { gpu: false, gpuKey: false, allCompiled: false, set: 'R', compiled: [], par: false, clsBox: true, box: true } }, {})).toContain('# prep: gpu=0 gpuKey=0 allCompiled=0 set=R compiled=0 [] par=0 clsBox=1 box=1');
+  });
+  it('vr-view.js gives them, and logs the breakdown of a set and the time of a comparison', () => {
+    const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+    expect(src).toContain('par:parallelCompile(renderer),clsBox:!!clsBoxFragment(),box:!!gpuBox');
+    expect(src).toContain('hz:targetRate(),auto:!VRES[settings.vres],compSkip:compSkips});compSkips=0;');
+    expect(src).toContain('if(cov){q.mesh.visible=false;compSkips++}');
+    expect(src).toContain('if(pair&&pair.on&&pair.mesh.parent&&!pair.comp.visible)compSkips++;');
+    expect(src).toContain("q.nFl=nx?nx.fl:''");
+    expect(src).toContain("f:q.nFl||''");
+    expect(src).toContain("' joint='+k('J')+' label='+k('L')+' smooth='+k('F')");
+    expect(src).toContain("+paTxt())");
+    expect(src).toContain("' cmp='+cmpMs+'ms'");
+    expect(src).toContain("(w.early?'early ':'')");
+  });
+});
+
 describe('vr-part-log.js: the log', () => {
   it('keeps at most 600 rows; events: a 770-sized session is whole, and past 5000 the first 300 stay', () => {
     expect(PART_LOG_MAX_ROWS).toBe(600); expect(PART_LOG_MAX_EVENTS).toBe(5000); expect(PART_LOG_KEEP_EVENTS).toBe(300);
