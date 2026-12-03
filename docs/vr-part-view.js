@@ -6,10 +6,10 @@
 //   - which uniforms the part owns (the rest is the body's by reference: PART_OWN), the target a grip takes (partTargetOf), the part's own box (partBoundsOf), the laser's rule on the CPU (partKeepVoxelOf),
 //   - several parts at once: every part has its own box, uniforms and pose; the tables are patched for all of them (patchRegionLutMany / patchChildLutMany); a part's proxy box is its own bounding box (partProxyBox) and its laser march
 //     runs only inside it (partRayRange), the texts. The way in is the long-press ring (region-ring.js 切り出す / 戻す); the grip stays the body's grab and takes a part only where the laser meets one.
-import { regionLutAlpha } from './region-visibility.js?v=20261127-build776';
-import { boxFromRange } from './vr-content-box.js?v=20261127-build776';
-import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261127-build776';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261127-build776';
+import { regionLutAlpha } from './region-visibility.js?v=20261203-build777';
+import { boxFromRange } from './vr-content-box.js?v=20261203-build777';
+import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261203-build777';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261203-build777';
 
 // ---- the shader block. Spliced into the volume fragment shader once (vr-view.js ${PART_GLSL}, after the hidden-shape block A and BEFORE the an earlier change hide helpers hideAnyOn / hideAt / hideGrad, so that they read the re-pointed functions too), so that no existing line of the shader has to change. Without VRL_PART (every program but the
 // part's) the preprocessor drops all of it: the body's programs are the ones they were. With VRL_PART the two functions the marching loops ask "is this voxel a hidden shape?" (regionHiddenAt / childHiddenAt) are
@@ -608,11 +608,20 @@ export function partFieldDilate(m, fw, fh, fd, r) {
 }
 // do two parts' fields reach each other: is there a voxel in both boxes that lies within r (a cube) of the inside of both (a field is > 0 within PART_FIELD.pad of its part's inside: its box holds nothing outside that)? Parts whose
 // boxes meet but whose fields do not reach each other need no joint field and no seam: they do not touch. -> near(a, b) for indices of `list` ({data (>= 128: the inside), lo, size}), each part's grown inside made once
-export function partFieldNearOf(list, r) {
-  const dil = new Map(), memo = new Map();
-  const dilOf = p => { let d = dil.get(p); if (!d) { const f = list[p], nf = f.size[0] * f.size[1] * f.size[2], ins = new Uint8Array(nf); for (let i = 0; i < nf; i++) ins[i] = f.data[i] >= 128 ? 1 : 0; d = partFieldDilate(ins, f.size[0], f.size[1], f.size[2], r); dil.set(p, d); } return d; };
+// keep = {sig(p) -> the field's signature (its bytes, box, slots, kind: partFieldSigOf), dil: Map, pair: Map, used: Set} (partFieldSet's state.memo): the grown insides and the answers of the pairs are kept from one set to the next by the
+// fields' signatures (the same bytes and box: the same answer), so a pair of parts that did not change is not looked at again; none: as before (this call only)
+export function partFieldNearOf(list, r, keep = null) {
+  const dil = new Map(), memo = new Map(), sg = keep ? list.map((_, p) => keep.sig(p)) : null;
+  const dilOf = p => {
+    let d = dil.get(p); if (d) return d;
+    const kk = sg ? sg[p] + '|' + r : null; if (kk) { d = keep.dil.get(kk); keep.used.add(kk); }
+    if (!d) { const f = list[p], nf = f.size[0] * f.size[1] * f.size[2], ins = new Uint8Array(nf); for (let i = 0; i < nf; i++) ins[i] = f.data[i] >= 128 ? 1 : 0; d = partFieldDilate(ins, f.size[0], f.size[1], f.size[2], r); if (kk) keep.dil.set(kk, d); }
+    dil.set(p, d); return d;
+  };
   return (a, b) => {
     const key = a < b ? a + '|' + b : b + '|' + a; if (memo.has(key)) return memo.get(key);
+    const pk = sg ? (sg[a] < sg[b] ? sg[a] + '#' + sg[b] : sg[b] + '#' + sg[a]) + '|' + r : null;
+    if (pk && keep.pair.has(pk)) { keep.used.add(pk); const v = keep.pair.get(pk); memo.set(key, v); return v; }
     const fa = list[a], fb = list[b], lo = [0, 1, 2].map(k => Math.max(fa.lo[k], fb.lo[k])), hi = [0, 1, 2].map(k => Math.min(fa.lo[k] + fa.size[k], fb.lo[k] + fb.size[k]));
     let hit = false;
     if (hi.every((h, k) => h > lo[k])) {
@@ -622,9 +631,11 @@ export function partFieldNearOf(list, r) {
         for (let x = lo[0]; x < hi[0]; x++) if (da[ia + x] && db[ib + x]) { hit = true; break; }
       }
     }
-    memo.set(key, hit); return hit;
+    memo.set(key, hit); if (pk) { keep.pair.set(pk, hit); keep.used.add(pk); } return hit;
   };
 }
+// a field's signature for the memory of partFieldSet (state.memo): its bytes, box, slots and kind (what the pairs and the groups are made of)
+function partFieldSigOf(f) { return partHash64(f.data) + ':' + f.lo.join(',') + ':' + f.size.join(',') + ':' + (typeof f.mask === 'number' ? f.mask : 15) + ':' + (partIsChild(f) ? 'c' : 'r'); }
 // which parts need their OWN smoothed field: those that are alone on some channel they have (a part in a group on every channel it has is cut by the group's joint field and seams: partFieldSet). Only the boxes, the slots and the kinds
 // are read. fields = [{lo, size, mask, kind}] -> [bool] (one for each part that has a lo and a size, in order)
 export function partFieldNeedsOwn(fields) {
@@ -748,7 +759,12 @@ export async function partFieldSet(fields, run = runPartGroup, opt = PART_FIELD,
     g0.list.forEach((f, p) => { if (f.id != null && !state.rank.has(f.id)) { state.rank.set(f.id, state.next++); fresh.push(p); } });
   }
   const ops = typeof run === 'function' ? partOpsOfRun(run) : run; // the tasks of a group: ops.joint / ops.label / ops.smooth (partOpsOfRun); a function is the whole group at once, as before
-  const near = partFieldNearOf(g0.list, PART_FIELD.pad), groups = partFieldJointGroups(fields, near), ownOut = [];
+  // the memory of the sets made before (with a state only): the grown insides / the answers of the pairs (partFieldNearOf), by the fields' signatures. What is kept is exactly what would be made again from the same
+  // inputs (a pure memory: the same bytes), and only what this set used is kept after it (memoPrune)
+  if (state && !state.memo) state.memo = { dil: new Map(), pair: new Map(), used: new Set() };
+  const mem = state ? state.memo : null, sigs = new WeakMap(), sigOfF = f => { let k = sigs.get(f); if (!k) { k = partFieldSigOf(f); sigs.set(f, k); } return k; };
+  if (mem) mem.used.clear();
+  const near = partFieldNearOf(g0.list, PART_FIELD.pad, mem ? { sig: p => sigOfF(g0.list[p]), dil: mem.dil, pair: mem.pair, used: mem.used } : null), groups = partFieldJointGroups(fields, near), ownOut = [];
   // (c): touch[p] = the part p is new or its field reaches a new part's (near: the rule of the groups: a part that touches it): only those read a new seam / a changed joint field there; the caller keeps the others' fields as they are (vr-view.js partApply).
   // Null when nothing is new (a part left) or every part is (the first set): then every part is taken as made.
   const touch = fresh.length && fresh.length < g0.list.length ? g0.list.map((_, p) => fresh.includes(p) || fresh.some(e => near(p, e))) : null; // ownOut: [{p, data}] the own fields this call smoothed (a field given with plain = true: the unsmoothed bytes, 255 on the part and its skin, 0 elsewhere)
@@ -900,7 +916,9 @@ export async function partFieldSet(fields, run = runPartGroup, opt = PART_FIELD,
     });
   }
   const same = (x, y) => { if (x === y) return true; if (x.length !== y.length) return false; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false; return true; };
+  // (c): a part that is not touched by a new part and whose caller keeps its field (`keep` on the field: vr-view.js partApply puts that field back in place of this one) is not made again: {skipped: true}
   const parts = list.map((f, p) => {
+    if (touch && !touch[p] && g0.list[p].keep) return { skipped: true };
     const nf = f.size[0] * f.size[1] * f.size[2], chans = [], add = src => { let i = chans.findIndex(x => same(x, src)); if (i < 0) { chans.push(src); i = chans.length - 1; } return i; };
     const jOf = new Map(); // slot channel -> its J on the part's box: alone in the channel, the part's own field (the union's bytes there ARE its field: no other part of the channel reaches into its box)
     for (let s = 0; s < 4; s++) { const c = chOf[s]; if (!((g.masks[p] >> s) & 1) || jOf.has(c)) continue; jOf.set(c, grouped[p].has(c) ? jcrops[p].get(c) : f.data); }
@@ -948,6 +966,7 @@ export async function partFieldSet(fields, run = runPartGroup, opt = PART_FIELD,
     return { data: out, lo: f.lo, size: f.size, C: Cp, a, b };
   });
   const a = [0, 1, 2, 3].map(s => [0, 1, 2, 3].map(c => (chOf[s] === c ? 1 : 0))), b = [0, 1, 2, 3].map(s => [0, 1, 2, 3].map(c => (chOf[s] < 0 ? 0 : chOf[s] === c ? 0 : 1)));
+  if (mem) for (const m of [mem.dil, mem.pair]) for (const k of [...m.keys()]) if (!mem.used.has(k)) m.delete(k); // memoPrune: only what this set used is kept for the next one
   return { body: { data, lo, size, C, a, b, mask: un.mask, occ: partBodyOccOf({ data, size, C, a, b }) }, parts, plain, merged, own: ownOut.sort((u, v) => u.p - v.p), touch };
 }
 // n731 perf ③: the voxels the body's cut surely hides, for the distance field of the visible content (vr-hide-field.js: an index source, bit c of a voxel's byte = channel c of the body's field hides it). A voxel counts only when
@@ -1068,15 +1087,15 @@ function partSigOf(x) { return partHash64(x.data) + ':' + x.C + ':' + x.size.joi
 export function partSetWorkerSource(limit = PART_CACHE_BYTES) {
   return ['const PART_SEAM_TIE=' + PART_SEAM_TIE + ';', 'const partBoxesMeet=' + partBoxesMeet.toString() + ';', 'const partIsChild=' + partIsChild.toString() + ';', 'const PART_FIELD=' + JSON.stringify(PART_FIELD) + ';',
     partHash64, partGroupCacheOf, partCachedOps, partSigOf, partOpsOfRun,
-    partFieldOf, partFieldPlain, partGroupLabelOf, partGroupJointOf, partFieldHaloOf, partBodyHidOf, partBodyOccOf, partFieldReach, partFieldDilate, partFieldNearOf, partFieldChannels, partFieldUnion, partFieldPutMax, partFieldTouching, partSeamOrder, partFieldJointGroups, partFieldSet, morph3, euclideanDistanceBytes, hiddenClassBytes, partBakeCls, partBakeOwn, partBakeAlpha, partBakeRun, 'const PART_BAKE_LIB={edt:euclideanDistanceBytes,hidden:hiddenClassBytes};'].map(f => (typeof f === 'string' ? f : f.toString())).join('\n') +
+    partFieldOf, partFieldPlain, partGroupLabelOf, partGroupJointOf, partFieldHaloOf, partBodyHidOf, partBodyOccOf, partFieldReach, partFieldDilate, partFieldNearOf, partFieldSigOf, partFieldChannels, partFieldUnion, partFieldPutMax, partFieldTouching, partSeamOrder, partFieldJointGroups, partFieldSet, morph3, euclideanDistanceBytes, hiddenClassBytes, partBakeCls, partBakeOwn, partBakeAlpha, partBakeRun, 'const PART_BAKE_LIB={edt:euclideanDistanceBytes,hidden:hiddenClassBytes};'].map(f => (typeof f === 'string' ? f : f.toString())).join('\n') +
     '\nconst cache=partGroupCacheOf(' + (+limit || 0) + '),state={rank:new Map(),next:0};let seq=0;const pend=new Map(),rpc=(msg,buf)=>new Promise((res,rej)=>{const id=++seq;pend.set(id,{res,rej});postMessage({...msg,id},[buf])});' +
     '\nconst taskOf=(kind,k,bytes,size,opt)=>{const c=bytes.slice(),o=opt||{};return rpc({rpc:"task",kind,k,bytes:c.buffer,size:[...size],opt:{band:o.band,sigma:o.sigma,margin:o.margin,budget:o.budget}},c.buffer).then(r=>new Uint8Array(r.bytes))};' +
     '\nconst rpcOps={joint:(lab,size,opt)=>taskOf("J",0,lab,size,opt),label:(lab,size,k,opt)=>taskOf("L",k,lab,size,opt),smooth:(codes,size,opt)=>taskOf("F",0,codes,size,opt)};' +
     '\nconst localOps={joint:async(lab,size,opt)=>partGroupJointOf(lab,size,opt),label:async(lab,size,k)=>partGroupLabelOf(lab,size,k),smooth:async(codes,size,opt)=>partFieldOf(codes,size,opt)};' +
     '\nconst noOps={joint:async()=>{throw new Error("plain only")},label:async()=>{throw new Error("plain only")},smooth:async(codes,size,opt,ctx)=>{if(ctx&&ctx.own)return partFieldOf(codes,size,opt);throw new Error("plain only")}};' +
-    '\nonmessage=async e=>{const m=e.data;if(m.reply){const p=pend.get(m.id);pend.delete(m.id);if(p){if(m.ok)p.res(m);else p.rej(new Error(m.message))}return}if(m.clear){cache.clear();state.rank.clear();state.next=0;return}if(m.bake){try{const r=partBakeRun(m.job);postMessage({bake:true,id:m.id,ok:true,lowered:r.lowered,alphaLowered:r.alphaLowered,slots:r.slots,rgba:r.rgba.buffer,c4:r.c4?r.c4.buffer:null},r.c4?[r.rgba.buffer,r.c4.buffer]:[r.rgba.buffer])}catch(err){postMessage({bake:true,id:m.id,ok:false,message:String(err&&err.message||err)})}return}try{const fields=m.fields.map(f=>{const b=new Uint8Array(f.bytes);return f.codes?{data:partFieldPlain(b,f.size),plain:true,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id}:{data:b,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id}});' +
+    '\nonmessage=async e=>{const m=e.data;if(m.reply){const p=pend.get(m.id);pend.delete(m.id);if(p){if(m.ok)p.res(m);else p.rej(new Error(m.message))}return}if(m.clear){cache.clear();state.rank.clear();state.next=0;state.memo=null;return}if(m.bake){try{const r=partBakeRun(m.job);postMessage({bake:true,id:m.id,ok:true,lowered:r.lowered,alphaLowered:r.alphaLowered,slots:r.slots,rgba:r.rgba.buffer,c4:r.c4?r.c4.buffer:null},r.c4?[r.rgba.buffer,r.c4.buffer]:[r.rgba.buffer])}catch(err){postMessage({bake:true,id:m.id,ok:false,message:String(err&&err.message||err)})}return}try{const fields=m.fields.map(f=>{const b=new Uint8Array(f.bytes);return f.codes?{data:partFieldPlain(b,f.size),plain:true,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}:{data:b,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}});' +
     'const stats={hit:0,miss:0},base=m.plainOnly?noOps:m.pool?rpcOps:localOps,set=await partFieldSet(fields,m.plainOnly?base:partCachedOps(cache,stats,base),m.opt,m.plainOnly?null:state);' +
-    'if(!set){postMessage({ok:true,id:m.id,set:null});return}const idx=new Map(fields.map((f,i)=>[f.data,i])),tr=new Set(),pack=x=>{const i=idx.get(x.data);if(i!==undefined&&!fields[i].plain)return{...x,data:null,same:i,sig:partSigOf(x)};tr.add(x.data.buffer);return{...x,sig:partSigOf(x)}};' +
+    'if(!set){postMessage({ok:true,id:m.id,set:null});return}const idx=new Map(fields.map((f,i)=>[f.data,i])),tr=new Set(),pack=x=>{if(x.skipped)return{skipped:true};const i=idx.get(x.data);if(i!==undefined&&!fields[i].plain)return{...x,data:null,same:i,sig:partSigOf(x)};tr.add(x.data.buffer);return{...x,sig:partSigOf(x)}};' +
     'if(set.body.hid)tr.add(set.body.hid.buffer);if(set.body.occ)tr.add(set.body.occ.data.buffer);const body=pack(set.body),parts=set.parts.map(pack),own=set.own.map(o=>{tr.add(o.data.buffer);return o});postMessage({ok:true,id:m.id,set:{body,parts,plain:set.plain,merged:set.merged,own,touch:set.touch,cache:{...stats,...cache.stats()}}},[...tr])}catch(err){postMessage({ok:false,id:m.id,message:String(err&&err.message||err)})}};';
 }
 // partFieldSet on a worker that stays (so that its memory of the groups' answers does) -> {run(fields) -> Promise of {body, parts, plain, merged, own, cache} | null, clear(), dispose()}. A set is partFieldSet's answer, but for
@@ -1101,7 +1120,7 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
       : { joint: tick(partGroupJointOf), label: tick(partGroupLabelOf), smooth: tick((codes, size, op) => partFieldOf(codes, size, op)) };
     const set = await partFieldSet(valid.map(f => (f.data ? f : { ...f, data: partFieldPlain(f.codes, f.size), plain: true })), plainOnly ? ops : partCachedOps(localCache, stats, ops), o, plainOnly ? null : localState);
     if (!set) return null;
-    return { ...set, body: { ...set.body, sig: partSigOf(set.body) }, parts: set.parts.map(x => ({ ...x, sig: partSigOf(x) })), cache: { ...stats, ...localCache.stats() } };
+    return { ...set, body: { ...set.body, sig: partSigOf(set.body) }, parts: set.parts.map(x => (x.skipped ? x : { ...x, sig: partSigOf(x) })), cache: { ...stats, ...localCache.stats() } };
   };
   // ---- the worker
   const spawn = () => {
@@ -1134,7 +1153,7 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
     const fail = m => { if (!over) { finish(); if (cur === st) kill(); rej(new Error(m)); } };
     st.job = { valid, res, rej, finish, fail }; timer = setTimeout(() => fail('part set worker: no answer in ' + timeoutMs + ' ms'), timeoutMs);
     const copies = valid.map(f => (f.data || f.codes).slice());
-    try { st.w.postMessage({ id: 0, fields: valid.map((f, i) => ({ bytes: copies[i].buffer, codes: !f.data, lo: f.lo, size: f.size, mask: f.mask, kind: f.kind, id: f.id })), opt: o, plainOnly, pool: true }, copies.map(c => c.buffer)); } catch (e) { fail('part set worker: ' + (e && e.message || e)); }
+    try { st.w.postMessage({ id: 0, fields: valid.map((f, i) => ({ bytes: copies[i].buffer, codes: !f.data, lo: f.lo, size: f.size, mask: f.mask, kind: f.kind, id: f.id, keep: !!f.keep })), opt: o, plainOnly, pool: true }, copies.map(c => c.buffer)); } catch (e) { fail('part set worker: ' + (e && e.message || e)); }
   });
   const runOne = fields => {
     const valid = validOf(fields);
@@ -1159,7 +1178,7 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
   return {
     bake,
     run(fields) { const p = chain.then(() => runOne(fields)); chain = p.catch(() => {}); return p; },
-    clear() { localCache.clear(); localState.rank.clear(); localState.next = 0; if (cur) { try { cur.w.postMessage({ clear: true }); } catch { /* none */ } } },
+    clear() { localCache.clear(); localState.rank.clear(); localState.next = 0; localState.memo = null; if (cur) { try { cur.w.postMessage({ clear: true }); } catch { /* none */ } } },
     dispose() { gone = true; localCache.clear(); if (cur && cur.job) { const j = cur.job; j.finish(); j.rej(new Error('the runner is closed')); } kill(); }, // a set being made is answered (rejected): whoever waits for it does not wait for ever
   };
 }
@@ -1419,7 +1438,8 @@ export function partBakeStep(b, t, budget, ops) {
   if (!b.patch) return false;
   const [bw, bh, bd] = b.box.size;
   if (!b.srcTex) { b.srcTex = ops.wrap(b.patch.rgba, [bw, bh, bd], 4); if (b.patch.c4 && b.cls4Tex) b.src4Tex = ops.wrap(b.patch.c4, [bw, bh, bd], 1); }
-  const k = Math.max(1, Math.floor(budget / (bw * bh * 4))), z1 = Math.min(bd, b.pz + k), at = [b.box.lo[0], b.box.lo[1], b.box.lo[2] + b.pz];
+  const og = b.org || [0, 0, 0]; // the texture's own origin on the combined grid (a part's box-sized texture, vr-view.js pbStart); none: the texture is the combined grid itself
+  const k = Math.max(1, Math.floor(budget / (bw * bh * 4))), z1 = Math.min(bd, b.pz + k), at = [b.box.lo[0] - og[0], b.box.lo[1] - og[1], b.box.lo[2] + b.pz - og[2]];
   ops.copy(b.srcTex, b.tex, [0, 0, b.pz], [bw, bh, z1], at); if (b.src4Tex) ops.copy(b.src4Tex, b.cls4Tex, [0, 0, b.pz], [bw, bh, z1], at);
   b.pz = z1;
   if (z1 >= bd) { b.ready = true; b.patch = null; ops.drop(b.srcTex); b.srcTex = null; if (b.src4Tex) ops.drop(b.src4Tex); b.src4Tex = null; }
@@ -1442,7 +1462,56 @@ export function partBakeRewrite(b, A, B, budget, ops) {
   if (!d) return { state: 'same', bytes: 0 };
   const c4 = !!(B.c4 && b.cls4Tex), bytes = d.size[0] * d.size[1] * d.size[2] * (c4 ? 5 : 4);
   if (bytes > budget) return { state: 'big', bytes };
-  const at = [b.box.lo[0] + d.lo[0], b.box.lo[1] + d.lo[1], b.box.lo[2] + d.lo[2]], rg = ops.wrap(partBakeCrop(B.rgba, b.box.size, d, 4), d.size, 4), z = c4 ? ops.wrap(partBakeCrop(B.c4, b.box.size, d, 1), d.size, 1) : null;
+  const og = b.org || [0, 0, 0], at = [b.box.lo[0] + d.lo[0] - og[0], b.box.lo[1] + d.lo[1] - og[1], b.box.lo[2] + d.lo[2] - og[2]], rg = ops.wrap(partBakeCrop(B.rgba, b.box.size, d, 4), d.size, 4), z = c4 ? ops.wrap(partBakeCrop(B.c4, b.box.size, d, 1), d.size, 1) : null;
+  ops.copy(rg, b.tex, [0, 0, 0], d.size, at); if (z) ops.copy(z, b.cls4Tex, [0, 0, 0], d.size, at);
+  ops.drop(rg); if (z) ops.drop(z);
+  return { state: 'done', bytes };
+}
+// (b), the box moved (the body's: a new part makes the union of the fields larger / smaller): the texture holds the ORIGINAL everywhere but the old box, where it holds A (the bytes the bound bake was baked to); the new bake is
+// the original everywhere but the new box (b.box), where it is B. The voxels that differ lie in the two boxes only: inside both, A against B; in the old box only, A against the original; in the new box only, the original against B.
+// Their box is written in ONE step (the new box's B, the original elsewhere: what a new texture filled from the original and B holds there), as partBakeRewrite does for the same box: the result is the very bytes of a new texture,
+// voxel for voxel. oldBox = the bound bake's box; orig = {rgba, c4} the combined texture's bytes (t.combo / t.cls4 image data, cdims); A / B as partBakeRewrite's. -> {state, bytes} as partBakeRewrite's
+export function partBakeRewriteMoved(b, oldBox, A, B, orig, cdims, budget, ops) {
+  const nb = b.box, c4 = !!(B.c4 && A.c4 && b.cls4Tex && orig.c4), [W, H] = cdims;
+  if (b.cls4Tex && !c4) return { state: 'big', bytes: Infinity }; // the fourth channel's texture without its bytes on every side: a texture of its own, as before
+  if (orig.rgba.byteOffset % 4 || A.rgba.byteOffset % 4 || B.rgba.byteOffset % 4) return { state: 'big', bytes: Infinity }; // not readable by words: a texture of its own, as before
+  const O32 = new Uint32Array(orig.rgba.buffer, orig.rgba.byteOffset, orig.rgba.length >> 2), O4 = c4 ? orig.c4 : null;
+  const words = (bx, arr) => new Uint32Array(arr.rgba.buffer, arr.rgba.byteOffset, bx.size[0] * bx.size[1] * bx.size[2]);
+  const A32 = words(oldBox, A), B32 = words(nb, B);
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -1, y1 = -1, z1 = -1;
+  // the voxels of box `bx` (its words m32 / c4 bytes m4) against the other side: the box `ob` (o32 / o4) where the row lies in it, the original elsewhere; row by row, by words
+  const scan = (bx, m32, m4, ob, o32, o4) => {
+    const [bw, bh, bd] = bx.size, [lx, ly, lz] = bx.lo;
+    for (let z = 0; z < bd; z++) for (let y = 0; y < bh; y++) {
+      const Y = ly + y, Z = lz + z, i0 = bw * (y + bh * z), g0 = lx + W * (Y + H * Z);
+      const inYZ = Y >= ob.lo[1] && Y < ob.lo[1] + ob.size[1] && Z >= ob.lo[2] && Z < ob.lo[2] + ob.size[2];
+      const sa = inYZ ? Math.max(0, Math.min(bw, ob.lo[0] - lx)) : bw, sb = inYZ ? Math.max(sa, Math.min(bw, ob.lo[0] + ob.size[0] - lx)) : bw; // [sa, sb): the row's voxels inside `ob`
+      const j0 = inYZ ? (lx - ob.lo[0]) + ob.size[0] * (Y - ob.lo[1] + ob.size[1] * (Z - ob.lo[2])) : 0;
+      let f = -1, l = -1;
+      for (let x = 0; x < sa; x++) if (m32[i0 + x] !== O32[g0 + x] || (m4 && m4[i0 + x] !== O4[g0 + x])) { if (f < 0) f = x; l = x; }
+      for (let x = sa; x < sb; x++) if (m32[i0 + x] !== o32[j0 + x] || (m4 && m4[i0 + x] !== o4[j0 + x])) { if (f < 0) f = x; l = x; }
+      for (let x = sb; x < bw; x++) if (m32[i0 + x] !== O32[g0 + x] || (m4 && m4[i0 + x] !== O4[g0 + x])) { if (f < 0) f = x; l = x; }
+      if (f >= 0) { if (lx + f < x0) x0 = lx + f; if (lx + l > x1) x1 = lx + l; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; }
+    }
+  };
+  scan(oldBox, A32, c4 ? A.c4 : null, nb, B32, c4 ? B.c4 : null); // the old box: what the texture holds now against what the new bake holds there (B inside the new box, the original outside it)
+  scan(nb, B32, c4 ? B.c4 : null, oldBox, A32, c4 ? A.c4 : null); // the new box: B against what the texture holds (A inside the old box, the original outside it)
+  if (x1 < 0) return { state: 'same', bytes: 0 };
+  const d = { lo: [x0, y0, z0], size: [x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1] }, n = d.size[0] * d.size[1] * d.size[2], bytes = n * (c4 ? 5 : 4);
+  if (bytes > budget) return { state: 'big', bytes };
+  // the changed box as the new bake holds it: B inside the new box, the original elsewhere
+  const rgba = new Uint8Array(n * 4), r32 = new Uint32Array(rgba.buffer), cc = c4 ? new Uint8Array(n) : null, [dw, dh, dd] = d.size;
+  for (let z = 0; z < dd; z++) for (let y = 0; y < dh; y++) {
+    const Y = y0 + y, Z = z0 + z, i0 = dw * (y + dh * z), g0 = x0 + W * (Y + H * Z);
+    const inYZ = Y >= nb.lo[1] && Y < nb.lo[1] + nb.size[1] && Z >= nb.lo[2] && Z < nb.lo[2] + nb.size[2];
+    const sa = inYZ ? Math.max(0, Math.min(dw, nb.lo[0] - x0)) : dw, sb = inYZ ? Math.max(sa, Math.min(dw, nb.lo[0] + nb.size[0] - x0)) : dw;
+    const j0 = inYZ ? (x0 - nb.lo[0]) + nb.size[0] * (Y - nb.lo[1] + nb.size[1] * (Z - nb.lo[2])) : 0;
+    for (let x = 0; x < dw; x++) {
+      const inB = x >= sa && x < sb;
+      r32[i0 + x] = inB ? B32[j0 + x] : O32[g0 + x]; if (cc) cc[i0 + x] = inB ? B.c4[j0 + x] : O4[g0 + x];
+    }
+  }
+  const og = b.org || [0, 0, 0], at = [x0 - og[0], y0 - og[1], z0 - og[2]], rg = ops.wrap(rgba, d.size, 4), z = cc ? ops.wrap(cc, d.size, 1) : null;
   ops.copy(rg, b.tex, [0, 0, 0], d.size, at); if (z) ops.copy(z, b.cls4Tex, [0, 0, 0], d.size, at);
   ops.drop(rg); if (z) ops.drop(z);
   return { state: 'done', bytes };
