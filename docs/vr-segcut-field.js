@@ -11,8 +11,8 @@
 // createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick), keeps
 // them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one. No worker (or a failed one): state 'error', nothing
 // is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); no unit test of its own (prototype).
-import { euclideanDistanceBytes } from './distance-field.js?v=20261203-build780';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261203-build780';
+import { euclideanDistanceBytes } from './distance-field.js?v=20261203-build782';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261203-build782';
 
 // the field bytes. soft: Uint8Array(n) the cut slot's class bytes (>= 128 inside), kids: Uint8Array(n) the child index's hide byte (G) or null (no child: every voxel of the slot is cut),
 // dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. Self-contained apart from hiddenClassBytes / euclideanDistanceBytes / morph3 (part of the worker's source).
