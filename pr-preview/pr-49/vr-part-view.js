@@ -6,10 +6,10 @@
 //   - which uniforms the part owns (the rest is the body's by reference: PART_OWN), the target a grip takes (partTargetOf), the part's own box (partBoundsOf), the laser's rule on the CPU (partKeepVoxelOf),
 //   - several parts at once: every part has its own box, uniforms and pose; the tables are patched for all of them (patchRegionLutMany / patchChildLutMany); a part's proxy box is its own bounding box (partProxyBox) and its laser march
 //     runs only inside it (partRayRange), the texts. The way in is the long-press ring (region-ring.js 切り出す / 戻す); the grip stays the body's grab and takes a part only where the laser meets one.
-import { regionLutAlpha } from './region-visibility.js?v=20261203-build781';
-import { boxFromRange } from './vr-content-box.js?v=20261203-build781';
-import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261203-build781';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261203-build781';
+import { regionLutAlpha } from './region-visibility.js?v=20261203-build785';
+import { boxFromRange } from './vr-content-box.js?v=20261203-build785';
+import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261203-build785';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261203-build785';
 
 // ---- the shader block. Spliced into the volume fragment shader once (vr-view.js ${PART_GLSL}, after the hidden-shape block A and BEFORE the an earlier change hide helpers hideAnyOn / hideAt / hideGrad, so that they read the re-pointed functions too), so that no existing line of the shader has to change. Without VRL_PART (every program but the
 // part's) the preprocessor drops all of it: the body's programs are the ones they were. With VRL_PART the two functions the marching loops ask "is this voxel a hidden shape?" (regionHiddenAt / childHiddenAt) are
@@ -1479,7 +1479,7 @@ export function partBakeAlpha({ rgba, c4, box, cdims, chan, mask, slots, hide, f
     const d = lib.edt(inside, [bw, bh, bd], scratch);
     for (let i = 0; i < n; i++) if (d[i] < best[i]) best[i] = d[i];
   }
-  const capLo = fresh ? [true, true, true] : [box.lo[0] > 0, box.lo[1] > 0, box.lo[2] > 0], capHi = fresh ? [true, true, true] : [box.lo[0] + bw < cdims[0], box.lo[1] + bh < cdims[1], box.lo[2] + bd < cdims[2]]; // fresh (a part's own texture, partBakeOwn): the box is all there is (zero beyond it), so every face caps the jump
+  const capLo = fresh ? [false, false, false] : [box.lo[0] > 0, box.lo[1] > 0, box.lo[2] > 0], capHi = fresh ? [false, false, false] : [box.lo[0] + bw < cdims[0], box.lo[1] + bh < cdims[1], box.lo[2] + bd < cdims[2]]; // fresh (a part's own texture, partBakeOwn): the box holds all of the part's tissue (partBakeOwn zeroes it outside the field's box, which lies inside this one) and there is none beyond it, so the distance to its seeds is the distance to every surface the part has: no face caps the jump (a jump out of the box lands on zero bytes: no tissue there)
   let lowered = 0;
   for (let z = 0; z < bd; z++) {
     let cz = 255; if (capLo[2]) cz = z; if (capHi[2] && bd - 1 - z < cz) cz = bd - 1 - z;
