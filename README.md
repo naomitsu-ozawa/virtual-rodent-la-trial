@@ -23,6 +23,8 @@
 - ニワトリ胚の心臓（ファロー四徴症モデル）: ニワトリ胚心臓の microCT・ファロー四徴症モデル個体（{mb}）
 - イヌ前肢CT・骨ラベル4クラス付き（名称なし、約9MB）（{mb}）
 - マウス全身 microCT・臓器ラベル付き（{mb}）
+- パラダイスフィッシュ全身 microCT（{mb}）
+- ラット腹部（全体切り出し）: ラット腹部のCT（{mb}）。軟部組織と同じ領域の子セグメントが入っていて、VRで軟部組織全体を切り出して観察できます
 - ラット脳 MRI アトラス（SIGMA）: Wistarラット脳の ex vivo MRI（T2*・90µm）テンプレート。解剖アトラスの222領域を名前なしの子セグメントとして収録（{mb}）
 - ラット腹部（{mb}）
 - マウス腹部（{mb}）
@@ -34,6 +36,8 @@
 - マウス全身・造影（腫瘍）: マウス全身 microCT（造影剤あり）・臓器＋腫瘍ラベル付き（{mb}）
 - ラット内耳 microCT・側頭骨と内耳ラベル付き（{mb}）
 - マウス脳・脳血管: マウス脳の光子計数 microCT・脳血管ラベル付き（{mb}）
+- 骨梁（皮質骨・海綿骨）: 骨梁（{mb}）
+- カミツキガメ全身 CT: カミツキガメ全身（{mb}）
 
 ## VR / AR で観察する
 
@@ -113,6 +117,8 @@ All practice data is bundled with this site.
 - Chick embryo heart (tetralogy of Fallot model): Micro-CT of a chick embryo heart, tetralogy of Fallot model ({mb})
 - Dog forelimb CT with four bone label classes, unnamed ({mb})
 - Mouse whole body: Mouse whole-body micro-CT with organ labels ({mb})
+- Paradise fish whole-body microCT ({mb})
+- Rat abdomen (detachable soft tissue): Rat abdomen CT ({mb}). Includes a child segment covering the whole soft-tissue region, so the soft tissue can be detached as one part in VR
 - Rat brain MRI atlas (SIGMA): Ex vivo MRI (T2*, 90 um) template of a Wistar rat brain (SIGMA). The 222 atlas regions are included as unnamed child segments ({mb})
 - Rat abdomen ({mb})
 - Mouse abdomen ({mb})
@@ -124,6 +130,8 @@ All practice data is bundled with this site.
 - Mouse whole body, contrast-enhanced (tumor): Mouse whole-body contrast-enhanced micro-CT with organ and tumor labels ({mb})
 - Rat inner ear: Rat inner-ear micro-CT with temporal-bone and inner-ear labels ({mb})
 - Mouse brain and cerebrovasculature: Photon-counting micro-CT of a mouse brain with cerebrovascular labels ({mb})
+- Trabecular bone ({mb})
+- Snapping turtle whole-body CT: Snapping turtle, whole body ({mb})
 
 ### Viewing in VR / AR
 
