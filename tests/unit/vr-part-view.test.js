@@ -575,8 +575,8 @@ describe('the ring: 切り出す on the laser\'s target, 戻す on a part', () =
       expect(regionRingItems(st, text, false).filter(i => !/detach/.test(i.id)).every(i => i.enabled === true)).toBe(true);
       expect(regionRingItems(st, text).every(i => i.enabled === true)).toBe(true);
     }
-    expect(src).toContain('ringText(),!pair?.on);');
-    expect(src).toContain("pw.kind==='region'?pw.items.map(i=>i.enabled!==false):pwIds().map(()=>true),pw.kind==='region'&&(pw.items.length===3||pw.items.length===6)");
+    expect(src).toContain('ringText(),!pair?.on,planes.length<MAX_PLANES);');
+    expect(src).toContain("pw.kind==='region'?pw.items.map(i=>i.enabled!==false):pwIds().map(()=>true),pw.kind==='region'&&(pw.items.length===3||pw.items.length===4||pw.items.length===6)");
   });
   it('the existing 色 / 表示 items act as before (the two flags, the stick press); 切り出す writes no flag', () => {
     const calls = [];
