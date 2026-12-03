@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import vm from 'node:vm';
 import { Worker as NodeWorker } from 'node:worker_threads';
-import { PART_FIELD, partFieldBoxOf, partFieldOf, partFieldHaloOf, partFieldReach, partGroupLabelOf, partGroupSeamOf, partFieldNeedsOwn, partFieldSet, partGroupFieldsOf, partSetWorkerSource, runPartSet, createPartSetRunner, runPartGroup, partComputeWorkerSource, partFieldJointGroups, partFieldNearOf } from '../../docs/vr-part-view.js';
+import { PART_FIELD, partFieldBoxOf, partFieldOf, partFieldHaloOf, partFieldReach, partGroupLabelOf, partGroupSeamOf, partFieldNeedsOwn, partFieldSet, partGroupFieldsOf, partSetWorkerSource, runPartSet, createPartSetRunner, runPartGroup, partComputeWorkerSource, partFieldJointGroups, partFieldNearOf, partGroupJointOf, partSlabTasks, partPoolWorkersOf, partOccOf } from '../../docs/vr-part-view.js';
 
 // an earlier change: partFieldSet runs as ONE task on a worker (runPartSet), from the source text of the functions it uses. The text must run with NOTHING but itself (a helper missing
 // from partSetWorkerSource() is a ReferenceError only inside the worker, where the unit tests of partFieldSet never see it): it is run here in a bare context, and its answer is the one partFieldSet gives on this thread.
@@ -11,9 +11,9 @@ const localRun = async (lab, size, nn, opt) => partGroupFieldsOf(lab, size, nn, 
 const same = (a, b) => expect(Array.from(a)).toEqual(Array.from(b));
 const view = x => ({ ...x, data: Array.from(x.data) });
 // what the worker answers to one message, with the context a worker has (postMessage / onmessage, the typed arrays) and nothing else
-const workerAnswers = async (data, ctx) => {
+const workerAnswers = async (data, ctx, src = partSetWorkerSource()) => {
   const out = []; ctx.postMessage = m => out.push(m);
-  vm.runInNewContext(partSetWorkerSource(), ctx);
+  vm.runInNewContext(src, ctx);
   await ctx.onmessage({ data });
   return out;
 };
@@ -346,5 +346,90 @@ describe('the parts a new part touches (set.touch)', () => {
     await ask([{ ...A, id: 1 }, { ...lone, id: 3 }]);
     const s = await ask([{ ...A, id: 1 }, { ...lone, id: 3 }, { ...B, id: 2 }]);
     expect(s.touch).toEqual([true, false, true]);
+  }, 120000);
+});
+
+// P1 / P2 / P3 (the parallel tasks of a set): the seams smoothed beside the joint field, a large smoothing in slabs on several workers, the parts' occupancy made by the set worker. Every one gives the bytes of the computation as it was
+describe('P1: each seam is smoothed as soon as its voxels are known, beside the joint field', () => {
+  const blobsOf = (DIM, seeds) => seeds.map(sd => {
+    const ids = new Uint8Array(DIM[0] * DIM[1] * DIM[2]), lo = [1e9, 1e9, 1e9], hi = [-1, -1, -1];
+    for (let z = 0, k = 0; z < DIM[2]; z++) for (let y = 0; y < DIM[1]; y++) for (let x = 0; x < DIM[0]; x++, k++) if ((x - sd[0]) ** 2 + (y - sd[1]) ** 2 + (z - sd[2]) ** 2 < sd[3] ** 2) { ids[k] = 1; [x, y, z].forEach((v, a) => { lo[a] = Math.min(lo[a], v); hi[a] = Math.max(hi[a], v); }); }
+    const box = partFieldBoxOf({ lo, hi }, DIM), [bw, bh, bd] = box.size, codes = new Uint8Array(bw * bh * bd);
+    for (let z = 0, o = 0; z < bd; z++) for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++, o++) codes[o] = ids[box.lo[0] + x + DIM[0] * (box.lo[1] + y + DIM[1] * (box.lo[2] + z))];
+    return { lo: box.lo, size: box.size, mask: 1, kind: 'child', data: partFieldOf(codes, box.size, PART_FIELD) };
+  });
+  const eqSet = (got, want) => {
+    expect(got.merged).toBe(want.merged); expect(got.plain).toBe(want.plain);
+    same(got.body.data, want.body.data); expect([got.body.C, got.body.lo, got.body.size, got.body.a, got.body.b]).toEqual([want.body.C, want.body.lo, want.body.size, want.body.a, want.body.b]);
+    got.parts.forEach((p, i) => { const w = want.parts[i]; same(p.data, w.data); expect([p.C, p.lo, p.size, p.a, p.b]).toEqual([w.C, w.lo, w.size, w.a, w.b]); });
+  };
+  it('part after part (random blobs, a row of parts): the same bytes as the whole-box computation, and a seam is smoothed before the joint field is answered', async () => {
+    let st = 11; const rnd = () => { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };
+    for (const [DIM, seeds] of [[[52, 52, 52], Array.from({ length: 6 }, () => [12 + rnd() * 28, 12 + rnd() * 28, 12 + rnd() * 28, 5 + rnd() * 5])], [[120, 30, 30], Array.from({ length: 6 }, (_, i) => [10 + 18 * i, 15, 15, 8 + (i % 2)])]]) {
+      const parts = blobsOf(DIM, seeds), s1 = { rank: new Map(), next: 0 }, s2 = { rank: new Map(), next: 0 }, cur = [];
+      let early = 0;
+      for (let i = 0; i < parts.length; i++) {
+        cur.push({ ...parts[i], id: 'p' + i });
+        let smoothed = 0;
+        const ops = { // the joint field answers only after a seam's smoothing has been asked for (or after a while: a group that reads no seam): the smoothing does not wait for it
+          joint: (lab, size, opt) => new Promise(res => { const t0 = Date.now(), go = () => { if (smoothed || Date.now() - t0 > 30) { if (smoothed) early++; res(partGroupJointOf(lab, size, opt)); } else setTimeout(go, 1); }; go(); }),
+          label: async (lab, size, k) => partGroupLabelOf(lab, size, k),
+          smooth: async (codes, size, opt, ctx) => { if (!(ctx && ctx.own)) smoothed++; return partFieldOf(codes, size, opt); },
+        };
+        const got = await partFieldSet(cur.map(f => ({ ...f })), ops, PART_FIELD, s1), want = await partFieldSet(cur.map(f => ({ ...f })), localRun, PART_FIELD, s2);
+        eqSet(got, want);
+      }
+      expect(early).toBeGreaterThan(0);
+    }
+  }, 300000);
+  it('the stages of a set are timed (the part log): prep, plan, union, occ', async () => {
+    const A = blob((x, y, z) => x < 12 && z < 12), B = blob((x, y, z) => x >= 12 && z < 12), tm = {};
+    await partFieldSet([A, B], localRun, PART_FIELD, null, tm);
+    for (const k of ['prep', 'plan', 'union', 'occ']) expect(tm[k]).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('P2: a large smoothing in slabs of z planes on several workers', () => {
+  const W2 = 36, H2 = 28, D2 = 110, c = new Uint8Array(W2 * H2 * D2);
+  for (let z = 0; z < D2; z++) for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) { const v = Math.sin(x * 0.3) + Math.cos(y * 0.25 + z * 0.11) + Math.sin(z * 0.07); c[x + W2 * (y + H2 * z)] = v > 0.8 ? 1 : v > 0.5 ? 2 : 0; }
+  it('partFieldOf of a slab (opt.zr) from the planes it depends on is those planes of the whole box; the slabs put together are the whole box, for F and for J (labels)', async () => {
+    const whole = partFieldOf(c, [W2, H2, D2], PART_FIELD), lab = c.map(v => (v === 1 ? 3 : 0)), wholeJ = partGroupJointOf(lab, [W2, H2, D2], PART_FIELD);
+    const text = partComputeWorkerSource(); // the pool's worker text, in a fresh context for each task
+    const post = async (kind, k, buf, size, opt) => { const [m] = await workerAnswers({ id: 1, kind, k, bytes: buf, size, opt }, {}, text); expect(m.ok).toBe(true); return new Uint8Array(m.bytes); };
+    for (const n of [2, 3, 4]) {
+      const sent = [], rec = (kind, k, buf, size, opt) => { sent.push(opt.zr); return post(kind, k, buf, size, opt); };
+      same(await partSlabTasks('F', 0, c, [W2, H2, D2], PART_FIELD, n, rec, 1), whole);
+      expect(sent.length).toBe(Math.min(n, Math.floor(D2 / (2 * partFieldHaloOf(PART_FIELD)))));
+      same(await partSlabTasks('J', 0, lab, [W2, H2, D2], PART_FIELD, n, post, 1), wholeJ);
+    }
+    expect(partSlabTasks('F', 0, c, [W2, H2, D2], PART_FIELD, 3, post)).toBe(null); // under PART_SPLIT_MIN voxels: sent whole
+    expect(partSlabTasks('L', 1, c, [W2, H2, D2], PART_FIELD, 3, post, 1)).toBe(null); // the labels are not cut
+    expect(partSlabTasks('F', 0, c, [W2, H2, D2], PART_FIELD, 1, post, 1)).toBe(null); // one worker
+  });
+  it('the pool size follows the cores (less the page, the drawing and the early display), 2..4; unknown: as before', () => {
+    expect([0, undefined, 2, 4, 6, 7, 8, 16].map(partPoolWorkersOf)).toEqual([3, 3, 2, 2, 3, 4, 4, 4]);
+  });
+  it('real threads: a set whose smoothings are cut into slabs gives the same bytes', async () => {
+    const big = (x0, x1) => { const DIMb = [40, 34, 120], cc = new Uint8Array(DIMb[0] * DIMb[1] * DIMb[2]); for (let z = 2; z < DIMb[2] - 2; z++) for (let y = 2; y < DIMb[1] - 2; y++) for (let x = x0; x < x1; x++) cc[x + DIMb[0] * (y + DIMb[1] * z)] = 1; return { codes: cc, lo: [0, 0, 0], size: DIMb, mask: 1, kind: 'region' }; };
+    const fields = [big(2, 20), big(20, 38)], want = await partFieldSet(fields.map(f => ({ ...f, data: partFieldOf(f.codes, f.size, PART_FIELD) })), localRun);
+    await withThreads(async () => {
+      const r = createPartSetRunner(PART_FIELD, { poolWorkers: 3, splitMin: 1e5 }); // the slabs from 1e5 voxels here (the boxes of a test are small)
+      try {
+        const got = await r.run(fields.map(f => ({ ...f, data: partFieldOf(f.codes, f.size, PART_FIELD), codes: undefined })));
+        same(got.body.data, want.body.data); got.parts.forEach((p, i) => same(p.data, want.parts[i].data));
+        expect(got.ws && got.ws.pack >= 0).toBe(true); expect(got.post >= 0).toBe(true);
+        expect(((got.tm.FZ && got.tm.FZ.n) || 0) + ((got.tm.JZ && got.tm.JZ.n) || 0)).toBeGreaterThan(1); // the slabs went to the pool
+      } finally { r.dispose(); }
+    });
+  }, 300000);
+});
+
+describe('P3: the parts\' occupancy is made by the set worker', () => {
+  it('the worker text gives each part its partOccOf (the same bytes), and keeps it for the next set', async () => {
+    const A = blob((x, y, z) => x < 12 && z < 12), B = blob((x, y, z) => x >= 12 && z < 12), lone = { ...blob((x, y, z) => z >= 14 && y < 6), lo: [60, 0, 0] };
+    const want = await partFieldSet([A, B, lone], localRun), got = await viaWorkerText([A, B, lone]);
+    got.parts.forEach((p, i) => { const o = partOccOf({ ...want.parts[i] }); same(got.occ[i].data, o.data); expect(got.occ[i].dims).toEqual(o.dims); });
+    const loc = await runPartSet([A, B, lone]); loc.parts.forEach((p, i) => same(loc.occ[i].data, partOccOf(want.parts[i]).data)); // this thread: the same
+    expect(Object.keys(got.ws).sort()).toEqual(['occ', 'pack', 'plan', 'prep', 'union']);
   }, 120000);
 });

@@ -73,7 +73,7 @@ describe('vr-view.js: the wiring of the parts\' own bake', () => {
     expect(bind).toContain('nu.bakeCut.value=(b.cut&15)|16;');
   });
   it('every state that changes what it was made from drops it at once; one part is made at a time, over a budget it waits', () => {
-    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{bodyBakeFrame();pbFrame()}'));
+    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{if('));
     expect(f).toContain('!ok||q.freed||x.src!==t.combo||cm!==x.mask');
     expect(f).toContain('if(b&&b.bkey!==q.bkey){'); // (a): a changed field holds the bound bake (q.pbOld) and makes a new one; the swap is pbBind's
     expect(f).toContain('if(b.bound){q.pbOld=b;q.pb=null;');
@@ -148,7 +148,7 @@ describe('vr-view.js: a held bake is rewritten in place where the new bytes diff
     expect(ip).toContain('partBakeRewrite(b,o.keep,b.patch,uploadQueue.bytesPerTickNow,bakeOps)');
     expect(ip).toContain("if(r.state==='big'){");
     expect(ip).toContain('b.bytes=o.bytes;o.bytes=0;o.tex=null;o.cls4Tex=null;b.shared=false;b.upd=null;b.patch=null;b.ready=true;');
-    const fr = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{bodyBakeFrame();pbFrame()}'));
+    const fr = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{if('));
     expect(fr).toContain('if(b.upd)pbInPlace(cur,b,t);');
     expect(src).toContain('const pbFree=b=>{if(!b)return;if(!b.shared){b.tex?.dispose();b.cls4Tex?.dispose()}');
   });
@@ -259,7 +259,7 @@ describe('partBakeRewriteMoved: the comparison stops once the changed box is ove
 
 describe('vr-view.js: which part is baked next (a part on its VRL_PART programs before a part that holds the bake of the set before)', () => {
   it('a part being made goes on; else a part without a bound bake (no pbOld) first, then the others, each in the list order', () => {
-    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{bodyBakeFrame();pbFrame()}'));
+    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{if('));
     expect(f).toContain('let cur=parts.find(q=>q.pb&&!q.pb.ready);');
     expect(f).toContain('const can=q=>!q.pb&&q.pf&&q.on&&!q.freed&&q.pbSkip!==q.bkey,nx=parts.find(q=>can(q)&&!q.pbOld)||parts.find(can);');
     expect(f.indexOf('let cur=parts.find(')).toBeLessThan(f.indexOf('const can='));

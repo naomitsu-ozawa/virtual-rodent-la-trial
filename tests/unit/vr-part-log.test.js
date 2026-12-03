@@ -196,3 +196,36 @@ describe('vr-view.js: the wiring of the part log (a WebXR file: checked on its s
     expect(d).toContain('performance.now()-cutInfo.t0');
   });
 });
+
+describe('P5 / N0: the cores, the long tasks, what is left out of the drawing, and the breakdown of a set', () => {
+  it('the header names the cores and the pool; a row ends with lt= and n0= when they are given (and not otherwise)', () => {
+    expect(formatHeader({ cpu: { hc: 6, pool: 3 } }, {})).toContain('# cpu: hardwareConcurrency=6 pool=3');
+    expect(formatHeader({ cpu: { hc: 0, pool: 3 } }, {})).toContain('# cpu: hardwareConcurrency=? pool=3');
+    expect(formatHeader({}, {})).not.toContain('# cpu:');
+    expect(formatRow(1000, { fps: 72, hz: 120, auto: false, compSkip: 0, lt: '2/310', n0: 'body,u4' })).toMatch(/ compSkip=0 lt=2\/310 n0=body,u4$/);
+    expect(formatRow(1000, { fps: 72 })).not.toMatch(/ lt=| n0=/);
+  });
+  it('vr-view.js: the long tasks are observed where the browser has them and counted for the row; the diagnostic is off at the start, not saved, and its state is in the row', () => {
+    const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+    expect(src).toContain("PerformanceObserver?.supportedEntryTypes?.includes('longtask')");
+    expect(src).toContain("lt:ltN+'/'+Math.round(ltMs),n0:n0Text(),hz:targetRate()");
+    expect(src).toContain('const n0={body:false,parts:new Set()}');
+    expect(src).not.toMatch(/settings\.n0|n0:settings/);
+    expect(src).toContain('rayMesh.visible=!n0.body;mesh.visible=true;');
+    expect(src).toContain('pairRender(false);partRender(false);mesh.visible=!n0.body;');
+    expect(src).toContain('if(n0.parts.size&&n0.parts.has(q.uid)){q.mesh.visible=false;q.rayMesh.visible=false}else q.rayMesh.visible=true;');
+    expect(src).toContain('partLog.setMeta({cpu:{hc:partHc,pool:partPoolN}})');
+    expect(src).toContain("' jz='+k('JZ')+' fz='+k('FZ')");
+  });
+  it('vr-view.js: Q1 the parts\' bakes first while a part is drawn by VRL_PART; Q4 a part shown on its own field is baked on it while its set is made; P3 the occupancy from the set', () => {
+    const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+    expect(src).toContain('partBakeFrame=()=>{if(parts.some(q=>q.on&&!pbBoundOf(q))){pbFrame();bodyBakeFrame();return}bodyBakeFrame();pbFrame()};');
+    expect(src).toContain('if(ok&&bakeApplying>0&&!t.rb?.busy){pbEarly(t);return}');
+    expect(src).toContain("q.pfE=pf0;q.bkey='E|'+q.uid;");
+    expect(src).toContain('const pf=q.pf||q.pfE,early=!q.pf,');
+    expect(src).toContain('.bake(job,early)');
+    expect(src).toContain('const occTexture=(pf,o0)=>{const o=o0||partOccOf(pf),');
+    expect(src).toContain('q.otex=occTexture(pf,set.occ?.[i]);');
+    expect(src).toContain('q.pf=pf;q.pfE=null;');
+  });
+});

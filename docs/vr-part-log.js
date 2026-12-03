@@ -12,6 +12,7 @@
 //                                        bake  idle (not started) / making / done / skip (given up for this field)
 //                                        flavour (only when one is drawn): the ordinary program's copy, b = VRL_CLSBOX (box-sized texture), h = VRL_NOHIDE, hb = both
 // a row may end with hz=<the target frame rate> auto=<the auto resolution on: 1> compSkip=<composites left out since the last row> (only when the caller gives them)
+// and lt=<long tasks of the page since the last row: count/ms> n0=<what the diagnostic leaves out of the drawing: body, u<id>, or ->
 
 export const PART_LOG_MAX_ROWS = 600;
 export const PART_LOG_MAX_EVENTS = 5000; // a session makes 500-600 events; ~142 bytes each (measured); the worst case is ~0.9 MB
@@ -45,14 +46,15 @@ const bit = v => (v ? 1 : 0);
 // one part: {id, n: drawn by the ordinary program, s: 'idle' | 'making' | 'done' | 'skip', f: '' | 'b' | 'h' | 'hb' (the copy of the ordinary program drawn: VRL_CLSBOX / VRL_NOHIDE)}
 const partText = p => 'u' + clean(p?.id ?? '?') + ':' + (p?.n ? 'N' : 'P') + '/' + clean(p?.s || 'idle') + (p?.f ? '/' + clean(p.f) : '');
 
-// row = {fps, vol, main, js (ms, numbers or the page's strings), eff, per, data, step, timer, menu, parts: [part], bodyBound, bodyReady, bytes, hz?, auto?, compSkip?}
+// row = {fps, vol, main, js (ms, numbers or the page's strings), eff, per, data, step, timer, menu, parts: [part], bodyBound, bodyReady, bytes, hz?, auto?, compSkip?, lt?, n0?}
 export function formatRow(tMs, row) {
   const r = row || {}, ps = Array.isArray(r.parts) ? r.parts : [];
   return 'S ' + ((tMs || 0) / 1000).toFixed(1) + 's fps=' + num(r.fps, 0) + ' vol=' + num(r.vol, 1) + ' main=' + num(r.main, 1) + ' js=' + num(r.js, 1)
     + ' eff=' + num(r.eff, 2) + ' per=' + num(r.per, 2) + ' data=' + num(r.data, 0) + ' step=' + num(r.step, 0)
     + ' gpuTimer=' + bit(r.timer) + ' menu=' + bit(r.menu) + ' parts=' + ps.length + ' [' + ps.map(partText).join(' ') + ']'
     + ' bodyBound=' + bit(r.bodyBound) + ' bodyReady=' + bit(r.bodyReady) + ' partBytes=' + Math.max(0, Math.round(+r.bytes || 0))
-    + (r.hz != null ? ' hz=' + num(r.hz, 0) : '') + (r.auto != null ? ' auto=' + bit(r.auto) : '') + (r.compSkip != null ? ' compSkip=' + Math.max(0, Math.round(+r.compSkip || 0)) : '');
+    + (r.hz != null ? ' hz=' + num(r.hz, 0) : '') + (r.auto != null ? ' auto=' + bit(r.auto) : '') + (r.compSkip != null ? ' compSkip=' + Math.max(0, Math.round(+r.compSkip || 0)) : '')
+    + (r.lt != null ? ' lt=' + clean(r.lt) : '') + (r.n0 != null ? ' n0=' + clean(r.n0) : '');
 }
 
 export function formatEvent(tMs, name, detail) {
@@ -73,7 +75,7 @@ const localStamp = d => {
     + ' ' + (off < 0 ? '-' : '+') + pad(Math.floor(a / 60)) + ':' + pad(a % 60);
 };
 
-// meta = {build, startedAt (epoch ms), ua, mode, dims, language, prep: {gpu, gpuKey, allCompiled, set, compiled: [variant keys], par? (KHR_parallel_shader_compile), clsBox? (the VRL_CLSBOX text could be made), box? (the page compiled the VRL_CLSBOX programs before the session)}}
+// meta = {build, startedAt (epoch ms), ua, mode, dims, language, cpu: {hc (navigator.hardwareConcurrency), pool (the part pool's workers)}, prep: {gpu, gpuKey, allCompiled, set, compiled: [variant keys], par? (KHR_parallel_shader_compile), clsBox? (the VRL_CLSBOX text could be made), box? (the page compiled the VRL_CLSBOX programs before the session)}}
 export function formatHeader(meta, counts) {
   const m = meta || {}, c = counts || {};
   const lines = ['# VRL VR part log'];
@@ -82,6 +84,7 @@ export function formatHeader(meta, counts) {
   if (m.mode) lines.push('# mode: ' + clean(m.mode));
   lines.push('# userAgent: ' + clean(m.ua || '?'));
   lines.push('# data: ' + (m.dims ? clean(m.dims) : '?'));
+  if (m.cpu && typeof m.cpu === 'object') lines.push('# cpu: hardwareConcurrency=' + (Number.isFinite(+m.cpu.hc) && +m.cpu.hc > 0 ? Math.round(+m.cpu.hc) : '?') + ' pool=' + Math.round(+m.cpu.pool || 0)); // the part pool's workers made from it
   if (m.prep && typeof m.prep === 'object') { // what the session started with: the page's prepared renderer (gpu), every set compiled before it (allCompiled), the body set and its compiled variants
     const p = m.prep, ks = Array.isArray(p.compiled) ? p.compiled.map(clean) : [];
     lines.push('# prep: gpu=' + bit(p.gpu) + ' gpuKey=' + bit(p.gpuKey) + ' allCompiled=' + bit(p.allCompiled) + ' set=' + clean(p.set ?? '?') + ' compiled=' + ks.length + ' [' + ks.join(' ') + ']'
