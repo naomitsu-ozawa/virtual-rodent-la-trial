@@ -829,6 +829,32 @@ describe('n734: the cut baked into the data the ordinary program reads', () => {
     try { const got = await runner.bake(job()); expect(Array.from(got.rgba)).toEqual(Array.from(want.rgba)); expect(got.slots).toBe(want.slots); } finally { runner.dispose(); }
     await expect(runner.bake(job())).rejects.toThrow(/closed/);
   }, 60000);
+  it('the creep-skip bits of the baked bytes (job.skip): the box\'s cells from the baked bytes, the rest from skipBase (none: zero); the worker\'s text makes the same', async () => {
+    const cls = mk(N, true), { combo } = await comboOf(cls, N, S3), body = await ballSet(N, [16, 16, 14], 6), box = partBakeBoxOf(body, [N, N, N], [N, N, N]), dims = [N, N, N];
+    const put = rgba => { const all = combo.slice(); for (let z = 0; z < box.size[2]; z++) for (let y = 0; y < box.size[1]; y++) for (let x = 0; x < box.size[0]; x++) { const vi = x + box.size[0] * (y + box.size[1] * z), gi = (box.lo[0] + x + N * (box.lo[1] + y + N * (box.lo[2] + z))) * 4; for (let c = 0; c < 4; c++) all[gi + c] = rgba[vi * 4 + c]; } return all; };
+    const orig = buildSkipOccupancy({ data: combo, cls4: null, dims, chan, mask: S3 });
+    // the body: the original's bits as the rest give the bits of the whole baked volume (the bake changes nothing outside the box)
+    const job = (extra = {}) => ({ rgba: partBakeCrop(combo, dims, box, 4), c4: null, box, cdims: dims, idims: dims, chan, body, mask: S3, ...extra });
+    const r = partBakeRun(job({ skip: true, skipBase: orig.slice() }));
+    expect(Array.from(r.skip)).toEqual(Array.from(buildSkipOccupancy({ data: put(r.rgba), cls4: null, dims, chan, mask: S3 })));
+    expect(partBakeRun(job()).skip).toBe(null); // not asked: none
+    // a part (own): no rest given: the cells of the box from its bytes, zero elsewhere
+    const own = partBakeRun(job({ own: true, skip: true })), whole = buildSkipOccupancy({ data: put(own.rgba), cls4: null, dims, chan, mask: S3 });
+    const gs = Math.ceil(N / 4), bit = (b, x, y, z) => { const k = (x & 3) + 4 * (y & 3) + 16 * (z & 3), i = (((z >> 2) * gs + (y >> 2)) * gs + (x >> 2)) * 2 + (k >> 5); return (b[i] >>> (k & 31)) & 1; };
+    let inSet = 0;
+    for (let z = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const inside = [x, y, z].every((v, a) => v >= box.lo[a] && v + 1 <= box.lo[a] + box.size[a] - 1);
+      expect(bit(own.skip, x, y, z)).toBe(inside ? bit(whole, x, y, z) : 0); if (inside) inSet += bit(own.skip, x, y, z);
+    }
+    expect(inSet).toBeGreaterThan(0);
+    // the worker: the same bits from partBakeRun of its own source text (the skip helpers are defined in it)
+    const out = [], ctx = { postMessage: m => out.push(m), console, performance };
+    vm.runInNewContext(partSetWorkerSource(), ctx);
+    expect(ctx.partBakeRun).not.toBe(partBakeRun);
+    expect(Array.from(ctx.partBakeRun(job({ skip: true, skipBase: orig.slice() })).skip)).toEqual(Array.from(r.skip)); expect(out.length).toBe(0);
+    const runner = createPartSetRunner(); // no Worker here: the thread's own
+    try { const got = await runner.bake(job({ own: true, skip: true })); expect(Array.from(got.skip)).toEqual(Array.from(own.skip)); } finally { runner.dispose(); }
+  }, 60000);
   it('the GPU tables of the baked body: every target\'s entry is empty (no colour, no hidden bits, no cut bit), the others and the source table stay; the any-hidden flags come from the copy', () => {
     const a = new Float32Array(256 * 4); a[1 * 4 + 3] = PV.PART_CUT_REGION_BIT | (3 << 8); a[2 * 4 + 3] = 3; a[3 * 4 + 3] = (1 << 8); const keep = a.slice(), out = new Float32Array(a.length);
     expect(bakeRegionLut(a, out, [0])).toBe(1); expect(out[1 * 4 + 3]).toBe(0); expect(out[2 * 4 + 3]).toBe(3); expect(out[3 * 4 + 3]).toBe(1 << 8); expect(Array.from(a)).toEqual(Array.from(keep)); // the CPU table (the laser's rule) is not touched

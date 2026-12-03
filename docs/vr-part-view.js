@@ -6,10 +6,11 @@
 //   - which uniforms the part owns (the rest is the body's by reference: PART_OWN), the target a grip takes (partTargetOf), the part's own box (partBoundsOf), the laser's rule on the CPU (partKeepVoxelOf),
 //   - several parts at once: every part has its own box, uniforms and pose; the tables are patched for all of them (patchRegionLutMany / patchChildLutMany); a part's proxy box is its own bounding box (partProxyBox) and its laser march
 //     runs only inside it (partRayRange), the texts. The way in is the long-press ring (region-ring.js 切り出す / 戻す); the grip stays the body's grab and takes a part only where the laser meets one.
-import { regionLutAlpha } from './region-visibility.js?v=20261203-build785';
-import { boxFromRange } from './vr-content-box.js?v=20261203-build785';
-import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261203-build785';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261203-build785';
+import { regionLutAlpha } from './region-visibility.js?v=20261203-build786';
+import { boxFromRange } from './vr-content-box.js?v=20261203-build786';
+import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261203-build786';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261203-build786';
+import { SKIP_INSIDE_BYTE, SKIP_MAX_DD, SKIP_BLOCK, skipGrid, skipChannels, createSkipBuild, buildSkipOccupancy } from './vr-skip-occupancy.js?v=20261203-build786';
 
 // ---- the shader block. Spliced into the volume fragment shader once (vr-view.js ${PART_GLSL}, after the hidden-shape block A and BEFORE the an earlier change hide helpers hideAnyOn / hideAt / hideGrad, so that they read the re-pointed functions too), so that no existing line of the shader has to change. Without VRL_PART (every program but the
 // part's) the preprocessor drops all of it: the body's programs are the ones they were. With VRL_PART the two functions the marching loops ask "is this voxel a hidden shape?" (regionHiddenAt / childHiddenAt) are
@@ -1148,14 +1149,15 @@ function partSigOf(x) { return partHash64(x.data) + ':' + x.C + ':' + x.size.joi
 export function partSetWorkerSource(limit = PART_CACHE_BYTES) {
   return ['const PART_SEAM_TIE=' + PART_SEAM_TIE + ';', 'const partBoxesMeet=' + partBoxesMeet.toString() + ';', 'const partIsChild=' + partIsChild.toString() + ';', 'const PART_FIELD=' + JSON.stringify(PART_FIELD) + ';',
     'const PART_OCC_B=' + PART_OCC_B + ';', partHash64, partGroupCacheOf, partCachedOps, partSigOf, partOpsOfRun, partSlabTasks, partOccOf,
-    partFieldOf, partFieldPlain, partGroupLabelOf, partGroupJointOf, partFieldHaloOf, partBodyHidOf, partBodyOccOf, partFieldReach, partFieldDilate, partFieldNearOf, partFieldSigOf, partFieldChannels, partFieldUnion, partFieldPutMax, partFieldTouching, partSeamOrder, partFieldJointGroups, partFieldSet, morph3, euclideanDistanceBytes, hiddenClassBytes, partBakeCls, partBakeOwn, partBakeAlpha, partBakeRun, 'const PART_BAKE_LIB={edt:euclideanDistanceBytes,hidden:hiddenClassBytes};'].map(f => (typeof f === 'string' ? f : f.toString())).join('\n') +
+    partFieldOf, partFieldPlain, partGroupLabelOf, partGroupJointOf, partFieldHaloOf, partBodyHidOf, partBodyOccOf, partFieldReach, partFieldDilate, partFieldNearOf, partFieldSigOf, partFieldChannels, partFieldUnion, partFieldPutMax, partFieldTouching, partSeamOrder, partFieldJointGroups, partFieldSet, morph3, euclideanDistanceBytes, hiddenClassBytes, partBakeCls, partBakeOwn, partBakeAlpha, partBakeRun, 'const PART_BAKE_LIB={edt:euclideanDistanceBytes,hidden:hiddenClassBytes,skip:buildSkipOccupancy};',
+    'const SKIP_INSIDE_BYTE=' + SKIP_INSIDE_BYTE + ',SKIP_MAX_DD=' + SKIP_MAX_DD + ',SKIP_BLOCK=' + SKIP_BLOCK + ';', 'const skipGrid=' + skipGrid.toString() + ';', skipChannels, createSkipBuild, buildSkipOccupancy].map(f => (typeof f === 'string' ? f : f.toString())).join('\n') +
     '\nconst cache=partGroupCacheOf(' + (+limit || 0) + '),state={rank:new Map(),next:0};let seq=0,poolN=1,splitMin=' + PART_SPLIT_MIN + ',occKeep=new Map();const pend=new Map(),rpc=(msg,buf)=>new Promise((res,rej)=>{const id=++seq;pend.set(id,{res,rej});postMessage({...msg,id},[buf])});' +
     '\nconst post=(kind,k,buf,size,opt)=>rpc({rpc:"task",kind,k,bytes:buf,size:[...size],opt},buf).then(r=>new Uint8Array(r.bytes));' +
     '\nconst taskOf=(kind,k,bytes,size,opt)=>{const o=opt||{},oo={band:o.band,sigma:o.sigma,margin:o.margin,budget:o.budget},sl=partSlabTasks(kind,k,bytes,size,oo,poolN,post,splitMin);if(sl)return sl;const c=bytes.slice();return post(kind,k,c.buffer,size,oo)};' +
     '\nconst rpcOps={joint:(lab,size,opt)=>taskOf("J",0,lab,size,opt),label:(lab,size,k,opt)=>taskOf("L",k,lab,size,opt),smooth:(codes,size,opt)=>taskOf("F",0,codes,size,opt)};' +
     '\nconst localOps={joint:async(lab,size,opt)=>partGroupJointOf(lab,size,opt),label:async(lab,size,k)=>partGroupLabelOf(lab,size,k),smooth:async(codes,size,opt)=>partFieldOf(codes,size,opt)};' +
     '\nconst noOps={joint:async()=>{throw new Error("plain only")},label:async()=>{throw new Error("plain only")},smooth:async(codes,size,opt,ctx)=>{if(ctx&&ctx.own)return partFieldOf(codes,size,opt);throw new Error("plain only")}};' +
-    '\nonmessage=async e=>{const m=e.data;if(m.reply){const p=pend.get(m.id);pend.delete(m.id);if(p){if(m.ok)p.res(m);else p.rej(new Error(m.message))}return}if(m.clear){cache.clear();state.rank.clear();state.next=0;state.memo=null;occKeep=new Map();return}if(m.bake){try{const r=partBakeRun(m.job);postMessage({bake:true,id:m.id,ok:true,lowered:r.lowered,alphaLowered:r.alphaLowered,slots:r.slots,rgba:r.rgba.buffer,c4:r.c4?r.c4.buffer:null},r.c4?[r.rgba.buffer,r.c4.buffer]:[r.rgba.buffer])}catch(err){postMessage({bake:true,id:m.id,ok:false,message:String(err&&err.message||err)})}return}poolN=typeof m.pool==="number"?m.pool:1;splitMin=m.splitMin>0?m.splitMin:' + PART_SPLIT_MIN + ';const now=()=>typeof performance!=="undefined"?performance.now():Date.now(),ws={};try{const fields=m.fields.map(f=>{const b=new Uint8Array(f.bytes);return f.codes?{data:partFieldPlain(b,f.size),plain:true,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}:{data:b,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}});' +
+    '\nonmessage=async e=>{const m=e.data;if(m.reply){const p=pend.get(m.id);pend.delete(m.id);if(p){if(m.ok)p.res(m);else p.rej(new Error(m.message))}return}if(m.clear){cache.clear();state.rank.clear();state.next=0;state.memo=null;occKeep=new Map();return}if(m.bake){try{const r=partBakeRun(m.job);const tr=[r.rgba.buffer];if(r.c4)tr.push(r.c4.buffer);if(r.skip)tr.push(r.skip.buffer);postMessage({bake:true,id:m.id,ok:true,lowered:r.lowered,alphaLowered:r.alphaLowered,slots:r.slots,rgba:r.rgba.buffer,c4:r.c4?r.c4.buffer:null,skip:r.skip?r.skip.buffer:null},tr)}catch(err){postMessage({bake:true,id:m.id,ok:false,message:String(err&&err.message||err)})}return}poolN=typeof m.pool==="number"?m.pool:1;splitMin=m.splitMin>0?m.splitMin:' + PART_SPLIT_MIN + ';const now=()=>typeof performance!=="undefined"?performance.now():Date.now(),ws={};try{const fields=m.fields.map(f=>{const b=new Uint8Array(f.bytes);return f.codes?{data:partFieldPlain(b,f.size),plain:true,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}:{data:b,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}});' +
     'const stats={hit:0,miss:0},base=m.plainOnly?noOps:m.pool?rpcOps:localOps,set=await partFieldSet(fields,m.plainOnly?base:partCachedOps(cache,stats,base),m.opt,m.plainOnly?null:state,ws);' +
     'if(!set){postMessage({ok:true,id:m.id,set:null});return}const idx=new Map(fields.map((f,i)=>[f.data,i])),tr=new Set(),pack=x=>{if(x.skipped)return{skipped:true};const i=idx.get(x.data);if(i!==undefined&&!fields[i].plain)return{...x,data:null,same:i,sig:partSigOf(x)};tr.add(x.data.buffer);return{...x,sig:partSigOf(x)}};' +
     // P3: each part's occupancy (partOccOf) made here, kept by its key (the bytes' signature, the channels, a / b) for the next set; sent as a copy (a few hundred bytes to a few kB: not transferred, the kept one stays usable)
@@ -1191,7 +1193,7 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
   const spawn = () => {
     const url = URL.createObjectURL(new Blob([partSetWorkerSource(limit)], { type: 'text/javascript' })), w = new Worker(url), st = { w, url, job: null, pool: null, bakes: new Map() };
     w.onmessage = e => {
-      if (e.data && e.data.bake) { const bk = st.bakes.get(e.data.id); if (bk) { st.bakes.delete(e.data.id); clearTimeout(bk.timer); if (e.data.ok) bk.res({ rgba: new Uint8Array(e.data.rgba), c4: e.data.c4 ? new Uint8Array(e.data.c4) : null, lowered: e.data.lowered, alphaLowered: e.data.alphaLowered, slots: e.data.slots }); else bk.rej(new Error('part bake: ' + e.data.message)); } return; } // a bake answers apart from the set job (n734: it does not wait for, or end, the job in flight)
+      if (e.data && e.data.bake) { const bk = st.bakes.get(e.data.id); if (bk) { st.bakes.delete(e.data.id); clearTimeout(bk.timer); if (e.data.ok) bk.res({ rgba: new Uint8Array(e.data.rgba), c4: e.data.c4 ? new Uint8Array(e.data.c4) : null, lowered: e.data.lowered, alphaLowered: e.data.alphaLowered, slots: e.data.slots, skip: e.data.skip ? new Uint32Array(e.data.skip) : null }); else bk.rej(new Error('part bake: ' + e.data.message)); } return; } // a bake answers apart from the set job (n734: it does not wait for, or end, the job in flight)
       const d = e.data, j = st.job; if (!j) return;
       if (d && d.rpc) { // the worker's request for a task (a group's J / a seam's labels / a smoothing): on the pool (several workers at once), the answer goes back to it
         st.pool = st.pool || createPartPool(opt, poolCfg);
@@ -1228,14 +1230,14 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
     if (!threads) return local(valid, false);
     return once(valid, false).catch(e => { if (gone || (e && e.answered)) throw e; console.warn('[VR] part set worker failed, tried once more:', e && e.message || e); return once(valid, false); }).catch(e => { if (gone || (e && e.answered)) throw e; console.warn('[VR] part set worker failed twice, the groups are made unsmoothed:', e && e.message || e); return once(valid, true); }); // a failure is first made again by the same path (the same speed), the unsmoothed groups only when it fails again
   };
-  // n734: the cut baked into the combined texture's box (partBakeRun) on this worker -> Promise of {rgba, c4, lowered, alphaLowered, slots}. No Worker (tests): the same on this thread after a task.
-  // Q2: the job's rgba, c4 and hide arrays are GIVEN AWAY (transferred: the caller made them for this job, partBakeCrop / bakeHideOf, and does not read them again); body.data is copied (the caller keeps its field).
+  // n734: the cut baked into the combined texture's box (partBakeRun) on this worker -> Promise of {rgba, c4, lowered, alphaLowered, slots, skip}. No Worker (tests): the same on this thread after a task.
+  // Q2: the job's rgba, c4, hide and skipBase arrays are GIVEN AWAY (transferred: the caller made them for this job, partBakeCrop / bakeHideOf, and does not read them again); body.data is copied (the caller keeps its field).
   // Q4: early = true runs it on a worker of its own (the early display's lane: a part shown on its own field, baked while the set worker makes the set), so that it never holds up the set's own steps
   let bseq = 0, ear = null;
   const spawnEarly = () => {
     const url = URL.createObjectURL(new Blob([partSetWorkerSource(0)], { type: 'text/javascript' })), w = new Worker(url), st = { w, url, bakes: new Map() };
     const die = m => { failBakes(st, m); if (ear === st) { ear = null; try { w.terminate(); } catch { /* none */ } URL.revokeObjectURL(url); } };
-    w.onmessage = e => { const d = e.data; if (!d || !d.bake) return; const bk = st.bakes.get(d.id); if (!bk) return; st.bakes.delete(d.id); clearTimeout(bk.timer); if (d.ok) bk.res({ rgba: new Uint8Array(d.rgba), c4: d.c4 ? new Uint8Array(d.c4) : null, lowered: d.lowered, alphaLowered: d.alphaLowered, slots: d.slots }); else bk.rej(new Error('part bake: ' + d.message)); };
+    w.onmessage = e => { const d = e.data; if (!d || !d.bake) return; const bk = st.bakes.get(d.id); if (!bk) return; st.bakes.delete(d.id); clearTimeout(bk.timer); if (d.ok) bk.res({ rgba: new Uint8Array(d.rgba), c4: d.c4 ? new Uint8Array(d.c4) : null, lowered: d.lowered, alphaLowered: d.alphaLowered, slots: d.slots, skip: d.skip ? new Uint32Array(d.skip) : null }); else bk.rej(new Error('part bake: ' + d.message)); };
     w.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); die('part bake worker: ' + ((ev && ev.message) || 'error')); };
     w.onmessageerror = () => die('part bake worker: message error');
     return st;
@@ -1247,7 +1249,7 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
       let st; try { if (early) { ear = ear || spawnEarly(); st = ear; } else { cur = cur || spawn(); st = cur; } } catch (e) { if (!early) kill(); rej(e); return; }
       const id = ++bseq, tr = [], seen = new Set(), cp = a => { const c = a.slice(); tr.push(c.buffer); return c; };
       const give = a => { if (a.byteOffset === 0 && a.byteLength === a.buffer.byteLength && !seen.has(a.buffer)) { seen.add(a.buffer); tr.push(a.buffer); return a; } return cp(a); }; // a view of a part of a buffer (or one buffer twice): copied, as before
-      const wire = { ...job, rgba: give(job.rgba), c4: job.c4 ? give(job.c4) : null, body: { ...job.body, data: cp(job.body.data) }, hide: job.hide ? { sources: job.hide.sources.map(x => ({ ids: give(x.ids), bits: give(x.bits) })) } : null };
+      const wire = { ...job, rgba: give(job.rgba), c4: job.c4 ? give(job.c4) : null, body: { ...job.body, data: cp(job.body.data) }, hide: job.hide ? { sources: job.hide.sources.map(x => ({ ids: give(x.ids), bits: give(x.bits) })) } : null, skipBase: job.skipBase ? give(job.skipBase) : null };
       const timer = setTimeout(() => { if (st.bakes.delete(id)) rej(new Error('part bake: no answer in ' + timeoutMs + ' ms')); }, timeoutMs);
       st.bakes.set(id, { res, rej, timer });
       try { st.w.postMessage({ bake: true, id, job: wire }, tr); } catch (e) { st.bakes.delete(id); clearTimeout(timer); rej(new Error('part bake: ' + (e && e.message || e))); }
@@ -1459,8 +1461,8 @@ export function partBakeOwn({ rgba, c4, box, cdims, idims, chan, body, mask }) {
   }
   return { lowered, slots };
 }
-// the two imported helpers partBakeAlpha calls, by name in ONE place: the worker's text defines the same name from the source texts of the two functions (an imported name inside a stringified function is not defined in a worker)
-export const PART_BAKE_LIB = { edt: euclideanDistanceBytes, hidden: hiddenClassBytes };
+// the imported helpers partBakeAlpha (edt, hidden) and partBakeRun (skip) call, by name in ONE place: the worker's text defines the same name from the source texts of those functions (an imported name inside a stringified function is not defined in a worker)
+export const PART_BAKE_LIB = { edt: euclideanDistanceBytes, hidden: hiddenClassBytes, skip: buildSkipOccupancy };
 // the distance alpha of the box after partBakeCls (rgba / c4 = the baked bytes; the alpha byte of rgba is the OLD one and is changed IN PLACE). Never above the old alpha, and a lower bound of the distance (voxel units, floored) to every surface the baked
 // classification has on the slots that changed: P = the baked byte >= 128 of each baked slot of `mask` (the shown ones; where the page hides a result / child on it (hide = {sources: [{ids (the box's G bytes), bits}]}, vr-hide-field.js) the
 // visible tissue only, hiddenClassBytes), its exact Euclidean distance to the surface seeds inside the box (distance-field.js euclideanDistanceBytes: the 26-neighbour seeds; the box's own margin voxel is unchanged, so every new seed is inside), capped by the
@@ -1494,11 +1496,13 @@ export function partBakeAlpha({ rgba, c4, box, cdims, chan, mask, slots, hide, f
   }
   return lowered;
 }
-// both steps on the box's bytes: job = {rgba, c4, box, cdims, idims, chan, body, mask (the shown slots), hide?, own?} -> {rgba, c4, lowered, alphaLowered, slots} (rgba / c4 changed in place and handed back). own: a detached part's own texture
-// (partBakeOwn + the fresh alpha) instead of the body's cut (partBakeCls + the lowered alpha)
-export function partBakeRun(job) {
-  const own = !!job.own, r = own ? partBakeOwn(job) : partBakeCls(job), alphaLowered = r.slots ? partBakeAlpha({ rgba: job.rgba, c4: job.c4, box: job.box, cdims: job.cdims, chan: job.chan, mask: job.mask == null ? 15 : job.mask, slots: r.slots, hide: job.hide, fresh: own }) : 0;
-  return { rgba: job.rgba, c4: job.c4, lowered: r.lowered, alphaLowered, slots: r.slots };
+// both steps on the box's bytes: job = {rgba, c4, box, cdims, idims, chan, body, mask (the shown slots), hide?, own?, skip?, skipBase?} -> {rgba, c4, lowered, alphaLowered, slots, skip} (rgba / c4 changed in place and handed back). own: a detached part's own texture
+// (partBakeOwn + the fresh alpha) instead of the body's cut (partBakeCls + the lowered alpha). skip: the creep-skip bits (vr-skip-occupancy.js, the combined grid's layout) of the baked bytes, built here (on the part-set worker): the cells of the
+// box from its baked bytes, every other bit from skipBase (the original's bits for the same mask; none: zero there) -> skip = Uint32Array, else null
+export function partBakeRun(job, lib = PART_BAKE_LIB) {
+  const own = !!job.own, r = own ? partBakeOwn(job) : partBakeCls(job), mask = job.mask == null ? 15 : job.mask, alphaLowered = r.slots ? partBakeAlpha({ rgba: job.rgba, c4: job.c4, box: job.box, cdims: job.cdims, chan: job.chan, mask, slots: r.slots, hide: job.hide, fresh: own }) : 0;
+  const skip = job.skip ? lib.skip({ data: job.rgba, cls4: job.c4, dims: job.cdims, chan: job.chan, mask, box: job.box, out: job.skipBase || null }) : null;
+  return { rgba: job.rgba, c4: job.c4, lowered: r.lowered, alphaLowered, slots: r.slots, skip };
 }
 // one step of building the baked texture b.tex (and b.cls4Tex) that the body reads while the cut is baked (vr-view.js partBakeFrame): first the whole original, then the baked box from the worker's bytes (b.patch), at most `budget`
 // bytes a step. Every copy reads a wrapper of bytes in memory (ops.wrap: never uploaded itself, so copyTextureToTexture sends its bytes with texSubImage3D). t = {combo, cls4 (or null), dims} (the combined texture the bake was made from); ops = {wrap(data, dims, C) -> a source texture object for those bytes, copy(src, dst, min [x, y, z], max [x, y, z], at [x, y, z]): one
