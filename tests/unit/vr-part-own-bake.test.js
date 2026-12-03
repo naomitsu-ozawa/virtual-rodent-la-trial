@@ -42,11 +42,12 @@ describe('partBakeOwn: the part is tissue where its field is >= 0.5', () => {
 });
 
 describe('partBakeRun on a part\'s own bytes', () => {
-  it('writes the new distance alpha itself (not the minimum with the old one), capped by the box faces', () => {
+  it('writes the new distance alpha itself (not the minimum with the old one), not capped by the box faces', () => {
     const j = job(255, 1); j.mask = 1; const r = partBakeRun(j);
     expect(r.slots).toBe(1);
     expect(r.alphaLowered).toBe(512); // every alpha byte of the box is written
-    expect(j.rgba[at(0, 0, 0) + 3]).toBe(0); // a face voxel: no jump
+    expect(j.rgba[at(0, 0, 0) + 3]).toBeGreaterThan(0); // a face voxel: its distance to the part (the box holds all of the part's tissue: no face caps the jump)
+    expect(j.rgba[at(0, 0, 0) + 3]).toBeLessThanOrEqual(4); // never above the distance to the block's corner (2, 2, 2): sqrt(12) voxels
     expect(j.rgba[at(3, 3, 3) + 3]).toBeLessThanOrEqual(3); // inside the 4^3 block: the distance to its surface, in voxels
     const old = job(255, 1); old.mask = 1; for (let i = 0; i < 512; i++) old.rgba[i * 4 + 3] = 7; partBakeRun(old);
     expect(Math.max(...Array.from({ length: 512 }, (_, i) => old.rgba[i * 4 + 3]))).toBeLessThan(255);
