@@ -6,10 +6,10 @@
 //   - which uniforms the part owns (the rest is the body's by reference: PART_OWN), the target a grip takes (partTargetOf), the part's own box (partBoundsOf), the laser's rule on the CPU (partKeepVoxelOf),
 //   - several parts at once: every part has its own box, uniforms and pose; the tables are patched for all of them (patchRegionLutMany / patchChildLutMany); a part's proxy box is its own bounding box (partProxyBox) and its laser march
 //     runs only inside it (partRayRange), the texts. The way in is the long-press ring (region-ring.js 切り出す / 戻す); the grip stays the body's grab and takes a part only where the laser meets one.
-import { regionLutAlpha } from './region-visibility.js?v=20261203-build777';
-import { boxFromRange } from './vr-content-box.js?v=20261203-build777';
-import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261203-build777';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261203-build777';
+import { regionLutAlpha } from './region-visibility.js?v=20261203-build779';
+import { boxFromRange } from './vr-content-box.js?v=20261203-build779';
+import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261203-build779';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261203-build779';
 
 // ---- the shader block. Spliced into the volume fragment shader once (vr-view.js ${PART_GLSL}, after the hidden-shape block A and BEFORE the an earlier change hide helpers hideAnyOn / hideAt / hideGrad, so that they read the re-pointed functions too), so that no existing line of the shader has to change. Without VRL_PART (every program but the
 // part's) the preprocessor drops all of it: the body's programs are the ones they were. With VRL_PART the two functions the marching loops ask "is this voxel a hidden shape?" (regionHiddenAt / childHiddenAt) are
@@ -996,7 +996,7 @@ export function partComputeWorkerSource() {
 }
 // -> {run(kind ('J': the joint field of labels, 'L': the voxels of S_k of labels (k), 'F': partFieldOf of codes), k, bytes (an ArrayBuffer: the caller's to give away), size, opt) -> Promise of bytes, dispose()}
 export function createPartPool(opt0 = PART_FIELD, pool = PART_POOL, taskTimeoutMs = PART_FIELD_TIMEOUT_MS) {
-  let url = null, seq = 0, inflight = 0, dead = false; const ws = [], waiting = [];
+  let url = null, seq = 0, inflight = 0, dead = false; const ws = [], waiting = [], stats = {}; // stats[kind] = {ms, n}: the tasks answered, ms from the post to a worker to its answer (the part log's breakdown of a set)
   const spawn = () => { if (!url) url = URL.createObjectURL(new Blob([partComputeWorkerSource()], { type: 'text/javascript' })); const x = { w: new Worker(url), busy: false }; ws.push(x); return x; };
   const drop = x => { const i = ws.indexOf(x); if (i >= 0) ws.splice(i, 1); try { x.w.terminate(); } catch { /* none */ } };
   const pump = () => {
@@ -1004,10 +1004,10 @@ export function createPartPool(opt0 = PART_FIELD, pool = PART_POOL, taskTimeoutM
       const t = waiting[0], free = ws.find(x => !x.busy) || (ws.length < pool.workers ? spawn() : null);
       if (!free || (inflight > 0 && inflight + t.vox > pool.voxels)) return;
       waiting.shift(); inflight += t.vox; free.busy = true;
-      const id = ++seq; let over = false;
+      const id = ++seq, t0 = typeof performance !== 'undefined' ? performance.now() : Date.now(); let over = false;
       const finish = () => { if (over) return false; over = true; clearTimeout(timer); inflight -= t.vox; return true; };
       const timer = setTimeout(() => { if (finish()) { drop(free); t.rej(new Error('part task: no answer in ' + taskTimeoutMs + ' ms')); pump(); } }, taskTimeoutMs);
-      free.w.onmessage = e => { const d = e.data; if (!finish()) return; free.busy = false; if (d && d.ok) t.res(new Uint8Array(d.bytes)); else t.rej(new Error('part task: ' + (d && d.message))); pump(); };
+      free.w.onmessage = e => { const d = e.data; if (!finish()) return; free.busy = false; if (d && d.ok) { const sk = stats[t.kind] || (stats[t.kind] = { ms: 0, n: 0 }); sk.ms += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0; sk.n++; t.res(new Uint8Array(d.bytes)); } else t.rej(new Error('part task: ' + (d && d.message))); pump(); };
       free.w.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); if (finish()) { drop(free); t.rej(new Error('part task worker: ' + ((ev && ev.message) || 'error'))); pump(); } };
       try { free.w.postMessage({ id, kind: t.kind, k: t.k, bytes: t.bytes, size: t.size, opt: t.opt }, [t.bytes]); } catch (er) { if (finish()) { drop(free); t.rej(er); pump(); } }
     }
@@ -1015,6 +1015,7 @@ export function createPartPool(opt0 = PART_FIELD, pool = PART_POOL, taskTimeoutM
   const task = (kind, k, bytes, size, opt, vox) => new Promise((res, rej) => { if (dead) { rej(new Error('part pool is closed')); return; } waiting.push({ kind, k, bytes, size: [...size], opt, vox, res, rej }); pump(); });
   const o = opt => ({ band: opt.band, sigma: opt.sigma, margin: opt.margin, budget: opt.budget });
   return {
+    stats,
     run(kind, k, bytes, size, opt = opt0) { return task(kind, k, bytes, size, o(opt), size[0] * size[1] * size[2] * (kind === 'L' ? 0.35 : 1)); }, // a label task holds a third of what a smoothing does
     dispose() { dead = true; waiting.length = 0; for (const x of ws.splice(0)) { try { x.w.terminate(); } catch { /* none */ } } if (url) URL.revokeObjectURL(url); url = null; },
   };
@@ -1115,12 +1116,12 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
   // ---- this thread
   const local = async (valid, plainOnly) => {
     const stats = { hit: 0, miss: 0 }, no = async () => { throw new Error('plain only'); };
-    const tick = f => (...a) => new Promise((res, rej) => setTimeout(() => { try { res(f(...a)); } catch (e) { rej(e); } }, 0));
+    const tm = {}, tick = (kind, f) => (...a) => new Promise((res, rej) => setTimeout(() => { try { const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now(), v = f(...a), sk = tm[kind] || (tm[kind] = { ms: 0, n: 0 }); sk.ms += (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0; sk.n++; res(v); } catch (e) { rej(e); } }, 0));
     const ops = plainOnly ? { joint: no, label: no, smooth: async (codes, size, op, ctx) => { if (ctx && ctx.own) return partFieldOf(codes, size, op); throw new Error('plain only'); } }
-      : { joint: tick(partGroupJointOf), label: tick(partGroupLabelOf), smooth: tick((codes, size, op) => partFieldOf(codes, size, op)) };
+      : { joint: tick('J', partGroupJointOf), label: tick('L', partGroupLabelOf), smooth: tick('F', (codes, size, op) => partFieldOf(codes, size, op)) };
     const set = await partFieldSet(valid.map(f => (f.data ? f : { ...f, data: partFieldPlain(f.codes, f.size), plain: true })), plainOnly ? ops : partCachedOps(localCache, stats, ops), o, plainOnly ? null : localState);
     if (!set) return null;
-    return { ...set, body: { ...set.body, sig: partSigOf(set.body) }, parts: set.parts.map(x => (x.skipped ? x : { ...x, sig: partSigOf(x) })), cache: { ...stats, ...localCache.stats() } };
+    return { ...set, body: { ...set.body, sig: partSigOf(set.body) }, parts: set.parts.map(x => (x.skipped ? x : { ...x, sig: partSigOf(x) })), cache: { ...stats, ...localCache.stats() }, tm };
   };
   // ---- the worker
   const spawn = () => {
@@ -1134,11 +1135,12 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
         st.pool.run(d.kind, d.k, d.bytes, d.size, d.opt).then(r => back(true, { bytes: r.buffer }, [r.buffer]), er => back(false, { message: String(er && er.message || er) }));
         return;
       }
+      const tm = st.pool ? st.pool.stats : null; // the tasks' times of this set (the pool goes with finish)
       j.finish();
       if (!d || !d.ok) { const er = new Error('part set: ' + (d && d.message)); er.answered = true; j.rej(er); return; } // answered: partFieldSet itself threw (as it does on this thread): not a worker failure, not tried again
       if (!d.set) { j.res(null); return; }
       const back = x => { if (x.same == null) return x; const r = { ...x, data: j.valid[x.same].data }; delete r.same; return r; }, { body, parts, plain, merged, own, touch, cache } = d.set;
-      j.res({ body: back(body), parts: parts.map(back), plain, merged, own, touch, cache });
+      j.res({ body: back(body), parts: parts.map(back), plain, merged, own, touch, cache, tm });
     };
     w.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); if (st.job) st.job.fail('part set worker: ' + ((ev && ev.message) || 'error')); failBakes(st, 'part set worker: ' + ((ev && ev.message) || 'error')); };
     w.onmessageerror = () => { if (st.job) st.job.fail('part set worker: message error'); failBakes(st, 'part set worker: message error'); };
@@ -1478,11 +1480,12 @@ export function partBakeRewriteMoved(b, oldBox, A, B, orig, cdims, budget, ops) 
   const O32 = new Uint32Array(orig.rgba.buffer, orig.rgba.byteOffset, orig.rgba.length >> 2), O4 = c4 ? orig.c4 : null;
   const words = (bx, arr) => new Uint32Array(arr.rgba.buffer, arr.rgba.byteOffset, bx.size[0] * bx.size[1] * bx.size[2]);
   const A32 = words(oldBox, A), B32 = words(nb, B);
-  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -1, y1 = -1, z1 = -1;
+  let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -1, y1 = -1, z1 = -1, over = false;
+  const bpv = c4 ? 5 : 4; // the box of the voxels that differ only grows while the rows are read: once it is over `budget` the answer is 'big' whatever the rows left hold, so the reading stops there (the same answer, without the rest of the scan)
   // the voxels of box `bx` (its words m32 / c4 bytes m4) against the other side: the box `ob` (o32 / o4) where the row lies in it, the original elsewhere; row by row, by words
   const scan = (bx, m32, m4, ob, o32, o4) => {
     const [bw, bh, bd] = bx.size, [lx, ly, lz] = bx.lo;
-    for (let z = 0; z < bd; z++) for (let y = 0; y < bh; y++) {
+    for (let z = 0; z < bd && !over; z++) for (let y = 0; y < bh; y++) {
       const Y = ly + y, Z = lz + z, i0 = bw * (y + bh * z), g0 = lx + W * (Y + H * Z);
       const inYZ = Y >= ob.lo[1] && Y < ob.lo[1] + ob.size[1] && Z >= ob.lo[2] && Z < ob.lo[2] + ob.size[2];
       const sa = inYZ ? Math.max(0, Math.min(bw, ob.lo[0] - lx)) : bw, sb = inYZ ? Math.max(sa, Math.min(bw, ob.lo[0] + ob.size[0] - lx)) : bw; // [sa, sb): the row's voxels inside `ob`
@@ -1491,11 +1494,12 @@ export function partBakeRewriteMoved(b, oldBox, A, B, orig, cdims, budget, ops) 
       for (let x = 0; x < sa; x++) if (m32[i0 + x] !== O32[g0 + x] || (m4 && m4[i0 + x] !== O4[g0 + x])) { if (f < 0) f = x; l = x; }
       for (let x = sa; x < sb; x++) if (m32[i0 + x] !== o32[j0 + x] || (m4 && m4[i0 + x] !== o4[j0 + x])) { if (f < 0) f = x; l = x; }
       for (let x = sb; x < bw; x++) if (m32[i0 + x] !== O32[g0 + x] || (m4 && m4[i0 + x] !== O4[g0 + x])) { if (f < 0) f = x; l = x; }
-      if (f >= 0) { if (lx + f < x0) x0 = lx + f; if (lx + l > x1) x1 = lx + l; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; }
+      if (f >= 0) { if (lx + f < x0) x0 = lx + f; if (lx + l > x1) x1 = lx + l; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; if (Z < z0) z0 = Z; if (Z > z1) z1 = Z; if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) * bpv > budget) { over = true; return; } }
     }
   };
   scan(oldBox, A32, c4 ? A.c4 : null, nb, B32, c4 ? B.c4 : null); // the old box: what the texture holds now against what the new bake holds there (B inside the new box, the original outside it)
-  scan(nb, B32, c4 ? B.c4 : null, oldBox, A32, c4 ? A.c4 : null); // the new box: B against what the texture holds (A inside the old box, the original outside it)
+  if (!over) scan(nb, B32, c4 ? B.c4 : null, oldBox, A32, c4 ? A.c4 : null); // the new box: B against what the texture holds (A inside the old box, the original outside it)
+  if (over) return { state: 'big', bytes: (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) * bpv, early: true }; // bytes: the box found so far (already over the budget; the whole one is at least this)
   if (x1 < 0) return { state: 'same', bytes: 0 };
   const d = { lo: [x0, y0, z0], size: [x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1] }, n = d.size[0] * d.size[1] * d.size[2], bytes = n * (c4 ? 5 : 4);
   if (bytes > budget) return { state: 'big', bytes };
