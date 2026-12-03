@@ -1,18 +1,18 @@
 // 3D EDIT OF A CHILD SEGMENT (the cut tools). The child has an edit state of the preset's shape (segments.js registerChildEditState), so keep / delete selected, undo / redo / reset run through analysis-ops.js unchanged (the edits are applied to the
 // child's own runs by segments.js segmentEditsChanged). The one thing analysis-ops.js applyCutStroke refuses is a key that is not a preset: this is its twin for a child key (the same steps and the same cut voxels, the same messages), used by the
 // cut plan's apply button (app.js) for a child target. The history fallback of undo / redo (a child with a history when no preset target is known) is here too. Imported only by app.js: analysis-ops.js does not import this file.
-import { sceneState, threeRenderMode, current3DVolume, volume, sourceVolume, currentLanguage, childSegments, analysisEditTargetKey, setAnalysisEditTargetKey, analysisFocusedRegionId } from './state.js?v=20261203-build789';
-import { SEGMENT_PRESET_ORDER, segmentEditState, segmentEditsChanged, segmentById } from './segments.js?v=20261203-build789';
-import { isChildKey } from './segment-look.js?v=20261203-build789';
-import { childByKey } from './child-segments.js?v=20261203-build789';
-import { cutRunsFromVoxelStroke, cutWidthMm, updateThreeEditUi, analysisRegionById, childHistoryKey } from './edit-tools.js?v=20261203-build789';
-import { pushEditUndo, snapshotAnalysisRegionsForSegment, trimAnalysisRegionsAfterEdit, rebuildEditedAnalysisForSegment, clearThreeEditOverlay } from './analysis-ops.js?v=20261203-build789';
-import { refreshEditedSegmentSurface } from './surface-build.js?v=20261203-build789';
-import { syncGpuVolumeEdits } from './gpu-volume-data.js?v=20261203-build789';
-import { surfaceEditsPending } from './rebuild-3d.js?v=20261203-build789';
-import { analysisCutDepth, analysisCutYaw, analysisCutPitch, analysisCutOffset, footer } from './ui-shell.js?v=20261203-build789';
-import { analysisRunsVoxelCount, unionRunArrays } from './run-length.js?v=20261203-build789';
-import { request3DRender } from './scene3d.js?v=20261203-build789';
+import { sceneState, threeRenderMode, current3DVolume, volume, sourceVolume, currentLanguage, childSegments, analysisEditTargetKey, setAnalysisEditTargetKey, analysisFocusedRegionId } from './state.js?v=20261203-build790';
+import { SEGMENT_PRESET_ORDER, segmentEditState, segmentEditsChanged, segmentById } from './segments.js?v=20261203-build790';
+import { isChildKey } from './segment-look.js?v=20261203-build790';
+import { childByKey } from './child-segments.js?v=20261203-build790';
+import { cutRunsFromVoxelStroke, cutWidthMm, updateThreeEditUi, analysisRegionById, childHistoryKey } from './edit-tools.js?v=20261203-build790';
+import { pushEditUndo, snapshotAnalysisRegionsForSegment, trimAnalysisRegionsAfterEdit, rebuildEditedAnalysisForSegment, clearThreeEditOverlay } from './analysis-ops.js?v=20261203-build790';
+import { refreshEditedSegmentSurface } from './surface-build.js?v=20261203-build790';
+import { syncGpuVolumeEdits } from './gpu-volume-data.js?v=20261203-build790';
+import { surfaceEditsPending } from './rebuild-3d.js?v=20261203-build790';
+import { analysisCutDepth, analysisCutYaw, analysisCutPitch, analysisCutOffset, footer } from './ui-shell.js?v=20261203-build790';
+import { analysisRunsVoxelCount, unionRunArrays } from './run-length.js?v=20261203-build790';
+import { request3DRender } from './scene3d.js?v=20261203-build790';
 
 // the cut plan of the pen / line tool is applied to the child: its cut voxels leave the child (they go back to its parent). true = applied
 export async function applyChildCutStroke(points, key, mode = 'pen') {
