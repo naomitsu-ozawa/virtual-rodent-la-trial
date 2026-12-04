@@ -1,22 +1,22 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { mark3DStale, mark3DCurrent, set3DState } from './three-state.js?v=20261204-build803';
-import { updateVolumeFilterBadge, set3DBusy } from './three-status.js?v=20261204-build803';
-import { currentLanguage, volume, threeDApplying, threeRenderMode, sceneState, sourceVolume, setThreeDCancelRequested, threeDCancelRequested, filterRebuildRevision, setCurrent3DVolume, deferAutomatic3D, setDeferAutomatic3D, setMemoryGpuPreviewActive, setVolume, filterOrder, analysisRegions, analysisFilterSignature } from './state.js?v=20261204-build803';
-import { setGpuComputeBackend } from './gpu-compute.js?v=20261204-build803';
-import { gpuVolumeApplied, refreshGpuVolumeData, syncGpuVolumeEdits } from './gpu-volume-data.js?v=20261204-build803';
-import { SEGMENT_PRESET_ORDER, segmentState, segmentNeedsVoxelMask } from './segments.js?v=20261204-build803';
-import { ensureSegmentBaseRuns } from './segment-runs.js?v=20261204-build803';
-import { renderAll } from './mpr-render.js?v=20261204-build803';
-import { sourceFilterStages, filterState, memoryFilterPreviewCache, sourceFilterHalo, fitSourceTile, processMemoryRegion, currentFilterSignature } from './source-filters.js?v=20261204-build803';
-import { footer, threeLabel, smoothingType, spikeHoleStrength, spikeHoleThreshold, nlmStrength, nlmSearchRadius, nlmPatchRadius, anisotropicStrength, anisotropicIterations, gaussianStrength, spatialPasses, sigmoidStrength, sigmoidCenter, sigmoidWidth, bilateralStrength, bilateralSpatial, bilateralIntensity, bilateralPasses, tvWeight, tvIterations, unsharpRadius, unsharpAmount, unsharpThreshold, bar, progLabel, anisotropicKappa, tvEps } from './ui-shell.js?v=20261204-build803';
-import { tr } from './i18n.js?v=20261204-build803';
-import { render3D, gpuMeshBlockDepth } from './surface-build.js?v=20261204-build803';
-import { resetAnalysisRegistryAfterRebuild, keepAnalysisRegionsAfterRebuild } from './analysis-results.js?v=20261204-build803';
-import { setProcessingBusy } from './busy.js?v=20261204-build803';
-import { reportBusyProgress } from './progress-modal.js?v=20261204-build803';
-import { cpuSpikeHole, cpuNlm3D, cpuAnisotropicDiffusion, cpuGaussian3D, cpuMedian3D, cpuSigmoid, cpuBilateral3D, cpuTvDenoising3D, cpuUnsharpMask3D } from './cpu-filters.js?v=20261204-build803';
-import { isDesktopRuntime, frameYield } from './utils.js?v=20261204-build803';
+import { mark3DStale, mark3DCurrent, set3DState } from './three-state.js?v=20261204-build804';
+import { updateVolumeFilterBadge, set3DBusy } from './three-status.js?v=20261204-build804';
+import { currentLanguage, volume, threeDApplying, threeRenderMode, sceneState, sourceVolume, setThreeDCancelRequested, threeDCancelRequested, filterRebuildRevision, setCurrent3DVolume, deferAutomatic3D, setDeferAutomatic3D, setMemoryGpuPreviewActive, setVolume, filterOrder, analysisRegions, analysisFilterSignature } from './state.js?v=20261204-build804';
+import { setGpuComputeBackend } from './gpu-compute.js?v=20261204-build804';
+import { gpuVolumeApplied, refreshGpuVolumeData, syncGpuVolumeEdits } from './gpu-volume-data.js?v=20261204-build804';
+import { SEGMENT_PRESET_ORDER, segmentState, segmentNeedsVoxelMask } from './segments.js?v=20261204-build804';
+import { ensureSegmentBaseRuns } from './segment-runs.js?v=20261204-build804';
+import { renderAll } from './mpr-render.js?v=20261204-build804';
+import { sourceFilterStages, filterState, memoryFilterPreviewCache, sourceFilterHalo, fitSourceTile, processMemoryRegion, currentFilterSignature } from './source-filters.js?v=20261204-build804';
+import { footer, threeLabel, smoothingType, spikeHoleStrength, spikeHoleThreshold, nlmStrength, nlmSearchRadius, nlmPatchRadius, anisotropicStrength, anisotropicIterations, gaussianStrength, spatialPasses, sigmoidStrength, sigmoidCenter, sigmoidWidth, bilateralStrength, bilateralSpatial, bilateralIntensity, bilateralPasses, tvWeight, tvIterations, unsharpRadius, unsharpAmount, unsharpThreshold, bar, progLabel, anisotropicKappa, tvEps } from './ui-shell.js?v=20261204-build804';
+import { tr } from './i18n.js?v=20261204-build804';
+import { render3D, gpuMeshBlockDepth } from './surface-build.js?v=20261204-build804';
+import { resetAnalysisRegistryAfterRebuild, keepAnalysisRegionsAfterRebuild } from './analysis-results.js?v=20261204-build804';
+import { setProcessingBusy } from './busy.js?v=20261204-build804';
+import { reportBusyProgress } from './progress-modal.js?v=20261204-build804';
+import { cpuSpikeHole, cpuNlm3D, cpuAnisotropicDiffusion, cpuGaussian3D, cpuMedian3D, cpuSigmoid, cpuBilateral3D, cpuTvDenoising3D, cpuUnsharpMask3D } from './cpu-filters.js?v=20261204-build804';
+import { isDesktopRuntime, frameYield } from './utils.js?v=20261204-build804';
 export function mark3DUpdating(){set3DState('updating')}
 export async function buildCpuFilteredVolumeFor3D(){
  const previousDefer=deferAutomatic3D;setDeferAutomatic3D(true);setMemoryGpuPreviewActive(false);clearMemoryFilterPreviewCache();setVolume(sourceVolume);
