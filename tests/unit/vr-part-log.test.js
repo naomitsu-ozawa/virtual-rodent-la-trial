@@ -66,6 +66,31 @@ describe('vr-part-log.js: the lines', () => {
   });
 });
 
+describe('vr-part-log.js: the added numbers (the program copy of a part, the target rate, the auto resolution, the composites left out, the device)', () => {
+  it('a part names the copy of the ordinary program it is drawn by; a row ends with hz / auto / compSkip only when they are given', () => {
+    const s = formatRow(1000, { parts: [{ id: 4, n: true, s: 'done', f: 'hb' }, { id: 1, n: true, s: 'done', f: 'b' }, { id: 2, n: false, s: 'making', f: '' }], hz: 72, auto: true, compSkip: 3.2 });
+    expect(s).toContain('[u4:N/done/hb u1:N/done/b u2:P/making]');
+    expect(s.endsWith(' partBytes=0 hz=72 auto=1 compSkip=3')).toBe(true);
+    expect(formatRow(0, { hz: 90, auto: false, compSkip: 0 }).endsWith(' hz=90 auto=0 compSkip=0')).toBe(true);
+  });
+  it('the header names the parallel compile and the VRL_CLSBOX text when they are given', () => {
+    expect(formatHeader({ prep: { gpu: false, gpuKey: false, allCompiled: false, set: 'R', compiled: [], par: false, clsBox: true, box: true } }, {})).toContain('# prep: gpu=0 gpuKey=0 allCompiled=0 set=R compiled=0 [] par=0 clsBox=1 box=1');
+  });
+  it('vr-view.js gives them, and logs the breakdown of a set and the time of a comparison', () => {
+    const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+    expect(src).toContain('par:parallelCompile(renderer),clsBox:!!clsBoxFragment(),box:!!gpuBox');
+    expect(src).toContain('hz:targetRate(),auto:!VRES[settings.vres],compSkip:compSkips});compSkips=0;');
+    expect(src).toContain('if(cov){q.mesh.visible=false;compSkips++}');
+    expect(src).toContain('if(pair&&pair.on&&pair.mesh.parent&&!pair.comp.visible)compSkips++;');
+    expect(src).toContain("q.nFl=nx?nx.fl:''");
+    expect(src).toContain("f:q.nFl||''");
+    expect(src).toContain("' joint='+k('J')+' label='+k('L')+' smooth='+k('F')");
+    expect(src).toContain("+paTxt())");
+    expect(src).toContain("' cmp='+cmpMs+'ms'");
+    expect(src).toContain("(w.early?'early ':'')");
+  });
+});
+
 describe('vr-part-log.js: the log', () => {
   it('keeps at most 600 rows; events: a 770-sized session is whole, and past 5000 the first 300 stay', () => {
     expect(PART_LOG_MAX_ROWS).toBe(600); expect(PART_LOG_MAX_EVENTS).toBe(5000); expect(PART_LOG_KEEP_EVENTS).toBe(300);
@@ -169,5 +194,38 @@ describe('vr-view.js: the wiring of the part log (a WebXR file: checked on its s
     const d = sec('const partDetach=async tg=>{', 'const partHold=');
     expect(d.indexOf("partLogEv('cutStart'")).toBeLessThan(d.indexOf("partLogEv('shown'"));
     expect(d).toContain('performance.now()-cutInfo.t0');
+  });
+});
+
+describe('P5 / N0: the cores, the long tasks, what is left out of the drawing, and the breakdown of a set', () => {
+  it('the header names the cores and the pool; a row ends with lt= and n0= when they are given (and not otherwise)', () => {
+    expect(formatHeader({ cpu: { hc: 6, pool: 3 } }, {})).toContain('# cpu: hardwareConcurrency=6 pool=3');
+    expect(formatHeader({ cpu: { hc: 0, pool: 3 } }, {})).toContain('# cpu: hardwareConcurrency=? pool=3');
+    expect(formatHeader({}, {})).not.toContain('# cpu:');
+    expect(formatRow(1000, { fps: 72, hz: 120, auto: false, compSkip: 0, lt: '2/310', n0: 'body,u4' })).toMatch(/ compSkip=0 lt=2\/310 n0=body,u4$/);
+    expect(formatRow(1000, { fps: 72 })).not.toMatch(/ lt=| n0=/);
+  });
+  it('vr-view.js: the long tasks are observed where the browser has them and counted for the row; the diagnostic is off at the start, not saved, and its state is in the row', () => {
+    const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+    expect(src).toContain("PerformanceObserver?.supportedEntryTypes?.includes('longtask')");
+    expect(src).toContain("lt:ltN+'/'+Math.round(ltMs),n0:n0Text(),hz:targetRate()");
+    expect(src).toContain('const n0={body:false,parts:new Set()}');
+    expect(src).not.toMatch(/settings\.n0|n0:settings/);
+    expect(src).toContain('rayMesh.visible=!n0.body;mesh.visible=true;');
+    expect(src).toContain('pairRender(false);partRender(false);mesh.visible=!n0.body;');
+    expect(src).toContain('if(n0.parts.size&&n0.parts.has(q.uid)){q.mesh.visible=false;q.rayMesh.visible=false}else q.rayMesh.visible=true;');
+    expect(src).toContain('partLog.setMeta({cpu:{hc:partHc,pool:partPoolN}})');
+    expect(src).toContain("' jz='+k('JZ')+' fz='+k('FZ')");
+  });
+  it('vr-view.js: Q1 the parts\' bakes first while a part is drawn by VRL_PART; Q4 a part shown on its own field is baked on it while its set is made; P3 the occupancy from the set', () => {
+    const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+    expect(src).toContain('partBakeFrame=()=>{if(parts.some(q=>q.on&&!pbBoundOf(q))){pbFrame();bodyBakeFrame();return}bodyBakeFrame();pbFrame()};');
+    expect(src).toContain('if(ok&&bakeApplying>0&&!t.rb?.busy){pbEarly(t);return}');
+    expect(src).toContain("q.pfE=pf0;q.bkey='E|'+q.uid;");
+    expect(src).toContain('const pf=q.pf||q.pfE,early=!q.pf,');
+    expect(src).toContain('.bake(job,early)');
+    expect(src).toContain('const occTexture=(pf,o0)=>{const o=o0||partOccOf(pf),');
+    expect(src).toContain('q.otex=occTexture(pf,set.occ?.[i]);');
+    expect(src).toContain('q.pf=pf;q.pfE=null;');
   });
 });
