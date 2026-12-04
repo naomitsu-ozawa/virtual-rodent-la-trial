@@ -1,4 +1,4 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-export const APP_VERSION='2026.12.04-853';
-export const APP_BUILD='853';
+export const APP_VERSION='2026.12.04-854';
+export const APP_BUILD='854';
