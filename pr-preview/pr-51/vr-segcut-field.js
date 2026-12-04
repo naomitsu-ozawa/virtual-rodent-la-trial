@@ -9,17 +9,28 @@
 // The field depends on the cut slot, the shown set of the other slots and the child index only: moving the plane never rebuilds it.
 //
 // createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick), keeps
-// them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one. No worker (or a failed one): state 'error', nothing
-// is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); no unit test of its own (prototype).
-import { euclideanDistanceBytes } from './distance-field.js?v=20261204-build801';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261204-build801';
+// them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
+// is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); unit-tested (tests/unit/vr-segcut-field.test.js).
+import { euclideanDistanceBytes } from './distance-field.js?v=20261204-build802';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261204-build802';
 
 // the field bytes. soft: Uint8Array(n) the cut slot's class bytes (>= 128 inside), kids: Uint8Array(n) the child index's hide byte (G) or null (no child: every voxel of the slot is cut),
-// dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. Self-contained apart from hiddenClassBytes / euclideanDistanceBytes / morph3 (part of the worker's source).
-export function segCutFieldBytes(soft, kids, dists, dims) {
-  const n = dims[0] * dims[1] * dims[2], bits = new Uint8Array(256); bits[0] = 1; // entry 0 (no child) hidden on slot 0 of the one-channel view below
-  const P = hiddenClassBytes({ data: soft, C: 1 }, 0, dims, [{ ids: kids || new Uint8Array(n), bits }], 0, new Uint8Array(n));
-  const out = euclideanDistanceBytes(P, dims, null);
+// dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. keep: an object the caller holds for the same soft / kids (or null): keep.pd = the distance field of P, made once and reused by the
+// next calls (only the min over dists is made again). Without kids P is empty (every voxel of the slot is hidden, its dilation lands on hidden voxels only) and its distance field is 255 everywhere: no pass is made then.
+// Self-contained apart from hiddenClassBytes / euclideanDistanceBytes / morph3 (part of the worker's source). The bytes returned are a new array (transferable).
+export function segCutFieldBytes(soft, kids, dists, dims, keep = null) {
+  const n = dims[0] * dims[1] * dims[2];
+  let out;
+  if (kids) {
+    let pd = keep && keep.pd && keep.pd.length === n ? keep.pd : null;
+    if (!pd) {
+      const bits = new Uint8Array(256); bits[0] = 1; // entry 0 (no child) hidden on slot 0 of the one-channel view below
+      const P = hiddenClassBytes({ data: soft, C: 1 }, 0, dims, [{ ids: kids, bits }], 0, new Uint8Array(n));
+      pd = euclideanDistanceBytes(P, dims, null);
+      if (keep) keep.pd = pd;
+    }
+    out = keep ? pd.slice() : pd;
+  } else out = new Uint8Array(n).fill(255);
   for (const d of dists) for (let i = 0; i < n; i++) if (d[i] < out[i]) out[i] = d[i];
   return out;
 }
@@ -34,8 +45,8 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
   const kidStride = kidsRg && kidsRg.length === n * 2 ? 2 : kidsRg && kidsRg.length === n ? 1 : 0, kidOff = kidStride === 2 ? 1 : 0;
   // what the worker is sent: [name, source bytes, stride, offset]
   const feed = [['soft', cls.data, cls.C, chan[slot]], ...(kidStride ? [['kids', kidsRg, kidStride, kidOff]] : []), ...chans.map(s => ['d' + chan[s], dist.data, dist.C, chan[s]])];
-  let gen = -1, fi = 0, at = 0, seq = 0, job = null, state = 'idle', result = null;
-  const fail = () => { state = 'error'; job = null; };
+  let gen = -1, fi = 0, at = 0, seq = 0, job = null, state = 'idle', result = null, inflight = 0; // inflight: the id of the scbuild posted and not answered yet (the next one waits for its answer)
+  const fail = () => { state = 'error'; job = null; inflight = 0; };
   const post = (msg, tr) => { if (!port.post(msg, tr)) { fail(); return false; } return true; };
   // one slab of the inputs (copied out of the interleaved bytes), transferred
   const sendSlab = () => {
@@ -52,7 +63,9 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
     get kids() { return kidStride > 0; },
     get fed() { return feed.length ? (fi + at / n) / feed.length : 1; },
     answer(m) {
-      if (!job || !m || m.id !== job.id) return;
+      if (!m) return;
+      if (m.id === inflight) inflight = 0; // an older one's answer frees the worker too (dropped below); the newest request is then posted by tick
+      if (!job || m.id !== job.id) return;
       if (m.t === 'scfield') { result = { bytes: new Uint8Array(m.buf), mask: job.mask, workerMs: m.ms, totalMs: now() - job.t0 }; job = null; state = 'ready'; }
       else if (m.t === 'scerror') fail();
     },
@@ -62,15 +75,15 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
       if (state === 'error' || !job) return null;
       if (!port.ready()) { fail(); return null; } // makes the worker when there is none yet
       if (gen !== port.gen) { // a new worker (the first one, or the combined-texture rebuild replaced a failed one): everything is sent to it again
-        gen = port.gen; fi = 0; at = 0; job.posted = false; state = 'feeding';
+        gen = port.gen; fi = 0; at = 0; job.posted = false; inflight = 0; state = 'feeding';
         if (!post({ t: 'scinit', n, dims: Array.from(dims) })) return null;
       }
-      if (job.posted) return null;
+      if (job.posted || inflight) return null; // a build still running on the worker: only the newest request is posted, once it answers
       const t0 = now(); let done = false;
       do done = sendSlab(); while (!done && state !== 'error' && now() - t0 < budgetMs);
-      if (done && post({ t: 'scbuild', id: job.id, kids: kidStride > 0, chans: maskChans(job.mask) })) { state = 'building'; job.posted = true; }
+      if (done && post({ t: 'scbuild', id: job.id, kids: kidStride > 0, chans: maskChans(job.mask) })) { state = 'building'; job.posted = true; inflight = job.id; }
       return null;
     },
-    dispose() { job = null; result = null; state = 'error'; },
+    dispose() { job = null; result = null; state = 'error'; inflight = 0; },
   };
 }

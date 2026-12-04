@@ -3,10 +3,10 @@
 //
 // A key must hold EVERY input that can change the mesh: a missing input would show an old mesh for new settings, which is a
 // wrong result, not a slow one. The functions below therefore throw on a missing input instead of leaving it out of the key.
-import { cacheKey } from './gpu-volume-cache.js?v=20261204-build801';
-import { datasetFingerprint } from './project-file.js?v=20261204-build801';
-import { segmentKeyFields } from './segment-cache-key.js?v=20261204-build801';
-import { packRuns } from './run-pack.js?v=20261204-build801';
+import { cacheKey } from './gpu-volume-cache.js?v=20261204-build802';
+import { datasetFingerprint } from './project-file.js?v=20261204-build802';
+import { segmentKeyFields } from './segment-cache-key.js?v=20261204-build802';
+import { packRuns } from './run-pack.js?v=20261204-build802';
 
 // Version of the mesh GENERATION. Raise it whenever a change makes the same inputs build a different mesh: the surface
 // extraction (GPU surface nets / run faces), the smoothing (constrained-smooth.js), the chunking and halo, the vertex merge or
