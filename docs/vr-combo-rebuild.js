@@ -19,9 +19,9 @@
 // the old shader rule (no jump from a hidden sample) is safe for any bytes in the texture; hideValid(cur, shown) says when the shader may drop that rule: no rebuild running, the bytes finished, built for exactly the hidden state
 // cur (on the shown slots; hiding MORE than was built is not safe), for a mask that contains what is shown. A change of the mask carries no state (a segment just shown must not wait for the extra pass); the state is asked for again once that job is over (requestHide). Without a worker (or when it fails) the alpha is the ordinary one and hideValid stays false: the picture is as before.
 // Pure (no DOM / GL; the worker is injected), unit-tested.
-import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field.js?v=20261204-build801';
-import { hiddenClassBytes, hideFieldMin, hideBitsMatch, hideBitsSame, hideBitsAny, hideBitsOn } from './vr-hide-field.js?v=20261204-build801';
-import { segCutFieldBytes } from './vr-segcut-field.js?v=20261204-build801'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
+import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field.js?v=20261204-build802';
+import { hiddenClassBytes, hideFieldMin, hideBitsMatch, hideBitsSame, hideBitsAny, hideBitsOn } from './vr-hide-field.js?v=20261204-build802';
+import { segCutFieldBytes } from './vr-segcut-field.js?v=20261204-build802'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
 
 export const UPLOAD_BYTES = 2 << 20, SLAB_BYTES = 1 << 20, CHUNK = 1 << 16, WORKER_CHUNK = 1 << 20, BUDGET_MS = 2, WORKER_FRAMES = 600, HIDE_FRAMES = 36000;
 
@@ -38,10 +38,10 @@ export function comboWorkerMain(scope) {
     else if (m.t === 'hinit') { hcls = { data: new Uint8Array(m.n * m.C), C: m.C }; hsrc = Array.from({ length: m.sources }, () => ({ ids: new Uint8Array(m.n), bits: new Uint8Array(256) })); hdims = m.dims; hchan = m.chan; }
     else if (m.t === 'harr') { if (hcls) (m.name === 'cls' ? hcls.data : hsrc[+m.name.slice(1)].ids).set(new Uint8Array(m.buf), m.at); }
     else if (m.t === 'cancel') latest = 0;
-    else if (m.t === 'scinit') sc = { n: m.n, dims: m.dims, arr: {} }; // PROTOTYPE (selective section, vr-segcut-field.js): its inputs, one slab at a time, then a build
+    else if (m.t === 'scinit') sc = { n: m.n, dims: m.dims, arr: {}, keep: {} }; // PROTOTYPE (selective section, vr-segcut-field.js): its inputs, one slab at a time, then a build; keep: the distance field of P, made at the first build and reused (dropped with sc here)
     else if (m.t === 'scslab') { if (sc) (sc.arr[m.name] || (sc.arr[m.name] = new Uint8Array(sc.n))).set(new Uint8Array(m.buf), m.at); }
     else if (m.t === 'scbuild') {
-      try { const t0 = Date.now(), out = segCutFieldBytes(sc.arr.soft, m.kids ? sc.arr.kids : null, m.chans.map(c => sc.arr['d' + c]), sc.dims); scope.postMessage({ t: 'scfield', id: m.id, buf: out.buffer, ms: Date.now() - t0 }, [out.buffer]); }
+      try { const t0 = Date.now(), out = segCutFieldBytes(sc.arr.soft, m.kids ? sc.arr.kids : null, m.chans.map(c => sc.arr['d' + c]), sc.dims, sc.keep); scope.postMessage({ t: 'scfield', id: m.id, buf: out.buffer, ms: Date.now() - t0 }, [out.buffer]); }
       catch (err) { scope.postMessage({ t: 'scerror', id: m.id, message: String(err?.message || err) }); }
     }
     else if (m.t === 'spare') spare = new Uint8Array(m.buf); // the alpha of the last build, back from the main side once uploaded

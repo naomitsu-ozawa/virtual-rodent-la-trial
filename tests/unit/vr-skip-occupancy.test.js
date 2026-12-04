@@ -217,4 +217,21 @@ describe('createSkipState', () => {
   let r; for (let i = 0; i < 60; i++) r = frame(st, { data: base.data, cls4: null }, { content: 0b1000, shown: 0b1000 });
   expect(r.use).toBe(1); expect(Array.from(r.tex.bits).every(v => v === 0)).toBe(true); // fail-safe: all bits clear
  });
+ it('an alpha in place of the alpha byte (the selective section\'s cut side): bits only where that alpha is <= 2 and every channel of the mask is <= 127 at all eight corners', () => {
+  for (const [dims, density, seed] of [[[16, 12, 8], 0.97, 11], [[13, 10, 9], 0.99, 12], [[20, 20, 20], 0.995, 13]]) {
+   const { data, cls4 } = makeData(dims, rng(seed), density), n = dims[0] * dims[1] * dims[2], r = rng(seed + 100);
+   const alpha = Uint8Array.from({ length: n }, () => (r() < density ? Math.floor(r() * 3) : 3 + Math.floor(r() * 50)));
+   const swapped = Uint8Array.from(data); for (let i = 0; i < n; i++) swapped[i * 4 + 3] = alpha[i]; // the same rule on data whose alpha byte is that alpha
+   for (const mask of [0b111, 0b010, 0b1001, 0]) {
+    const chan = [0, 1, 2, 3], on = skipChannels(chan, mask), got = decode(buildSkipOccupancy({ data, cls4, dims, chan, mask, alpha }), dims), want = reference(swapped, cls4, dims, on);
+    expect([...got].sort((a, b) => a - b)).toEqual([...want].sort((a, b) => a - b));
+    for (const c of got) { // each bit: all eight corners with alpha <= 2 and the channels of the mask <= 127
+     const x = c % dims[0], y = Math.floor(c / dims[0]) % dims[1], z = Math.floor(c / (dims[0] * dims[1]));
+     for (let k = 0; k < 8; k++) { const i = ((z + ((k >> 2) & 1)) * dims[1] + y + ((k >> 1) & 1)) * dims[0] + x + (k & 1); expect(alpha[i]).toBeLessThanOrEqual(SKIP_MAX_DD); for (let ch = 0; ch < 3; ch++) if (on[ch]) expect(data[i * 4 + ch]).toBeLessThan(SKIP_INSIDE_BYTE); if (on[3]) expect(cls4[i]).toBeLessThan(SKIP_INSIDE_BYTE); }
+    }
+    if (mask === 0b010) expect(got.size).toBeGreaterThan(0); // the test data does set bits
+   }
+   expect(Array.from(buildSkipOccupancy({ data, cls4, dims, chan: [0, 1, 2, 3], mask: 0b111, alpha: alpha.subarray(1) })).every(v => v === 0)).toBe(true); // too short: nothing skippable
+  }
+ });
 });
