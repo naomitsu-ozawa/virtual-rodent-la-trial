@@ -10,13 +10,15 @@ const src = f => readFileSync(new URL('../../docs/' + f, import.meta.url), 'utf8
 
 describe('debug switch: VR 16-bit is the default; one switch goes back to 32 bit, one turns the creep skip off', () => {
   it('has the two switches, off by default, and they exist in the settings defaults', () => {
-    expect(DEBUG_SWITCHES.map(d => d.id)).toEqual(['vrHighp', 'vrNoSkip']);
+    expect(DEBUG_SWITCHES.map(d => d.id)).toEqual(['vrHighp', 'vrNoSkip', 'vrAutoBench']);
     expect(debugFlag('vrNoSkip', mem())).toBe(false);
     expect(SETTINGS_DEFAULTS.vrNoSkip).toBe(false);
     expect(DEBUG_SWITCHES.find(d => d.id === 'vrNoSkip').when).toBe('vr'); // read when a VR session starts, no reload
     expect(debugFlag('vrHighp', mem())).toBe(false);
     expect(SETTINGS_DEFAULTS.vrHighp).toBe(false);
-    expect(DEBUG_SETTING_DEFAULTS).toEqual({ vrHighp: false, vrNoSkip: false });
+    expect(DEBUG_SETTING_DEFAULTS).toEqual({ vrHighp: false, vrNoSkip: false, vrAutoBench: false });
+    expect(SETTINGS_DEFAULTS.vrAutoBench).toBe(false); expect(debugFlag('vrAutoBench', mem())).toBe(false);
+    expect(DEBUG_SWITCHES.find(d => d.id === 'vrAutoBench').when).toBe('vr');
   });
   it('reads the settings JSON; broken JSON and unknown ids are off', () => {
     expect(debugFlag('vrHighp', mem({ 'vrl.settings.v1': JSON.stringify({ vrHighp: true }) }))).toBe(true);
@@ -47,7 +49,7 @@ describe('debug switch: VR 16-bit is the default; one switch goes back to 32 bit
   it('reset goes back through setSetting', () => {
     const calls = {};
     resetDebugFlags((k, v) => { calls[k] = v; });
-    expect(calls).toEqual({ vrHighp: false, vrNoSkip: false });
+    expect(calls).toEqual({ vrHighp: false, vrNoSkip: false, vrAutoBench: false });
   });
 });
 
@@ -60,7 +62,7 @@ describe('call sites and texts', () => {
   });
   it('labels exist in both languages, and no text carries a link or a URL parameter', () => {
     const bad = /https?:|ui=|build=/i;
-    const keys = ['dbgTitle', 'dbgGroupLight', 'dbgVrPrec', 'dbgVrPrecNote', 'dbgVrNoSkip', 'dbgVrNoSkipNote', 'dbgApplyVr', 'dbgReloadNote', 'dbgReload', 'dbgReset', 'dbgApplyReload'];
+    const keys = ['dbgTitle', 'dbgGroupLight', 'dbgVrPrec', 'dbgVrPrecNote', 'dbgVrNoSkip', 'dbgVrNoSkipNote', 'dbgVrAutoBench', 'dbgVrAutoBenchNote', 'dbgApplyVr', 'dbgReloadNote', 'dbgReload', 'dbgReset', 'dbgApplyReload'];
     for (const k of keys) for (const lang of ['ja', 'en']) { expect(I18N[lang][k], `${lang}.${k}`).toBeTruthy(); expect(I18N[lang][k]).not.toMatch(bad); }
   });
 });
