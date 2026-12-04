@@ -11,8 +11,8 @@
 // would be larger than the cap of a small device after normalisation.
 // Unit-tested in tests/unit/dicom-normalize.test.js.
 import dicomParser from './vendor/dicom-parser@1.8.21/index.js';
-import { COMPRESSED_DICOM_TRANSFER_SYNTAXES, encapsulatedFrameBytes, dicomImageFrameInfo } from './dicom.js?v=20261204-build850';
-import { DEFLATED_TS, RLE_TS, dicomInflater, rleDecodeFrame } from './dicom-native-codecs.js?v=20261204-build850';
+import { COMPRESSED_DICOM_TRANSFER_SYNTAXES, encapsulatedFrameBytes, dicomImageFrameInfo } from './dicom.js?v=20261204-build851';
+import { DEFLATED_TS, RLE_TS, dicomInflater, rleDecodeFrame } from './dicom-native-codecs.js?v=20261204-build851';
 
 export const NORMALIZED_TS = '1.2.840.10008.1.2.1'; // Explicit VR Little Endian
 // the cap of the normalised size on a Quest / tablet / phone (the Blobs live in RAM)
