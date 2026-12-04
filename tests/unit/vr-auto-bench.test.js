@@ -4,7 +4,7 @@ import { createAutoBench, frameStats, abTarget, phaseLine, summaryLine, AB_PHASE
 
 describe('vr-auto-bench', () => {
   it('the phases: all, target hidden, two / one ordinary sections, a selective section, the same without the creep skip', () => {
-    expect(AB_PHASES.map(p => p.id)).toEqual(['all', 'hide', 'sec2', 'sec1', 'ded', 'dedNoSkip']);
+    expect(AB_PHASES.map(p => p.id)).toEqual(['all', 'hide', 'sec2', 'sec1', 'ded', 'dedNoSkip', 'ded2']);
     expect(AB_F).toBeLessThan(1);
     expect(abTarget(['bone', 'soft', 'fat'])).toBe('soft'); expect(abTarget(['bone', 'fat'])).toBe('bone'); expect(abTarget([])).toBe(null);
   });

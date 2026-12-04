@@ -16,6 +16,7 @@ export const AB_PHASES = [
   { id: 'sec1', planes: 1 },
   { id: 'ded', planes: 1, ded: true },
   { id: 'dedNoSkip', planes: 1, ded: true, noSkip: true },
+  { id: 'ded2', planes: 2, ded: true },
 ];
 
 // the slot the selective section is put on: the soft tissue when it is shown (the slot the cut field was made for), else the first shown one
