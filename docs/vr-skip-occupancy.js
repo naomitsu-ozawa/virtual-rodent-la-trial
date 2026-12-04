@@ -40,14 +40,12 @@ export function skipChannels(chan, mask) {
 // gives them), and only the cells whose eight corners all lie in the box (c0 = lo .. lo + size - 2 on each axis) are built, each bit set or cleared; every other bit
 // of `out` is left as it is (out of the wrong length or none: a new array, zero outside the box's cells). Missing bytes / a box outside the grid: the box's cells
 // (those in the grid) are cleared, nothing else changes.
-// alpha: one byte a voxel (the same layout as data's texels) read in place of data's alpha byte (vr-view.js: the selective section's cut-side field, the jump distance the shader reads there); absent: data's alpha (unchanged).
-// Too short: nothing skippable (as missing bytes).
-export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = null, box = null, alpha = null }) {
+export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = null, box = null }) {
  const [bx, by, bz] = skipGrid(dims), nWords = bx * by * bz * 2;
  const [ox, oy, oz] = box ? box.lo : [0, 0, 0], [w, h, d] = box ? box.size : dims, plane = w * h;
  const inGrid = !box || (ox >= 0 && oy >= 0 && oz >= 0 && ox + w <= dims[0] && oy + h <= dims[1] && oz + d <= dims[2]);
  const bits = out && out.length === nWords ? (box ? out : out.fill(0)) : new Uint32Array(nWords), on = skipChannels(chan, mask);
- const ok = inGrid && data && data.length >= plane * d * 4 && w >= 2 && h >= 2 && d >= 2 && !(on[3] && !(cls4 && cls4.length >= plane * d)) && !(alpha && alpha.length < plane * d);
+ const ok = inGrid && data && data.length >= plane * d * 4 && w >= 2 && h >= 2 && d >= 2 && !(on[3] && !(cls4 && cls4.length >= plane * d));
  const c0 = on[0], c1 = on[1], c2 = on[2], c3 = on[3];
  let ePrev = null, eCur = null, aPrev = null, aCur = null, z = 0, done = !ok;
  if (ok) { ePrev = new Uint8Array(plane); eCur = new Uint8Array(plane); aPrev = new Uint8Array(plane); aCur = new Uint8Array(plane); }
@@ -60,7 +58,7 @@ export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = nul
   const base = zz * plane;
   for (let i = 0; i < plane; i++) {
    const o = (base + i) * 4;
-   let v = (alpha ? alpha[base + i] : data[o + 3]) <= SKIP_MAX_DD ? 1 : 0;
+   let v = data[o + 3] <= SKIP_MAX_DD ? 1 : 0;
    if (v) {
     if (c0 && data[o] >= SKIP_INSIDE_BYTE) v = 0;
     else if (c1 && data[o + 1] >= SKIP_INSIDE_BYTE) v = 0;
