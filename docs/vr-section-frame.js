@@ -146,9 +146,12 @@ export function flyStep(f, dt) {
 
 // What 「元に戻す」 needs to put a deleted section back exactly: its place in the list (= its number), colour, clip on/off, kept side, last hand, and its pose in the volume's
 // object space (holder-local, so it stays right even if the volume was moved or scaled meanwhile). Plain numbers only (a copy: nothing shares the live objects).
-export function makeSectionSnapshot({ index, color, cut, side, hand = null, position, quaternion, wasSelected = false }) {
+// Selective section: target = the segment the section cuts ({kind: 'preset' (a parent preset, key = its segment key) | 'child' (a child segment, key = its key), key}); null / anything else = an
+// ordinary section (it cuts every segment), as before. Kept as a frozen copy.
+export function makeSectionSnapshot({ index, color, cut, side, hand = null, position, quaternion, wasSelected = false, target = null }) {
   return Object.freeze({
     index: index | 0, color, cut: !!cut, side: side < 0 ? -1 : 1, hand: hand === 'left' || hand === 'right' ? hand : null,
+    target: target && (target.kind === 'preset' || target.kind === 'child') && typeof target.key === 'string' && target.key ? Object.freeze({ kind: target.kind, key: target.key }) : null,
     position: Object.freeze({ x: position.x, y: position.y, z: position.z }), quaternion: Object.freeze({ x: quaternion.x, y: quaternion.y, z: quaternion.z, w: quaternion.w }),
     wasSelected: !!wasSelected,
   });

@@ -8,7 +8,7 @@ import { wheelAngles } from '../../docs/vr-ring.js';
 import { I18N } from '../../docs/i18n.js';
 const v = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
 const ring = readFileSync(new URL('../../docs/vr-ring.js', import.meta.url), 'utf8');
-const text = { color: '色', shape: '表示', regionColor: '領域の色', regionShape: '領域の表示', childColor: '子の色', childShape: '子の表示', detach: '切り出す', regionDetach: '領域の切り出す', childDetach: '子の切り出す', back: '戻す' };
+const text = { color: '色', shape: '表示', regionColor: '領域の色', regionShape: '領域の表示', childColor: '子の色', childShape: '子の表示', detach: '切り出す', regionDetach: '領域の切り出す', childDetach: '子の切り出す', back: '戻す', section: 'この領域の断面を追加' };
 const mkChild = (o = {}) => ({ key: 's1', visible: true, colorOff: false, ...o });
 
 describe('the ring items: one target = 2, a region and a child together = 4', () => {
@@ -25,7 +25,7 @@ describe('the ring items: one target = 2, a region and a child together = 4', ()
     const items = regionRingItems(ringState({ id: 1, hidden: true }, mkChild({ visible: false })), text);
     expect(items.map(i => i.label)).toEqual(['領域の色', '領域の表示', '領域の切り出す', '子の色', '子の表示', '子の切り出す']); expect(items.map(i => i.id)).toEqual(['rcolor', 'rshape', 'rdetach', 'ccolor', 'cshape', 'cdetach']);
     expect(items.map(i => i.on)).toEqual([true, false, false, true, false, false]);
-    expect(RING_ITEM_IDS).toEqual(['rcolor', 'rshape', 'ccolor', 'cshape', 'rdetach', 'cdetach', 'pback']);
+    expect(RING_ITEM_IDS).toEqual(['rcolor', 'rshape', 'ccolor', 'cshape', 'rdetach', 'cdetach', 'pback', 'csection']);
     // layout: the top half = the region, the bottom half = the child; 色 left, 表示 right
     const ang = wheelAngles(items.length, true), at = id => ang[items.findIndex(i => i.id === id)];
     expect([at('rcolor'), at('rshape'), at('rdetach')]).toEqual([300, 60, 0]); expect([at('ccolor'), at('cshape'), at('cdetach')]).toEqual([240, 120, 180]);
@@ -44,6 +44,43 @@ describe('the ring items: one target = 2, a region and a child together = 4', ()
     }
     expect([I18N.ja.regionColorToggle, I18N.ja.regionShapeToggle, I18N.en.regionColorToggle, I18N.en.regionShapeToggle]).toEqual(['色', '表示', 'Color', 'Show']);
     expect(I18N.ja.vrShowAllHidden.replace('{n}', '3')).toBe('すべて表示（隠 3）');
+  });
+});
+
+describe('selective section: 「この領域の断面を追加」 (csection) on a child target, the existing vr-ring.js tables reused', () => {
+  const half = a => Math.cos(a * Math.PI / 180), side = a => Math.sin(a * Math.PI / 180);
+  it('without canSection (the callers as they are) every ring is exactly the old one', () => {
+    for (const st of [ringState({ id: 1 }, null), ringState(null, mkChild()), ringState({ id: 1 }, mkChild())]) {
+      expect(regionRingItems(st, text)).toEqual(regionRingItems(st, text, true, null)); expect(regionRingItems(st, text).some(i => i.id === 'csection')).toBe(false);
+    }
+  });
+  it('a region alone never has it (an analysis region is not a section target)', () => {
+    expect(regionRingItems(ringState({ id: 1 }, null), text, true, true).map(i => i.id)).toEqual(['rcolor', 'rshape', 'rdetach']);
+  });
+  it('a child alone: 4 items in the 2 x 2 layout; 色 lower left, 表示 lower right, 切り出す upper left, 断面 upper right', () => {
+    const items = regionRingItems(ringState(null, mkChild()), text, true, true), ang = wheelAngles(items.length, true), at = id => ang[items.findIndex(i => i.id === id)];
+    expect(items.map(i => i.id)).toEqual(['cdetach', 'csection', 'ccolor', 'cshape']); expect(items.map(i => i.label)).toEqual(['切り出す', 'この領域の断面を追加', '色', '表示']);
+    expect([at('cdetach'), at('csection'), at('ccolor'), at('cshape')]).toEqual([315, 45, 225, 135]);
+    expect(items.find(i => i.id === 'csection')).toEqual({ id: 'csection', label: 'この領域の断面を追加', on: false, enabled: true });
+    expect(regionRingItems(ringState(null, mkChild()), text, true, false).find(i => i.id === 'csection').enabled).toBe(false); // dark (e.g. 10 sections already)
+  });
+  it('a region and a child: 7 items, the even layout (no quad table for 7): top half = the region, bottom half = the child, 色 left, 表示 right', () => {
+    const items = regionRingItems(ringState({ id: 1 }, mkChild()), text, true, true), ang = wheelAngles(items.length, false), at = id => ang[items.findIndex(i => i.id === id)];
+    expect(items.map(i => i.id)).toEqual(['rdetach', 'rshape', 'cshape', 'csection', 'cdetach', 'ccolor', 'rcolor']);
+    expect(wheelAngles(7, true)).toEqual(ang); expect(new Set(ang).size).toBe(7);
+    for (const id of ['rcolor', 'rshape', 'rdetach']) expect(half(at(id))).toBeGreaterThanOrEqual(0);
+    for (const id of ['ccolor', 'cshape', 'cdetach', 'csection']) expect(half(at(id))).toBeLessThan(0);
+    for (const [l, r] of [['rcolor', 'rshape'], ['ccolor', 'cshape']]) expect(side(at(l))).toBeLessThan(0), expect(side(at(r))).toBeGreaterThan(0);
+    expect(at('rdetach')).toBe(0);
+  });
+  it('confirm: csection asks for a section of THAT child (its key); nothing without the op or without a child', () => {
+    const calls = [], child = mkChild({ key: 'k7' }), ops = { addChildSection: k => { calls.push(k); return true; } };
+    expect(applyRingItem('csection', { reg: null, child }, ops)).toBe(true); expect(calls).toEqual(['k7']); expect([child.visible, child.colorOff]).toEqual([true, false]);
+    expect(applyRingItem('csection', { reg: { id: 1 }, child: null }, ops)).toBe(false); expect(applyRingItem('csection', { reg: null, child }, {})).toBe(false); expect(calls).toEqual(['k7']);
+  });
+  it('the words exist in ja and en', () => {
+    expect([I18N.ja.ringSectionAdd, I18N.ja.segSectionAdd]).toEqual(['この領域の断面を追加', '断面を追加']);
+    for (const lang of ['ja', 'en']) for (const k of ['ringSectionAdd', 'segSectionAdd']) { expect(I18N[lang][k]).toBeTruthy(); expect(I18N[lang][k]).not.toMatch(/\p{Extended_Pictographic}/u); }
   });
 });
 
