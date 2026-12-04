@@ -166,19 +166,12 @@ export const pairComposites = (primaryOnly, partnerOnly) => (primaryOnly ? COMP_
 // the threshold). A volume that fits in the rect (max zoom at arm's length) is drawn by the centre pass alone.
 export const foveaWorth = (outside, cover, k, wasOn = false) => k < 1 && cover > 0 && outside / cover > k * k * (wasOn ? 1.05 : 1.25);
 
-// Ray count scales with screen area. Two selective planes use about 27% of
-// the usual rays. Three or more use about 23% to leave room for the generic shader.
-export function sectionFrameScale(scale, dedicatedPlanes, priority) {
-  if (!priority || dedicatedPlanes < 2) return scale;
-  return scale * (dedicatedPlanes === 2 ? 0.52 : 0.48);
-}
-
 const pct = v => Math.round(v * 100) + '%';
 // the quality readout: the mode (100 % / 70 % / 50 % / auto x %) and, when the data-resolution cap renders fewer pixels, the effective scale
 // e.g. 「100%（データ解像度・実効 41%）」 / 「自動 70%（データ解像度・実効 41%）」
-export function qualityText({ auto = false, modeF = 1, eff = 1, periphery = 1, sectionPriority = false } = {}, ja = true) {
-  let t = sectionPriority ? (ja ? '断面優先 · 実効 ' : 'slice FPS · effective ') + pct(eff) : (auto ? (ja ? '自動 ' : 'auto ') : '') + pct(modeF);
-  if (!sectionPriority && eff < modeF - 0.005) t += ja ? '（データ解像度・実効 ' + pct(eff) + '）' : ' (data resolution: effective ' + pct(eff) + ')';
+export function qualityText({ auto = false, modeF = 1, eff = 1, periphery = 1 } = {}, ja = true) {
+  let t = (auto ? (ja ? '自動 ' : 'auto ') : '') + pct(modeF);
+  if (eff < modeF - 0.005) t += ja ? '（データ解像度・実効 ' + pct(eff) + '）' : ' (data resolution: effective ' + pct(eff) + ')';
   if (periphery < 1 && eff < 1) t += ja ? ' · 周辺 ' + pct(eff * periphery) : ' · periphery ' + pct(eff * periphery);
   return t;
 }
