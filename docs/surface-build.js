@@ -1,30 +1,30 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { mark3DStale, mark3DCurrent } from './three-state.js?v=20261204-build791';
-import { set3DBusy } from './three-status.js?v=20261204-build791';
-import { sceneState, deferAutomatic3D, threeDCancelRequested, currentLanguage, analysisEditTool, threeRenderMode, current3DVolume, volume, incSourceRenderRevision, sourceRenderRevision, sectionViewOpen, sectionViewPlane } from './state.js?v=20261204-build791';
-import { request3DRender } from './scene3d.js?v=20261204-build791';
-import { threeLabel, footer, surfaceSmoothStrength } from './ui-shell.js?v=20261204-build791';
-import { surfaceSmoothingActive } from './settings.js?v=20261204-build791';
-import { frameYield, isDesktopRuntime } from './utils.js?v=20261204-build791';
-import { gpuFilterRuntime, setGpuComputeBackend, ensureGpuFilterDevice, runGpuSourceFilters, gpuStagesSupported } from './gpu-compute.js?v=20261204-build791';
-import { setProcessingBusy } from './busy.js?v=20261204-build791';
-import { SEGMENT_PRESET_ORDER, segmentEditState, segmentEditActive, segmentState, segmentHasProcessedMask } from './segments.js?v=20261204-build791';
-import { isChildKey } from './segment-look.js?v=20261204-build791';
-import { dispose, buildEditableRunsGroup, geometryFromSourcePositions } from './surface-mesh.js?v=20261204-build791';
-import { SmoothedSurfaceStream, smoothChunkHalo } from './smooth-chunks.js?v=20261204-build791';
-import { smoothMethod } from './smooth-workers.js?v=20261204-build791';
+import { mark3DStale, mark3DCurrent } from './three-state.js?v=20261204-build794';
+import { set3DBusy } from './three-status.js?v=20261204-build794';
+import { sceneState, deferAutomatic3D, threeDCancelRequested, currentLanguage, analysisEditTool, threeRenderMode, current3DVolume, volume, incSourceRenderRevision, sourceRenderRevision, sectionViewOpen, sectionViewPlane } from './state.js?v=20261204-build794';
+import { request3DRender } from './scene3d.js?v=20261204-build794';
+import { threeLabel, footer, surfaceSmoothStrength } from './ui-shell.js?v=20261204-build794';
+import { surfaceSmoothingActive } from './settings.js?v=20261204-build794';
+import { frameYield, isDesktopRuntime } from './utils.js?v=20261204-build794';
+import { gpuFilterRuntime, setGpuComputeBackend, ensureGpuFilterDevice, runGpuSourceFilters, gpuStagesSupported } from './gpu-compute.js?v=20261204-build794';
+import { setProcessingBusy } from './busy.js?v=20261204-build794';
+import { SEGMENT_PRESET_ORDER, segmentEditState, segmentEditActive, segmentState, segmentHasProcessedMask } from './segments.js?v=20261204-build794';
+import { isChildKey } from './segment-look.js?v=20261204-build794';
+import { dispose, buildEditableRunsGroup, geometryFromSourcePositions } from './surface-mesh.js?v=20261204-build794';
+import { SmoothedSurfaceStream, smoothChunkHalo } from './smooth-chunks.js?v=20261204-build794';
+import { smoothMethod } from './smooth-workers.js?v=20261204-build794';
 // the GPU path of the surface smoothing registers itself with smooth-workers.js
-import './smooth-gpu.js?v=20261204-build791';
-import { renderAll } from './mpr-render.js?v=20261204-build791';
-import { getFinalSegmentRuns, decodeSourceSegmentMasks } from './segment-runs.js?v=20261204-build791';
+import './smooth-gpu.js?v=20261204-build794';
+import { renderAll } from './mpr-render.js?v=20261204-build794';
+import { getFinalSegmentRuns, decodeSourceSegmentMasks } from './segment-runs.js?v=20261204-build794';
 import * as THREE from './vendor/three@0.186.0/build/three.webgpu.js';
-import { createSurfaceMaterial } from './mesh-material.js?v=20261204-build791';
-import { updateSectionClipPlaneWorld } from './section-view.js?v=20261204-build791';
-import { makeVolume3DCoordinates, Float32FaceBuilder, appendSourceFacesFromCompactTile, makeSource3DCoordinates, appendSourceSliceFacesFast } from './mesh-geometry.js?v=20261204-build791';
-import { fitSourceTile, readMemoryRegion, sourceFilterStages, sourceFilterRuntime, sourceFilterHalo, readSourceRegion, runSourceFilterWorker } from './source-filters.js?v=20261204-build791';
-import { compactFaceFlags, valuesToFaceFlags } from './mask-ops.js?v=20261204-build791';
-import { meshCacheContext, runSurfaceCacheable, runSurfaceCacheKey, baseCacheKey, meshEntryInfo, loadCachedMeshes, storeBuiltMeshes, meshCacheStats } from './mesh-cache-apply.js?v=20261204-build791';
+import { createSurfaceMaterial } from './mesh-material.js?v=20261204-build794';
+import { updateSectionClipPlaneWorld } from './section-view.js?v=20261204-build794';
+import { makeVolume3DCoordinates, Float32FaceBuilder, appendSourceFacesFromCompactTile, makeSource3DCoordinates, appendSourceSliceFacesFast } from './mesh-geometry.js?v=20261204-build794';
+import { fitSourceTile, readMemoryRegion, sourceFilterStages, sourceFilterRuntime, sourceFilterHalo, readSourceRegion, runSourceFilterWorker } from './source-filters.js?v=20261204-build794';
+import { compactFaceFlags, valuesToFaceFlags } from './mask-ops.js?v=20261204-build794';
+import { meshCacheContext, runSurfaceCacheable, runSurfaceCacheKey, baseCacheKey, meshEntryInfo, loadCachedMeshes, storeBuiltMeshes, meshCacheStats } from './mesh-cache-apply.js?v=20261204-build794';
 export function applySectionClippingMaterials(root=sceneState?.obj){
  if(!root||!sceneState)return;
  const active=sectionViewOpen&&!!sectionViewPlane&&sceneState.backend!=='WEBGPU';
