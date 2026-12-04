@@ -1,19 +1,19 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { setAnalysisRegions, setAnalysisFocusedRegionId, setNextAnalysisRegionId, setNextAnalysisColorIndex, sceneState, analysisRegions, analysisFocusedRegionId, currentLanguage, volumeAnalysisBusy, volume, current3DVolume, activeSeries } from './state.js?v=20261204-build797';
-import { analysisSummary, analysisRegionList, analysisMergeButton, analysisClearButton, planes } from './ui-shell.js?v=20261204-build797';
-import { tr } from './i18n.js?v=20261204-build797';
-import { REGION_NAME_MAX, normalizeRegionName, regionDisplayName } from './region-name.js?v=20261204-build797';
-import { spacingWarningHtml } from './slice-spacing.js?v=20261204-build797';
-import { analysisRegionById, updateAnalysisEditorControls } from './edit-tools.js?v=20261204-build797';
-import { analysisColorCss, schedulePlaneRender } from './mpr-render.js?v=20261204-build797';
-import { analysisRegionShown, analysisRegionSegmentsShown, hiddenShapeCount, showAllHiddenShapes, onChildSegLookChange } from './segments.js?v=20261204-build797';
-import { buildShowToggles } from './region-toggles.js?v=20261204-build797';
-import { request3DRender } from './scene3d.js?v=20261204-build797';
-import { dispose } from './surface-mesh.js?v=20261204-build797';
-import { setRegionLabel, setRegionLabelOffset, hasOffset, clampVoxel, onAnalysisLabelsChange, surfaceAnchor, voxelFromLocal3d } from './analysis-label.js?v=20261204-build797';
-import { analysisRunsContain } from './run-length.js?v=20261204-build797';
-import { setRegionVisible, onRegionVisibleChange, regionVisible, regionHidden, setRegionHidden, onRegionHiddenChange } from './region-visibility.js?v=20261204-build797';
+import { setAnalysisRegions, setAnalysisFocusedRegionId, setNextAnalysisRegionId, setNextAnalysisColorIndex, sceneState, analysisRegions, analysisFocusedRegionId, currentLanguage, volumeAnalysisBusy, volume, current3DVolume, activeSeries } from './state.js?v=20261204-build798';
+import { analysisSummary, analysisRegionList, analysisMergeButton, analysisClearButton, planes } from './ui-shell.js?v=20261204-build798';
+import { tr } from './i18n.js?v=20261204-build798';
+import { REGION_NAME_MAX, normalizeRegionName, regionDisplayName } from './region-name.js?v=20261204-build798';
+import { spacingWarningHtml } from './slice-spacing.js?v=20261204-build798';
+import { analysisRegionById, updateAnalysisEditorControls } from './edit-tools.js?v=20261204-build798';
+import { analysisColorCss, schedulePlaneRender } from './mpr-render.js?v=20261204-build798';
+import { analysisRegionShown, analysisRegionSegmentsShown, hiddenShapeCount, showAllHiddenShapes, onChildSegLookChange } from './segments.js?v=20261204-build798';
+import { buildShowToggles } from './region-toggles.js?v=20261204-build798';
+import { request3DRender } from './scene3d.js?v=20261204-build798';
+import { dispose } from './surface-mesh.js?v=20261204-build798';
+import { setRegionLabel, setRegionLabelOffset, hasOffset, clampVoxel, onAnalysisLabelsChange, surfaceAnchor, voxelFromLocal3d } from './analysis-label.js?v=20261204-build798';
+import { analysisRunsContain } from './run-length.js?v=20261204-build798';
+import { setRegionVisible, onRegionVisibleChange, regionVisible, regionHidden, setRegionHidden, onRegionHiddenChange } from './region-visibility.js?v=20261204-build798';
 export function analysisRegionRepresentativeVoxel(region){
  if(!region?.runsBySlice)return null;
  const nonEmpty=[];for(let z=0;z<region.runsBySlice.length;z++)if(region.runsBySlice[z]?.length)nonEmpty.push(z);
