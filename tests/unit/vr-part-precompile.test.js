@@ -40,6 +40,33 @@ describe('the page compiles the parts\' programs before the session', () => {
   });
 });
 
+describe('one page preparation for VR and AR, and the box-sized bake programs compiled before the session without a parallel compile', () => {
+  it('the page\'s renderer has an alpha channel wherever AR can start; VR and AR both take it (AR only with the alpha channel); a VR session clears opaque', () => {
+    expect(src).toContain("const alpha=mode==='ar'||await arSupported(),renderer=new THREE.WebGLRenderer({antialias:false,alpha,preserveDrawingBuffer:false});");
+    expect(src).toContain("xr.isSessionSupported('immersive-ar')");
+    expect(src).toContain("let gpu=gpuPrepared&&gpuPrepared.key===vrDataKey()&&(mode!=='ar'||gpuPrepared.alpha)?gpuPrepared:null;");
+    expect(src).toContain("let g=gpuPrepared&&gpuPrepared.key===p.key&&(mode!=='ar'||gpuPrepared.alpha)?gpuPrepared:null;");
+    expect(src).toContain("else{scene.add(background);renderer.setClearAlpha(1)}");
+    expect(src).not.toMatch(/gpuPrepared\.mode===mode|gpuInflight\.mode===mode/);
+  });
+  it('VRL_CLSBOX and VRL_NOHIDE + VRL_CLSBOX, noEvents / combined (+ the four-segment forms), direct + ray, only where the sets are precompiled (no parallel compile), with the defines of partNm in the same order', () => {
+    const pre = slice('   assets.box=null;', '   assets.compiledAll=true;');
+    expect(src.indexOf('   assets.box=null;')).toBeGreaterThan(src.indexOf('if(shouldPrecompileSets(renderer,settings)){'));
+    expect(pre).toContain("four?['noEvents','combined','noEvents4','combined4']:['noEvents','combined']");
+    expect(pre).toContain("[{...definesOfKey(own),VRL_CLSBOX:''},{...definesOfKey(own),VRL_NOHIDE:'',VRL_CLSBOX:''}]");
+    expect(pre).toContain('makeVolumeBase(defs,ub,clsBoxFragment())');
+    expect(pre).toContain('compileVariantPrograms(renderer,bk.map(k=>bv[k]),bk.map(k=>rayMaterialOf(bv[k])))');
+    expect(pre).toContain('assets.box={k:own,keys:bk}');
+    expect(src).toContain("makeVolumeBase(fl==='hb'?{...definesOfKey(setKey),VRL_NOHIDE:'',VRL_CLSBOX:''}:{...definesOfKey(setKey),VRL_CLSBOX:''},q.nu,clsBoxFragment())");
+  });
+  it('the session bakes box-sized and compiles a box-sized variant without a parallel compile only for what the page compiled', () => {
+    expect(src).toContain('gpuBox=gpu?.box||null');
+    expect(src).toContain('const useBox=(parallelCompile(renderer)||gpuBox?.k===setKey)&&!!clsBoxFragment(),');
+    expect(slice('const nEnsureX=(q,fl,kn)=>{', 'const partNDraw=')).toContain('if(!parallelCompile(renderer)&&!(gpuBox?.k===st.k&&gpuBox.keys.includes(kn)))return;');
+    expect(src).toContain('box:!!gpuBox}});');
+  });
+});
+
 describe('the cut-out board', () => {
   const det = slice('   const partDetach=async tg=>{', '   // a part\'s pose');
   it('the texts: the title, the three stages and the seconds, in both languages', () => {
