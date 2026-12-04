@@ -72,6 +72,23 @@ describe('vr-skip-occupancy', () => {
   expect(bitOf(bits, dims, 3, 0, 0)).toBe(1);
   expect(buildSkipOccupancy({ ...args, distance: distance.subarray(1) }).every(v => v === 0)).toBe(true);
  });
+ it('adds independent cut-distance bits without changing the original skip bits', () => {
+  const dims = [13, 10, 9], n = dims.reduce((a, b) => a * b);
+  const { data, cls4 } = makeData(dims, rng(29), 0.99);
+  const distance = Uint8Array.from({ length: n }, (_, i) => i % 41 === 0 ? 3 : i % 3);
+  const chan = [0, 1, 2, 3], mask = 0b1101;
+  const args = { data, cls4, dims, chan, mask, distance };
+  const combined = buildSkipOccupancy({ ...args, distanceBits: true });
+  const ordinaryWords = combined.filter((_, index) => index % 4 < 2);
+  const distanceWords = combined.filter((_, index) => index % 4 >= 2);
+  const referenceData = data.slice();
+  for (let i = 0; i < n; i++) referenceData[i * 4 + 3] = distance[i];
+  const expectedDistances = reference(referenceData, cls4, dims, skipChannels(chan, 0));
+  expect(ordinaryWords).toEqual(buildSkipOccupancy(args));
+  expect(decode(distanceWords, dims)).toEqual(expectedDistances);
+  expect(expectedDistances.size).toBeGreaterThan(decode(ordinaryWords, dims).size);
+  expect(buildSkipOccupancy({ ...args, distance: distance.subarray(1), distanceBits: true }).every(v => v === 0)).toBe(true);
+ });
  it('uses the slot -> channel map (a slot without a channel counts nothing; slot order is not channel order)', () => {
   const dims = [12, 12, 12], { data, cls4 } = makeData(dims, rng(7), 0.99), chan = [2, -1, 0, 1];
   for (const mask of [1, 2, 4, 8, 5, 15]) {

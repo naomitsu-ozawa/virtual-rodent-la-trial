@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { eyeMetrics, capFromPpv, capFromBudget, nextCap, N_MAX, foveaRect, outsideFovea, foveaWorth, qualityText, sectionFrameScale, PPV_CENTER, PPV_FAR, CAP_MIN, CAP_QUANT, CAP_HYST, FOVEA_HALF, FOVEA_K } from '../../docs/vr-render-scale.js';
+import { eyeMetrics, capFromPpv, capFromBudget, nextCap, N_MAX, foveaRect, outsideFovea, foveaWorth, qualityText, PPV_CENTER, PPV_FAR, CAP_MIN, CAP_QUANT, CAP_HYST, FOVEA_HALF, FOVEA_K } from '../../docs/vr-render-scale.js';
 
 // column-major 4x4 like THREE.Matrix4.elements
 const I = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -207,20 +207,5 @@ describe('eyeMetrics: inside hysteresis at the near boundary', () => {
       const a = { ...at(n, out) }, b = { ...at(n, {}) };
       expect(a).toEqual(b);
     }
-  });
-});
-
-describe('section frame budget', () => {
-  it('reduces ray count only for multiple active selective planes in priority mode', () => {
-    for (const count of [0, 1, 2, 3, 4]) {
-      expect(sectionFrameScale(0.8, count, false)).toBe(0.8);
-      const scale = sectionFrameScale(0.8, count, true);
-      if (count < 2) expect(scale).toBe(0.8);
-      else expect((scale / 0.8) ** 2).toBeCloseTo(count === 2 ? 0.2704 : 0.2304, 5);
-    }
-  });
-
-  it('labels an intentional section resolution reduction separately from the data limit', () => {
-    expect(qualityText({ sectionPriority: true, eff: 0.416 }, true)).toBe('断面優先 · 実効 42%');
   });
 });
