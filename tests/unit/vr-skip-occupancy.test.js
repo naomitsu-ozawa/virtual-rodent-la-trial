@@ -53,6 +53,25 @@ describe('vr-skip-occupancy', () => {
    }
   }
  });
+ it('uses the cut side distance and ignores only the cut slot', () => {
+  const dims = [5, 4, 3], n = dims.reduce((a, b) => a * b);
+  const data = new Uint8Array(n * 4), cls4 = new Uint8Array(n), distance = new Uint8Array(n);
+  const chan = [0, 1, 2, 3], others = 0b1101;
+  for (let i = 0; i < n; i++) {
+   data[i * 4 + 1] = 255; // The cut slot is solid throughout.
+   data[i * 4 + 3] = 255; // Ordinary distance must not leak into the cut-side rule.
+  }
+  distance[1] = 3;
+  cls4[2] = 128; // The fourth slot is still visible.
+  const expectedData = data.slice();
+  for (let i = 0; i < n; i++) expectedData[i * 4 + 3] = distance[i];
+  const args = { data, cls4, distance, dims, chan, mask: others };
+  const bits = buildSkipOccupancy(args);
+  expect(decode(bits, dims)).toEqual(reference(expectedData, cls4, dims, skipChannels(chan, others)));
+  expect(bitOf(bits, dims, 0, 0, 0)).toBe(0);
+  expect(bitOf(bits, dims, 3, 0, 0)).toBe(1);
+  expect(buildSkipOccupancy({ ...args, distance: distance.subarray(1) }).every(v => v === 0)).toBe(true);
+ });
  it('uses the slot -> channel map (a slot without a channel counts nothing; slot order is not channel order)', () => {
   const dims = [12, 12, 12], { data, cls4 } = makeData(dims, rng(7), 0.99), chan = [2, -1, 0, 1];
   for (const mask of [1, 2, 4, 8, 5, 15]) {
