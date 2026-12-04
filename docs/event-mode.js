@@ -2,7 +2,7 @@
 // Four levels, each one of the bundled practice datasets (docs/demo/sampleN, the same set ids as the practice-data chooser);
 // texts are i18n keys (i18n.js). The switch is settings.eventMode (app-settings.js, per device, default off); the chosen
 // level lives only in this page (a reload starts with none chosen) and follows whichever practice dataset was opened last.
-import { registry, sampleKey } from './sample-registry.js?v=20261127-build776';
+import { registry, sampleKey } from './sample-registry.js?v=20261204-build817';
 export const EVENT_HINT_KEYS={section:'evHintSection',move:'evHintMove',toggle:'evHintToggle',mark:'evHintMark',distance:'evHintDistance'};
 // the levels, the other datasets and each dataset's starting segments are no longer tables here: they come from the registry (sample-registry.js), built from the sample.json
 // of every docs/demo/sampleN folder. Order: Lv0..Lv3 by the level field, then the datasets without a level by folder number. Names / missions are i18n keys the registry adds (sampleKey).
@@ -122,6 +122,8 @@ export function simpleMenuLayout(o){
  const M=SIMPLE_MENU,t=o.text,w=[],X=M.X,label=(id,x,y,text,extra={})=>w.push({type:'label',id,x,y,text,...extra});
  const btn=(id,x,y,wd,text,on,extra={})=>w.push({type:'button',id,x,y,w:wd,h:M.BTN_H,label:text,on,...extra});
  const row=(id,y,name,color,on)=>{label(id+':name',X,y+40,name,{color,bold:true,size:34});btn(id+':show',440,y,250,t.show,on,{size:32,color:on?color:undefined});btn(id+':hide',710,y,250,t.hide,!on,{size:32})};
+ // selective section: o.sectionAdd = {label, disabled} gives every segment row a third button 「断面を追加」 (id 'seg:<key>:section': a section of that segment); 表示 / 非表示 narrow to make room. Without it the rows are as before
+ const segRowSec=(id,y,name,color,on,sa)=>{label(id+':name',X,y+40,name,{color,bold:true,size:34});btn(id+':show',440,y,170,t.show,on,{size:32,color:on?color:undefined});btn(id+':hide',620,y,170,t.hide,!on,{size:32});btn(id+':section',800,y,M.W-X-800,sa.label,false,{size:26,disabled:!!sa.disabled})};
  // one list row's non-text widgets: the colour sample (a button with no action: swatch) and the 色 / 表示 toggles (ids '<id>:color' / '<id>:shape')
  const rowToggles=(id,ry,r)=>{
   const dis=!!r.disabled,colorOn=r.colorOn!==false,shapeOn=r.shapeOn!==false;
@@ -134,7 +136,7 @@ export function simpleMenuLayout(o){
  let y=M.TOP;
  const segs=o.segments||[];
  if(!segs.length){label('noseg',X,y+40,t.noSeg);y+=M.ROW}
- for(const s of segs.slice(0,MAX_SEG_ROWS)){row('seg:'+s.key,y,s.name,s.color||'#fff',s.on);y+=M.ROW}
+ for(const s of segs.slice(0,MAX_SEG_ROWS)){if(o.sectionAdd)segRowSec('seg:'+s.key,y,s.name,s.color||'#fff',s.on,o.sectionAdd);else row('seg:'+s.key,y,s.name,s.color||'#fff',s.on);y+=M.ROW}
  if(segs.length>MAX_SEG_ROWS){label('seg:more',X,y+8,'… +'+(segs.length-MAX_SEG_ROWS),{size:24,color:'#9fb3c3'});y+=40}
  row('section',y,t.section,'#cfe3f0',!!o.sectionOn);y+=M.ROW;
  const so=sliceOpacityValue(o.sliceOpacity??SLICE_OPACITY_DEFAULT);

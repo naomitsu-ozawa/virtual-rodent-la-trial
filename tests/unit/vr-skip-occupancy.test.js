@@ -53,6 +53,42 @@ describe('vr-skip-occupancy', () => {
    }
   }
  });
+ it('uses the cut side distance and ignores only the cut slot', () => {
+  const dims = [5, 4, 3], n = dims.reduce((a, b) => a * b);
+  const data = new Uint8Array(n * 4), cls4 = new Uint8Array(n), distance = new Uint8Array(n);
+  const chan = [0, 1, 2, 3], others = 0b1101;
+  for (let i = 0; i < n; i++) {
+   data[i * 4 + 1] = 255; // The cut slot is solid throughout.
+   data[i * 4 + 3] = 255; // Ordinary distance must not leak into the cut-side rule.
+  }
+  distance[1] = 3;
+  cls4[2] = 128; // The fourth slot is still visible.
+  const expectedData = data.slice();
+  for (let i = 0; i < n; i++) expectedData[i * 4 + 3] = distance[i];
+  const args = { data, cls4, distance, dims, chan, mask: others };
+  const bits = buildSkipOccupancy(args);
+  expect(decode(bits, dims)).toEqual(reference(expectedData, cls4, dims, skipChannels(chan, others)));
+  expect(bitOf(bits, dims, 0, 0, 0)).toBe(0);
+  expect(bitOf(bits, dims, 3, 0, 0)).toBe(1);
+  expect(buildSkipOccupancy({ ...args, distance: distance.subarray(1) }).every(v => v === 0)).toBe(true);
+ });
+ it('adds independent cut-distance bits without changing the original skip bits', () => {
+  const dims = [13, 10, 9], n = dims.reduce((a, b) => a * b);
+  const { data, cls4 } = makeData(dims, rng(29), 0.99);
+  const distance = Uint8Array.from({ length: n }, (_, i) => i % 41 === 0 ? 3 : i % 3);
+  const chan = [0, 1, 2, 3], mask = 0b1101;
+  const args = { data, cls4, dims, chan, mask, distance };
+  const combined = buildSkipOccupancy({ ...args, distanceBits: true });
+  const ordinaryWords = combined.filter((_, index) => index % 4 < 2);
+  const distanceWords = combined.filter((_, index) => index % 4 >= 2);
+  const referenceData = data.slice();
+  for (let i = 0; i < n; i++) referenceData[i * 4 + 3] = distance[i];
+  const expectedDistances = reference(referenceData, cls4, dims, skipChannels(chan, 0));
+  expect(ordinaryWords).toEqual(buildSkipOccupancy(args));
+  expect(decode(distanceWords, dims)).toEqual(expectedDistances);
+  expect(expectedDistances.size).toBeGreaterThan(decode(ordinaryWords, dims).size);
+  expect(buildSkipOccupancy({ ...args, distance: distance.subarray(1), distanceBits: true }).every(v => v === 0)).toBe(true);
+ });
  it('uses the slot -> channel map (a slot without a channel counts nothing; slot order is not channel order)', () => {
   const dims = [12, 12, 12], { data, cls4 } = makeData(dims, rng(7), 0.99), chan = [2, -1, 0, 1];
   for (const mask of [1, 2, 4, 8, 5, 15]) {
@@ -96,6 +132,56 @@ describe('vr-skip-occupancy', () => {
   expect(skipGrid([256, 256, 256])).toEqual([64, 64, 64]);
   expect(skipGrid([130, 33, 5])).toEqual([33, 9, 2]);
   expect(createSkipBuild({ data: new Uint8Array(256 ** 3 * 4), dims: [256, 256, 256], chan: [0, 1, 2, -1], mask: 7 }).bits.byteLength).toBe(2 << 20);
+ });
+ // a box of the grid (vr-view.js: a baked box, the part-set worker): its bytes only, the cells whose eight corners lie in it rebuilt, every other bit kept
+ const crop = (src, dims, box, bpv) => { const [w, h] = dims, [bw, bh, bd] = box.size, out = new Uint8Array(bw * bh * bd * bpv); for (let z = 0; z < bd; z++) for (let y = 0; y < bh; y++) { const g = (box.lo[0] + w * (box.lo[1] + y + h * (box.lo[2] + z))) * bpv; out.set(src.subarray(g, g + bw * bpv), (bw * (y + bh * z)) * bpv); } return out; };
+ const inBox = (k, dims, box) => { const [w, h] = dims, c = [k % w, Math.floor(k / w) % h, Math.floor(k / (w * h))]; return c.every((v, a) => v >= box.lo[a] && v + 1 <= box.lo[a] + box.size[a] - 1); };
+ const randomBits = (n, r) => { const b = new Uint32Array(n); for (let i = 0; i < n; i++) b[i] = Math.floor(r() * 4294967296) >>> 0; return b; };
+ it('box: the cells inside the box follow the box\'s bytes, the blocks it cuts through keep their other bits, nothing outside changes', () => {
+  const dims = [21, 18, 19], chan = [0, 1, 2, 3], r = rng(21);
+  for (const [box, mask] of [[{ lo: [3, 5, 2], size: [11, 7, 13] }, 0b0111], [{ lo: [1, 2, 6], size: [6, 9, 5] }, 0b1111], [{ lo: [5, 5, 5], size: [2, 2, 2] }, 0b0010]]) {
+   const { data, cls4 } = makeData(dims, r, 0.99), whole = buildSkipOccupancy({ data, cls4, dims, chan, mask });
+   const base = randomBits(whole.length, r), keep = base.slice();
+   const got = buildSkipOccupancy({ data: crop(data, dims, box, 4), cls4: crop(cls4, dims, box, 1), dims, chan, mask, box, out: base });
+   expect(got).toBe(base); // built in the given array
+   const want = reference(data, cls4, dims, skipChannels(chan, mask)), wantIn = [...want].filter(k => inBox(k, dims, box));
+   const [w, h, d] = dims;
+   let cells = 0;
+   for (let z = 0; z < d; z++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const k = (z * h + y) * w + x;
+    if (inBox(k, dims, box)) { cells++; expect(bitOf(got, dims, x, y, z)).toBe(want.has(k) ? 1 : 0); }
+    else expect(bitOf(got, dims, x, y, z)).toBe(bitOf(keep, dims, x, y, z)); // outside the box's cells (the rest of a block it cuts through included): the bits as they were
+   }
+   expect(cells).toBe((box.size[0] - 1) * (box.size[1] - 1) * (box.size[2] - 1));
+   if (mask === 0b0111) expect(wantIn.length).toBeGreaterThan(0); // the test data sets bits in the box
+   // with the whole build as the rest: the whole build (the cells of the box from its own bytes are the same cells)
+   expect(Array.from(buildSkipOccupancy({ data: crop(data, dims, box, 4), cls4: crop(cls4, dims, box, 1), dims, chan, mask, box, out: whole.slice() }))).toEqual(Array.from(whole));
+   // no array given: zero outside the box's cells
+   const fresh = decode(buildSkipOccupancy({ data: crop(data, dims, box, 4), cls4: crop(cls4, dims, box, 1), dims, chan, mask, box }), dims);
+   expect([...fresh].sort((a, b) => a - b)).toEqual(wantIn.sort((a, b) => a - b));
+  }
+ });
+ it('box: a box at the end of the grid never sets the border cells (clamp-to-edge), the chunked job is the one-shot build', () => {
+  const dims = [14, 13, 12], chan = [0, 1, 2, -1], n = 14 * 13 * 12, data = new Uint8Array(n * 4); // everything empty
+  for (const box of [{ lo: [6, 5, 4], size: [8, 8, 8] }, { lo: [0, 0, 0], size: [14, 13, 12] }, { lo: [0, 7, 0], size: [5, 6, 12] }]) {
+   const got = decode(buildSkipOccupancy({ data: crop(data, dims, box, 4), dims, chan, mask: 7, box }), dims);
+   expect(got.size).toBe((box.size[0] - 1) * (box.size[1] - 1) * (box.size[2] - 1));
+   for (const k of got) { const x = k % 14, y = Math.floor(k / 14) % 13, z = Math.floor(k / 182); expect(x).toBeLessThan(13); expect(y).toBeLessThan(12); expect(z).toBeLessThan(11); expect(inBox(k, dims, box)).toBe(true); }
+  }
+  const { data: d2, cls4 } = makeData([20, 20, 20], rng(31), 0.99), box = { lo: [4, 3, 7], size: [16, 17, 13] }, args = { data: crop(d2, [20, 20, 20], box, 4), cls4: crop(cls4, [20, 20, 20], box, 1), dims: [20, 20, 20], chan: [0, 1, 2, 3], mask: 15, box };
+  let clock = 0; const job = createSkipBuild(args); let ticks = 0;
+  while (!job.tick(1, () => (clock += 0.6))) if (++ticks > 1000) throw new Error('no progress');
+  expect(ticks).toBeGreaterThan(1);
+  expect(Array.from(job.bits)).toEqual(Array.from(buildSkipOccupancy(args)));
+ });
+ it('box: missing bytes or a box beyond the grid clear the box\'s cells only (fail-safe)', () => {
+  const dims = [12, 12, 12], r = rng(41), { data, cls4 } = makeData(dims, r, 0.99), box = { lo: [2, 3, 4], size: [7, 6, 5] };
+  const base = randomBits(skipGrid(dims)[0] * skipGrid(dims)[1] * skipGrid(dims)[2] * 2, r), keep = base.slice();
+  const check = (got, b) => { for (let z = 0; z < 12; z++) for (let y = 0; y < 12; y++) for (let x = 0; x < 12; x++) { const k = (z * 12 + y) * 12 + x; expect(bitOf(got, dims, x, y, z)).toBe(inBox(k, dims, b) ? 0 : bitOf(keep, dims, x, y, z)); } };
+  check(buildSkipOccupancy({ data: crop(data, dims, box, 4), cls4: null, dims, chan: [0, 1, 2, 3], mask: 8, box, out: base.slice() }), box); // channel 3 shown without its bytes
+  check(buildSkipOccupancy({ data: crop(data, dims, box, 4).subarray(0, 50), dims, chan: [0, 1, 2, -1], mask: 7, box, out: base.slice() }), box); // short data
+  const over = { lo: [8, 3, 4], size: [7, 6, 5] }; // beyond x = 11: its cells in the grid are cleared
+  check(buildSkipOccupancy({ data: new Uint8Array(7 * 6 * 5 * 4), dims, chan: [0, 1, 2, -1], mask: 7, box: over, out: base.slice() }), { lo: over.lo, size: [4, 6, 5] });
  });
  it('useSkip: only when the bits are the GPU\'s exact state and cover the shown set', () => {
   const ok = { built: 5, content: 5, busy: false, shown: 5, off: false };

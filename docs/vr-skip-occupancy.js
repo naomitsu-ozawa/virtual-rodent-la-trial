@@ -36,25 +36,46 @@ export function skipChannels(chan, mask) {
 // dims [w, h, d], chan / mask as skipChannels. Returns a job: tick(budgetMs, now) builds whole z slabs until the budget is spent and returns true
 // when done; bits = Uint32Array (2 words per block, block index (bz * by + by) * bx + bx, word = (z & 3) >> 1, bit = x & 3 | (y & 3) << 2 | ((z & 3) & 1) << 4).
 // A channel in the mask whose bytes are missing (channel 3 without cls4) makes nothing skippable (fail-safe: no bits).
-export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = null }) {
- const [w, h, d] = dims, [bx, by, bz] = skipGrid(dims), nWords = bx * by * bz * 2, plane = w * h;
- const bits = out && out.length === nWords ? out.fill(0) : new Uint32Array(nWords), on = skipChannels(chan, mask);
- const ok = data && data.length >= plane * d * 4 && w >= 2 && h >= 2 && d >= 2 && !(on[3] && !(cls4 && cls4.length >= plane * d));
+// box = {lo: [x, y, z], size: [w, h, d]} (a box of the grid `dims`; vr-view.js: a baked box): data / cls4 are then that box's bytes only (x fastest, as partBakeCrop
+// gives them), and only the cells whose eight corners all lie in the box (c0 = lo .. lo + size - 2 on each axis) are built, each bit set or cleared; every other bit
+// of `out` is left as it is (out of the wrong length or none: a new array, zero outside the box's cells). Missing bytes / a box outside the grid: the box's cells
+// (those in the grid) are cleared, nothing else changes.
+// distance overrides the alpha bytes when a dedicated section uses a separate R8 distance texture.
+// With distanceBits, each block also stores two words that prove the distance is below
+// the jump threshold, including cells where the classification must still be sampled.
+export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = null, box = null, distance = null, distanceBits = false }) {
+ const stride = distanceBits ? 4 : 2;
+ const [bx, by, bz] = skipGrid(dims), nWords = bx * by * bz * stride;
+ const [ox, oy, oz] = box ? box.lo : [0, 0, 0], [w, h, d] = box ? box.size : dims, plane = w * h;
+ const inGrid = !box || (ox >= 0 && oy >= 0 && oz >= 0 && ox + w <= dims[0] && oy + h <= dims[1] && oz + d <= dims[2]);
+ const bits = out && out.length === nWords ? (box ? out : out.fill(0)) : new Uint32Array(nWords), on = skipChannels(chan, mask);
+ const ok = inGrid && data && data.length >= plane * d * 4 && w >= 2 && h >= 2 && d >= 2 && !(on[3] && !(cls4 && cls4.length >= plane * d)) && (!distance || distance.length >= plane * d);
  const c0 = on[0], c1 = on[1], c2 = on[2], c3 = on[3];
- let ePrev = new Uint8Array(plane), eCur = new Uint8Array(plane), aPrev = new Uint8Array(plane), aCur = new Uint8Array(plane), z = 0, done = !ok;
+ let ePrev = null, eCur = null, aPrev = null, aCur = null, z = 0, done = !ok;
+ if (ok) { ePrev = new Uint8Array(plane); eCur = new Uint8Array(plane); aPrev = new Uint8Array(plane); aCur = new Uint8Array(plane); }
+ else if (box) { // fail-safe: no bit in the box's cells (clipped to the grid's cells)
+  const x0 = Math.max(0, ox), y0 = Math.max(0, oy), z0 = Math.max(0, oz), x1 = Math.min(dims[0] - 1, ox + w - 1), y1 = Math.min(dims[1] - 1, oy + h - 1), z1 = Math.min(dims[2] - 1, oz + d - 1);
+  for (let gz = z0; gz < z1; gz++) for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) {
+   const word = (((gz >> 2) * by + (gy >> 2)) * bx + (gx >> 2)) * stride + ((gz & 3) >> 1);
+   const bit = 1 << (((gx & 3) | ((gy & 3) << 2)) + (((gz & 3) & 1) << 4));
+   bits[word] &= ~bit;
+   if (distanceBits) bits[word + 2] &= ~bit;
+  }
+ }
  // empty texel: no shown channel inside, alpha within the creep range
  const fillE = (e, zz) => {
   const base = zz * plane;
   for (let i = 0; i < plane; i++) {
    const o = (base + i) * 4;
-   let v = data[o + 3] <= SKIP_MAX_DD ? 1 : 0;
+   const short = (distance ? distance[base + i] : data[o + 3]) <= SKIP_MAX_DD;
+   let v = short ? 1 : 0;
    if (v) {
     if (c0 && data[o] >= SKIP_INSIDE_BYTE) v = 0;
     else if (c1 && data[o + 1] >= SKIP_INSIDE_BYTE) v = 0;
     else if (c2 && data[o + 2] >= SKIP_INSIDE_BYTE) v = 0;
     else if (c3 && cls4[base + i] >= SKIP_INSIDE_BYTE) v = 0;
    }
-   e[i] = v;
+   e[i] = v | (distanceBits && short ? 2 : 0);
   }
  };
  // A[x, y] of slab zz = the four texels (x..x+1, y..y+1) empty
@@ -65,14 +86,21 @@ export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = nul
   }
  };
  const step = () => {
-  // slab z: its E and A; the dual cells of slab z - 1 = A(z - 1) & A(z)
+  // slab z: its E and A; the dual cells of slab z - 1 = A(z - 1) & A(z) (grid cell = box cell + lo)
   fillE(eCur, z); fillA(aCur, eCur);
   if (z > 0) {
-   const zc = z - 1, zl = zc & 3, word = zl >> 1, shift = (zl & 1) << 4, bzI = zc >> 2;
+   const zc = oz + z - 1, zl = zc & 3, word = zl >> 1, shift = (zl & 1) << 4, bzI = zc >> 2;
    for (let y = 0; y < h - 1; y++) {
-    const r = y * w, rowBlk = ((bzI * by + (y >> 2)) * bx) * 2 + word, yb = (y & 3) << 2;
+    const gy = oy + y, r = y * w, rowBlk = ((bzI * by + (gy >> 2)) * bx) * stride + word, yb = (gy & 3) << 2;
     for (let x = 0; x < w - 1; x++) {
-     if (aPrev[r + x] & aCur[r + x]) bits[rowBlk + (x >> 2) * 2] |= 1 << (((x & 3) | yb) + shift);
+     const gx = ox + x, k = rowBlk + (gx >> 2) * stride, m = 1 << (((gx & 3) | yb) + shift);
+     const cell = aPrev[r + x] & aCur[r + x];
+     if (cell & 1) bits[k] |= m;
+     else if (box) bits[k] &= ~m;
+     if (distanceBits) {
+      if (cell & 2) bits[k + 2] |= m;
+      else if (box) bits[k + 2] &= ~m;
+     }
     }
    }
   }
@@ -93,7 +121,7 @@ export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = nul
  };
 }
 
-// the whole build at once (harness, tests, a synchronous first build)
+// the whole build at once (harness, tests, a synchronous first build; vr-part-view.js partBakeRun: a baked box on the part-set worker, args.box)
 export function buildSkipOccupancy(args) {
  const job = createSkipBuild(args);
  job.tick(Infinity, () => 0);

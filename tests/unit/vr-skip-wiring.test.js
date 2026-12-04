@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createSkipState, skipGrid, buildSkipOccupancy } from '../../docs/vr-skip-occupancy.js';
+import { createSkipState, skipGrid, buildSkipOccupancy, skipUsable } from '../../docs/vr-skip-occupancy.js';
 
 // vr-view.js wires the creep skip in two places: the shader (checked pixel by pixel by tools/vr-render-golden.mjs) and skipTick, the per-frame function that
 // sets useSkip / skipTex. skipTick is a closure inside the VR session, so this test runs its REAL source (cut out of vr-view.js) against mocks of what it reads.
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-const start = src.indexOf('  skipTick=()=>{'), end = src.indexOf('\n  };\n', start) + 5;
+const start = src.indexOf('  skipTick=(step=true)=>{'), end = src.indexOf('\n  };\n', start) + 5;
 const fnSrc = src.slice(start, end).replace('skipTick=', '').trim().replace(/;$/, '');
 
 const dims = [12, 12, 12], n = 12 ** 3;
@@ -14,13 +14,13 @@ const rig = (over = {}) => {
  const t = { combo: { image: { data: makeCombo(1) } }, dims, cls4: null, rb: null, comboMask: 0b0111 };
  const made = [], u = { clsTex: { value: t.combo }, segA: { value: [0, 1, 2, 3].map(i => ({ w: i < 3 ? 1 : 0 })) }, useSkip: { value: 7 }, skipTex: { value: null } };
  const dummy = { dummy: true }, settings = { skipDiag: 1 };
- const env = { material: { uniforms: u }, partBakeTex: () => null, comboT: t, P: { cls: { chan: [0, 1, 2, -1] } }, four: false, settings, createSkipState, skipGrid, makeSkipTexture: (bits, g) => { const x = { bits, g }; made.push(x); return x; }, skipDummy: () => dummy, ...over };
- const names = Object.keys(env), tick = new Function(...names, 'return (' + fnSrc + ')')(...names.map(k => env[k]));
+ const env = { material: { uniforms: u }, partBakeTex: () => null, parts: [], skipUsable, comboT: t, P: { cls: { chan: [0, 1, 2, -1] } }, four: false, settings, createSkipState, skipGrid, makeSkipTexture: (bits, g) => { const x = { bits, g }; made.push(x); return x; }, skipDummy: () => dummy, ...over };
+ const names = Object.keys(env), tick = new Function(...names, 'let skipLast=null; return (' + fnSrc + ')')(...names.map(k => env[k]));
  return { t, u, made, dummy, settings, env, tick };
 };
 
 describe('vr-view.js skipTick (the real source, mocked inputs)', () => {
- it('the source was found and is the function', () => { expect(start).toBeGreaterThan(0); expect(fnSrc.startsWith('()=>{')).toBe(true); expect(fnSrc.endsWith('}')).toBe(true); });
+ it('the source was found and is the function', () => { expect(start).toBeGreaterThan(0); expect(fnSrc.startsWith('(step=true)=>{')).toBe(true); expect(fnSrc.endsWith('}')).toBe(true); });
  it('useSkip 0 and the dummy texture until the bits are built, then 1 with the bits texture', () => {
   const { t, u, made, dummy, tick } = rig();
   let first = null; for (let i = 0; i < 100; i++) { tick(); if (u.useSkip.value === 1) { first = i; break; } expect(u.useSkip.value).toBe(0); expect(u.skipTex.value).toBe(dummy); }
