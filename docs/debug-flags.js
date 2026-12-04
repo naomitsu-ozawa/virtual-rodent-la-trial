@@ -6,8 +6,9 @@ const SETTINGS_KEY='vrl.settings.v1';
 export const DEBUG_SWITCHES=[
  {id:'vrHighp',group:'light',store:'settings',when:'reload',label:'dbgVrPrec',note:'dbgVrPrecNote'},
  {id:'vrNoSkip',group:'light',store:'settings',when:'vr',label:'dbgVrNoSkip',note:'dbgVrNoSkipNote'}, // ON = the VR creep skip is off (it is on by default; the picture is identical, only the work differs)
+ {id:'vrAutoBench',group:'light',store:'settings',when:'vr',label:'dbgVrAutoBench',note:'dbgVrAutoBenchNote'}, // ON = a VR / AR session runs the auto measurement once (vr-auto-bench.js) and writes it to the VR part log
 ];
-export const DEBUG_SETTING_DEFAULTS={vrHighp:false,vrNoSkip:false};
+export const DEBUG_SETTING_DEFAULTS={vrHighp:false,vrNoSkip:false,vrAutoBench:false};
 const ls=()=>{try{return globalThis.localStorage||null}catch{return null}};
 const objOf=t=>{try{const o=JSON.parse(t);return o&&typeof o==='object'&&!Array.isArray(o)?o:null}catch{return null}};
 // the stored value of a switch (without the URL), as a boolean
