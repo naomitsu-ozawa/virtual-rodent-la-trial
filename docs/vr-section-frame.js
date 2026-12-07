@@ -4,6 +4,14 @@
 // arrays and their loops); tests/unit/vr-section-frame.test.js compares the two. Only the planes in use are tested: the shader's per-ray loops skip every index >= planeCount
 // (vr-view.js writes planeCount = the number of shown planes, never the limit).
 export const MAX_SECTION_PLANES = 10;
+// Sections with a target segment (selective sections): at most 4 in all, hence at most 4 per target too. Gate of the add entrances only (a pure count; planes = [{target}]).
+export const MAX_DEDICATED_SECTIONS = 4;
+export function canAddDedicatedSection(planes, target = null) {
+  const list = Array.isArray(planes) ? planes : [], ded = list.filter(p => p && p.target);
+  if (ded.length >= MAX_DEDICATED_SECTIONS) return false;
+  if (target && ded.filter(p => p.target.kind === target.kind && p.target.key === target.key).length >= MAX_DEDICATED_SECTIONS) return false;
+  return true;
+}
 // frame colours, one per plane index (the first four are the palette: soft gold, sky, rose, mint; the hands use vivid orange / indigo outside this set)
 export const PLANE_COLORS = [0xf2d27a, 0x8ec5ff, 0xf5a3c7, 0x9be3b0, 0xc4a8ff, 0xffb980, 0x7fdcd2, 0xd6e885, 0xff9f94, 0xd2d9e0];
 // the colour of the next plane: the first palette colour no plane uses (a palette of 10 for at most 10 planes: always one free)
