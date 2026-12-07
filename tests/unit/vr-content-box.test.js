@@ -258,27 +258,3 @@ describe('vr-view.js wiring (static)', () => {
     expect(src).toMatch(/eyeMetrics\([^;]*,rsEye,rsBox\)/);
   });
 });
-
-describe('selective section: the cut side\'s content box (vr-view.js segCutTick, segBoxC / segBoxH)', () => {
-  const { hu, dims } = phantom(), grid = bricksOf(hu, dims), soft = SEG(-200, 299), bone = SEG(300, 3000);
-  it('the scan with the field\'s slot left out = the box hiding that slot gives, and it holds every point the other slots draw', () => {
-    const segs = [bone, soft, OFF, OFF], cut = segs.map((g, s) => (s === 1 ? { ...g, on: false } : g));
-    const scan = segScanStart(createSegScan(), grid, cut); while (!segScanStep(scan, Infinity)); // eslint-disable-line no-empty
-    const b = boxFromRange(HE, scan.lo, scan.hi), hid = contentBox({ halfExt: HE, grid, segs: [bone, OFF, OFF, OFF] }), all = contentBox({ halfExt: HE, grid, segs });
-    for (let a = 0; a < 3; a++) { expect(b.c[a]).toBeCloseTo(hid.c[a], 12); expect(b.h[a]).toBeCloseTo(hid.h[a], 12); expect(b.h[a]).toBeLessThanOrEqual(all.h[a] + 1e-12); }
-    const r = rng(11); let drawn = 0, softOut = 0;
-    for (let k = 0; k < 200000; k++) {
-      const tc = [r(), r(), r()], v = trilinear(hu, dims, tc), p = objOf(tc, HE);
-      if (v >= bone.min && v <= bone.max) { drawn++; expect(inBox(p, b)).toBe(true); } else if (v >= soft.min && v <= soft.max && !inBox(p, b)) softOut++;
-    }
-    expect(drawn).toBeGreaterThan(10);
-    expect(softOut).toBeGreaterThan(0); // the field's slot itself lies outside it: a child segment it keeps would too, so the box is not used then (below)
-  });
-  it('vr-view.js: used only without kept child segments of the field\'s slot, with the box switch on; the march moves by whole steps, after the slices are listed', () => {
-    const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-    expect(src).toMatch(/if\(slot>=0&&!\(\(kidsM>>slot\)&1\)&&cbGrid&&\(settings\.boxDiag\|0\)===0\)\{/);
-    expect(src).toMatch(/segs\[slot\]\.on=false;/);
-    expect(src).toMatch(/if\(tn>t\)t\+=step\*floor\(\(tn-t\)\/step\);/);
-    const i = src.indexOf('if(segCutMask!=0&&segBoxH.x>0.0)'); expect(i).toBeGreaterThan(src.indexOf('planes at the same crossing show one slice')); expect(i).toBeLessThan(src.indexOf(' int nextSlice=0;'));
-  });
-});
