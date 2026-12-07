@@ -41,11 +41,8 @@ export function skipChannels(chan, mask) {
 // of `out` is left as it is (out of the wrong length or none: a new array, zero outside the box's cells). Missing bytes / a box outside the grid: the box's cells
 // (those in the grid) are cleared, nothing else changes.
 // distance overrides the alpha bytes when a dedicated section uses a separate R8 distance texture.
-// With distanceBits, each block also stores two words that prove the distance is below
-// the jump threshold, including cells where the classification must still be sampled.
-export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = null, box = null, distance = null, distanceBits = false }) {
- const stride = distanceBits ? 4 : 2;
- const [bx, by, bz] = skipGrid(dims), nWords = bx * by * bz * stride;
+export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = null, box = null, distance = null }) {
+ const [bx, by, bz] = skipGrid(dims), nWords = bx * by * bz * 2;
  const [ox, oy, oz] = box ? box.lo : [0, 0, 0], [w, h, d] = box ? box.size : dims, plane = w * h;
  const inGrid = !box || (ox >= 0 && oy >= 0 && oz >= 0 && ox + w <= dims[0] && oy + h <= dims[1] && oz + d <= dims[2]);
  const bits = out && out.length === nWords ? (box ? out : out.fill(0)) : new Uint32Array(nWords), on = skipChannels(chan, mask);
@@ -55,27 +52,21 @@ export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = nul
  if (ok) { ePrev = new Uint8Array(plane); eCur = new Uint8Array(plane); aPrev = new Uint8Array(plane); aCur = new Uint8Array(plane); }
  else if (box) { // fail-safe: no bit in the box's cells (clipped to the grid's cells)
   const x0 = Math.max(0, ox), y0 = Math.max(0, oy), z0 = Math.max(0, oz), x1 = Math.min(dims[0] - 1, ox + w - 1), y1 = Math.min(dims[1] - 1, oy + h - 1), z1 = Math.min(dims[2] - 1, oz + d - 1);
-  for (let gz = z0; gz < z1; gz++) for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) {
-   const word = (((gz >> 2) * by + (gy >> 2)) * bx + (gx >> 2)) * stride + ((gz & 3) >> 1);
-   const bit = 1 << (((gx & 3) | ((gy & 3) << 2)) + (((gz & 3) & 1) << 4));
-   bits[word] &= ~bit;
-   if (distanceBits) bits[word + 2] &= ~bit;
-  }
+  for (let gz = z0; gz < z1; gz++) for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) bits[(((gz >> 2) * by + (gy >> 2)) * bx + (gx >> 2)) * 2 + ((gz & 3) >> 1)] &= ~(1 << (((gx & 3) | ((gy & 3) << 2)) + (((gz & 3) & 1) << 4)));
  }
  // empty texel: no shown channel inside, alpha within the creep range
  const fillE = (e, zz) => {
   const base = zz * plane;
   for (let i = 0; i < plane; i++) {
    const o = (base + i) * 4;
-   const short = (distance ? distance[base + i] : data[o + 3]) <= SKIP_MAX_DD;
-   let v = short ? 1 : 0;
+   let v = (distance ? distance[base + i] : data[o + 3]) <= SKIP_MAX_DD ? 1 : 0;
    if (v) {
     if (c0 && data[o] >= SKIP_INSIDE_BYTE) v = 0;
     else if (c1 && data[o + 1] >= SKIP_INSIDE_BYTE) v = 0;
     else if (c2 && data[o + 2] >= SKIP_INSIDE_BYTE) v = 0;
     else if (c3 && cls4[base + i] >= SKIP_INSIDE_BYTE) v = 0;
    }
-   e[i] = v | (distanceBits && short ? 2 : 0);
+   e[i] = v;
   }
  };
  // A[x, y] of slab zz = the four texels (x..x+1, y..y+1) empty
@@ -91,16 +82,11 @@ export function createSkipBuild({ data, cls4 = null, dims, chan, mask, out = nul
   if (z > 0) {
    const zc = oz + z - 1, zl = zc & 3, word = zl >> 1, shift = (zl & 1) << 4, bzI = zc >> 2;
    for (let y = 0; y < h - 1; y++) {
-    const gy = oy + y, r = y * w, rowBlk = ((bzI * by + (gy >> 2)) * bx) * stride + word, yb = (gy & 3) << 2;
+    const gy = oy + y, r = y * w, rowBlk = ((bzI * by + (gy >> 2)) * bx) * 2 + word, yb = (gy & 3) << 2;
     for (let x = 0; x < w - 1; x++) {
-     const gx = ox + x, k = rowBlk + (gx >> 2) * stride, m = 1 << (((gx & 3) | yb) + shift);
-     const cell = aPrev[r + x] & aCur[r + x];
-     if (cell & 1) bits[k] |= m;
+     const gx = ox + x, k = rowBlk + (gx >> 2) * 2, m = 1 << (((gx & 3) | yb) + shift);
+     if (aPrev[r + x] & aCur[r + x]) bits[k] |= m;
      else if (box) bits[k] &= ~m;
-     if (distanceBits) {
-      if (cell & 2) bits[k + 2] |= m;
-      else if (box) bits[k + 2] &= ~m;
-     }
     }
    }
   }
