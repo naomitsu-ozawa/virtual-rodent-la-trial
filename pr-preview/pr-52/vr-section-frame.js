@@ -12,6 +12,16 @@ export function canAddDedicatedSection(planes, target = null) {
   if (target && ded.filter(p => p.target.kind === target.kind && p.target.key === target.key).length >= MAX_DEDICATED_SECTIONS) return false;
   return true;
 }
+// Uniform entries [0, count) must all be active cuts of the same visible
+// preset. A parked plane, child or ordinary slice needs the general path.
+export function sharedSectionInterval(planes, dedicated, count, visibleKey) {
+  if (visibleKey == null || count < 2 || count > MAX_DEDICATED_SECTIONS || dedicated.length !== count) return false;
+  for (let i = 0; i < count; i++) {
+    const target = planes[i]?.target;
+    if (dedicated[i] !== i || target?.kind !== 'preset' || target.key !== visibleKey) return false;
+  }
+  return true;
+}
 // frame colours, one per plane index (the first four are the palette: soft gold, sky, rose, mint; the hands use vivid orange / indigo outside this set)
 export const PLANE_COLORS = [0xf2d27a, 0x8ec5ff, 0xf5a3c7, 0x9be3b0, 0xc4a8ff, 0xffb980, 0x7fdcd2, 0xd6e885, 0xff9f94, 0xd2d9e0];
 // the colour of the next plane: the first palette colour no plane uses (a palette of 10 for at most 10 planes: always one free)
