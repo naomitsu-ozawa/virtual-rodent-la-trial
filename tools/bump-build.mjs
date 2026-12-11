@@ -6,11 +6,20 @@
 //   node tools/bump-build.mjs 200      # explicit build number
 //
 // tests/static/build-consistency.test.js fails if any marker is left behind.
+import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 
 const versionJs = readFileSync('docs/version.js', 'utf8');
 const current = versionJs.match(/const APP_BUILD='([^']+)'/)[1];
-const build = process.argv[2] || String(Math.floor(Number(current)) + 1);
+// Codex preview builds use a separate integer range to avoid collisions with
+// the normal sequence. Archives and other branches keep the usual numbering.
+const branch = spawnSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).stdout?.trim();
+const codexPreview = branch?.startsWith('codex/');
+const next = Math.floor(Number(current)) + 1;
+const build = process.argv[2] || String(codexPreview ? Math.max(9001, next) : next);
+if (codexPreview && (!/^9[0-9]{3}$/.test(build) || Number(build) < Math.max(9001, next))) {
+  throw new Error('Codex previews require a new build number in 9001–9999 (current ' + current + ')');
+}
 const d = new Date();
 const ymd = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')];
 const version = `${ymd.join('.')}-${build}`, tag = `${ymd.join('')}-build${build}`;
