@@ -2,13 +2,13 @@
 // own overlay canvases (NOT the slice canvases: those must keep their pixels, tools/theme-image-check.mjs compares them) and the
 // small HU / position readout. The position itself lives in state.js (setCrosshair / getCrosshair / clearCrosshair); the
 // geometry is in crosshair.js. Scope of this stage: crosshair, HU readout and the position API only.
-import { planes } from './ui-shell.js?v=20261211-build860';
-import { volume, sourceVolume, getCrosshair, setCrosshair, clearCrosshair, onCrosshairChange } from './state.js?v=20261211-build860';
-import { tr } from './i18n.js?v=20261211-build860';
-import { schedulePlaneRender } from './mpr-render.js?v=20261211-build860';
-import { sourceSliceCache } from './volume-io.js?v=20261211-build860';
-import { sourceFilterStages, sourceFilterSignature, sourceFilterCacheGet } from './source-filters.js?v=20261211-build860';
-import { CROSSHAIR_PLANES, clientToFraction, voxelFromPlanePoint, planePointFromVoxel, sliceIndexFor, voxelToMm, sampleHu, formatHu, formatMm } from './crosshair.js?v=20261211-build860';
+import { planes } from './ui-shell.js?v=20261211-build870';
+import { volume, sourceVolume, getCrosshair, setCrosshair, clearCrosshair, onCrosshairChange } from './state.js?v=20261211-build870';
+import { tr } from './i18n.js?v=20261211-build870';
+import { schedulePlaneRender } from './mpr-render.js?v=20261211-build870';
+import { sourceSliceCache } from './volume-io.js?v=20261211-build870';
+import { sourceFilterStages, sourceFilterSignature, sourceFilterCacheGet } from './source-filters.js?v=20261211-build870';
+import { CROSSHAIR_PLANES, clientToFraction, voxelFromPlanePoint, planePointFromVoxel, sliceIndexFor, voxelToMm, sampleHu, formatHu, formatMm } from './crosshair.js?v=20261211-build870';
 let overlayPainter=null;
 // other overlays (the comment markers) paint on the same canvases: fn(ctx,plane,{x0,y0,w,h,dpr,cssW,cssH}) with the transform set to CSS px
 export const setOverlayPainter=fn=>{overlayPainter=fn};
