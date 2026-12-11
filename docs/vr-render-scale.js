@@ -98,6 +98,11 @@ export function outsideFovea(e, r) {
   const ix = Math.max(0, Math.min(e.x1, r[2]) - Math.max(e.x0, r[0])), iy = Math.max(0, Math.min(e.y1, r[3]) - Math.max(e.y0, r[1]));
   return Math.max(0, e.cover - ix * iy);
 }
+// covered pixels of one eye inside its fovea rect but within the blend band (r[4]) of its edge: the ring both the centre and the periphery pass draw
+export function ringFovea(e, r) {
+  const b = r[4] || 0, ov = (x0, y0, x1, y1) => Math.max(0, Math.min(e.x1, x1) - Math.max(e.x0, x0)) * Math.max(0, Math.min(e.y1, y1) - Math.max(e.y0, y0));
+  return Math.max(0, Math.min(e.cover, ov(r[0], r[1], r[2], r[3])) - ov(r[0] + b, r[1] + b, r[2] - b, r[3] - b));
+}
 // one MORE volume in the same volume pass (the partner of a sample pair). The two ray meshes are drawn into one low-resolution target at one render scale, so the ray
 // budget (N_MAX, "rays per frame") counts both: the covered pixels of the partner's eyes are added to the primary's (acc.cover), its detail need joins the primary's
 // (acc.need: the scale is one for both, every voxel of either keeps its pixel) and its pixels outside the fovea rect join the periphery count (acc.outside).
@@ -107,6 +112,7 @@ export function addVolumeEye(acc, e, rFov) {
   acc.cover += e.cover;
   if (e.cover > 0) acc.need = Math.max(acc.need, capFromPpv(e.ppvCenter, e.ppvFar));
   acc.outside += outsideFovea(e, rFov);
+  acc.ring = (acc.ring || 0) + ringFovea(e, rFov);
   return acc;
 }
 
@@ -161,10 +167,11 @@ export function boxCoversView(m, half, view, proj, vw, vh) {
 const COMP_BOTH = Object.freeze({ primary: true, partner: true }), COMP_PRIMARY = Object.freeze({ primary: true, partner: false }), COMP_PARTNER = Object.freeze({ primary: false, partner: true });
 export const pairComposites = (primaryOnly, partnerOnly) => (primaryOnly ? COMP_PRIMARY : partnerOnly ? COMP_PARTNER : COMP_BOTH);
 
-// is the offscreen foveation worth its second pass? The periphery pass ray-marches every covered pixel again at (f k)^2, the centre pass only the ones in
-// the rect at f^2: it pays off when more than k^2 of the covered pixels lie outside the rect (switched on above 1.25 k^2, off below 1.05 k^2: no flicker at
+// is the offscreen foveation worth its second pass? The centre pass ray-marches the covered pixels in the rect at f^2. The periphery pass ray-marches the ones
+// outside the rect and the ones in the blend ring along its inner edge (ring: drawn by both passes) at (f k)^2, and leaves the rest of the rect out. Against one
+// pass at f^2 it saves outside - (outside + ring) k^2 pixels: switched on when that is above 5 % of the covered pixels, kept until below 2 % (no flicker at
 // the threshold). A volume that fits in the rect (max zoom at arm's length) is drawn by the centre pass alone.
-export const foveaWorth = (outside, cover, k, wasOn = false) => k < 1 && cover > 0 && outside / cover > k * k * (wasOn ? 1.05 : 1.25);
+export const foveaWorth = (outside, cover, k, wasOn = false, ring = 0) => k < 1 && cover > 0 && (outside - (outside + ring) * k * k) / cover > (wasOn ? 0.02 : 0.05);
 
 const pct = v => Math.round(v * 100) + '%';
 // the quality readout: the mode (100 % / 70 % / 50 % / auto x %) and, when the data-resolution cap renders fewer pixels, the effective scale

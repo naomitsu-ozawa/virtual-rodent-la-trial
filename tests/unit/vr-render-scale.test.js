@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { eyeMetrics, capFromPpv, capFromBudget, nextCap, N_MAX, foveaRect, outsideFovea, foveaWorth, qualityText, PPV_CENTER, PPV_FAR, CAP_MIN, CAP_QUANT, CAP_HYST, FOVEA_HALF, FOVEA_K } from '../../docs/vr-render-scale.js';
+import { eyeMetrics, capFromPpv, capFromBudget, nextCap, N_MAX, foveaRect, outsideFovea, ringFovea, foveaWorth, qualityText, PPV_CENTER, PPV_FAR, CAP_MIN, CAP_QUANT, CAP_HYST, FOVEA_HALF, FOVEA_K } from '../../docs/vr-render-scale.js';
 
 // column-major 4x4 like THREE.Matrix4.elements
 const I = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -165,11 +165,13 @@ describe('foveation pays off only when enough of the volume lies outside the cen
   it('the eye inside the box (whole viewport covered): worth it at 強 (k 0.5) and at 中 (k 0.75)', () => {
     const e = at(0.30, 0.10, [0.6875, 0.6875, 1.65]); expect(e.inside).toBe(true);
     const o = outsideFovea(e, rect(e)); expect(o / e.cover).toBeCloseTo(1 - (2 * FOVEA_HALF) ** 2, 2);
-    expect(foveaWorth(o, e.cover, 0.5)).toBe(true); expect(foveaWorth(o, e.cover, 0.75)).toBe(false); expect(foveaWorth(o, e.cover, 1)).toBe(false);
+    const g = ringFovea(e, rect(e)); expect(g).toBeGreaterThan(0); expect(g).toBeLessThan(e.cover - o);
+    expect(foveaWorth(o, e.cover, 0.5, false, g)).toBe(true); expect(foveaWorth(o, e.cover, 0.75, false, g)).toBe(true); expect(foveaWorth(o, e.cover, 1, false, g)).toBe(false);
   });
-  it('hysteresis: switched on above 1.25 k², kept until below 1.05 k²', () => {
-    expect(foveaWorth(30, 100, 0.5, false)).toBe(false); expect(foveaWorth(30, 100, 0.5, true)).toBe(true);
-    expect(foveaWorth(32, 100, 0.5, false)).toBe(true); expect(foveaWorth(25, 100, 0.5, true)).toBe(false); expect(foveaWorth(5, 0, 0.5)).toBe(false);
+  it('hysteresis: switched on when it saves over 5 % of the covered pixels, kept until below 2 %; the ring drawn twice counts against it', () => {
+    expect(foveaWorth(4, 100, 0.5, false)).toBe(false); expect(foveaWorth(4, 100, 0.5, true)).toBe(true);
+    expect(foveaWorth(7, 100, 0.5, false)).toBe(true); expect(foveaWorth(2, 100, 0.5, true)).toBe(false); expect(foveaWorth(5, 0, 0.5)).toBe(false);
+    expect(foveaWorth(30, 100, 0.5, false, 60)).toBe(true); expect(foveaWorth(30, 100, 0.5, false, 100)).toBe(false);
   });
   it('the covered rect is written (clipped) and matches the cover', () => {
     const e = at(0.06, 0.66, [1.65, 0.6875, 0.6875]);
