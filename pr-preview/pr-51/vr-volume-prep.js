@@ -12,11 +12,11 @@
 //                     distance field, the combined texture's bytes for the shown mask, brick occupancy of the mask-only segments)
 // The worker is a Blob made from this site's own functions (the same way as vr-combo-rebuild.js); the data goes in and comes back by
 // transfer (no second copy of a 512 MB array is ever held). Without a Worker (tests) the same job runs on the calling thread.
-import { buildClsData } from './point-cls.js?v=20261211-build870';
-import { partFieldOf } from './vr-part-view.js?v=20261211-build870';
-import { euclideanDistanceBytes, morph3, combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261211-build870';
-import { brickOccupancy, cellRange } from './vr-brick-occupancy.js?v=20261211-build870';
-import { gpuRunsForTexture, gpuRunRowMapToSlice, gpuLowerBound, gpuUpperBound, gpuDilateRuns, gpuOwnerOrder, gpuOwnerSlices } from './gpu-runs.js?v=20261211-build870';
+import { buildClsData } from './point-cls.js?v=20261211-build871';
+import { partFieldOf } from './vr-part-view.js?v=20261211-build871';
+import { euclideanDistanceBytes, morph3, combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261211-build871';
+import { brickOccupancy, cellRange } from './vr-brick-occupancy.js?v=20261211-build871';
+import { gpuRunsForTexture, gpuRunRowMapToSlice, gpuLowerBound, gpuUpperBound, gpuDilateRuns, gpuOwnerOrder, gpuOwnerSlices } from './gpu-runs.js?v=20261211-build871';
 
 export const BRICK = 8;
 
