@@ -1,19 +1,19 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { beginSharedMpr3DPreview } from './mpr3d-overlay.js?v=20261212-build9001';
-import { gpuStepTimes, gpuFilterRuntime, gpuCounts } from './gpu-compute.js?v=20261212-build9001';
-import { gpuVolumeRefresh, updateVolumeFilterBadge, set3DBusy } from './three-status.js?v=20261212-build9001';
-import { sourceVolume, volume, sceneState, currentLanguage, threeRenderMode, ipadGpuTargetSide, childSegments } from './state.js?v=20261212-build9001';
-import { SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentEditState, segmentState, segmentHasProcessedMask, segmentAddsVoxels } from './segments.js?v=20261212-build9001';
-import { request3DRender } from './scene3d.js?v=20261212-build9001';
-import { footer, volumeCacheClearBtn } from './ui-shell.js?v=20261212-build9001';
-import { subtractRunArrays, intersectRunArrays, unionRunArrays } from './run-length.js?v=20261212-build9001';
-import { tr } from './i18n.js?v=20261212-build9001';
-import { fmt, isTabletRuntime } from './utils.js?v=20261212-build9001';
-import { setPlaneCacheProvider } from './plane-cache.js?v=20261212-build9001';
-import { openVolumeCache, cacheKey, textureCacheHandle, pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261212-build9001';
-import { datasetFingerprint } from './project-file.js?v=20261212-build9001';
-import { getFilteredSourceAxialBlock, currentFilterSignature, volumeBlockDepth, volumeBlockBudget } from './source-filters.js?v=20261212-build9001';
+import { beginSharedMpr3DPreview } from './mpr3d-overlay.js?v=20261212-build9002';
+import { gpuStepTimes, gpuFilterRuntime, gpuCounts } from './gpu-compute.js?v=20261212-build9002';
+import { gpuVolumeRefresh, updateVolumeFilterBadge, set3DBusy } from './three-status.js?v=20261212-build9002';
+import { sourceVolume, volume, sceneState, currentLanguage, threeRenderMode, ipadGpuTargetSide, childSegments } from './state.js?v=20261212-build9002';
+import { SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentEditState, segmentState, segmentHasProcessedMask, segmentAddsVoxels } from './segments.js?v=20261212-build9002';
+import { request3DRender } from './scene3d.js?v=20261212-build9002';
+import { footer, volumeCacheClearBtn } from './ui-shell.js?v=20261212-build9002';
+import { subtractRunArrays, intersectRunArrays, unionRunArrays } from './run-length.js?v=20261212-build9002';
+import { tr } from './i18n.js?v=20261212-build9002';
+import { fmt, isTabletRuntime } from './utils.js?v=20261212-build9002';
+import { setPlaneCacheProvider } from './plane-cache.js?v=20261212-build9002';
+import { openVolumeCache, cacheKey, textureCacheHandle, pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261212-build9002';
+import { datasetFingerprint } from './project-file.js?v=20261212-build9002';
+import { getFilteredSourceAxialBlock, currentFilterSignature, volumeBlockDepth, volumeBlockBudget } from './source-filters.js?v=20261212-build9002';
 export const gpuVolumeApplied={seriesId:null,signature:''};
 export function gpuVolumeDataSignature(){
  const id=(sourceVolume||volume)?.series?.id??null,applied=gpuVolumeApplied.seriesId===id?gpuVolumeApplied.signature:'';
