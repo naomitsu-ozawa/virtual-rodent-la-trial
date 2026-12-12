@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { eyeMetrics, capFromPpv, capFromBudget, nextCap, N_MAX, foveaRect, outsideFovea, ringFovea, foveaWorth, qualityText, PPV_CENTER, PPV_FAR, CAP_MIN, CAP_QUANT, CAP_HYST, FOVEA_HALF, FOVEA_K } from '../../docs/vr-render-scale.js';
+import { eyeMetrics, volumeScissors, capFromPpv, capFromBudget, nextCap, N_MAX, foveaRect, outsideFovea, ringFovea, foveaWorth, qualityText, PPV_CENTER, PPV_FAR, CAP_MIN, CAP_QUANT, CAP_HYST, FOVEA_HALF, FOVEA_K } from '../../docs/vr-render-scale.js';
 
 // column-major 4x4 like THREE.Matrix4.elements
 const I = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -208,6 +208,43 @@ describe('eyeMetrics: inside hysteresis at the near boundary', () => {
     for (const n of [0.031, 0.05, 0.1, 0.3, 0.65]) {
       const a = { ...at(n, out) }, b = { ...at(n, {}) };
       expect(a).toEqual(b);
+    }
+  });
+});
+
+describe('offscreen volume scissors', () => {
+  const v = { x: 101, y: 3, z: 101, w: 93 };
+  const rect = [123, 21, 182, 77];
+  function regions(scale, eye, fov, peripheral) {
+    const a = new Int32Array(16);
+    const n = volumeScissors(a, v, scale, eye, fov, peripheral, 5);
+    return Array.from({ length: n / 4 }, (_, i) => Array.from(a.slice(i * 4, i * 4 + 4)));
+  }
+  it('uses eye-local bounds, rounded viewport dimensions and a guard on every side', () => {
+    const eye = { cover: 900, x0: 20, y0: 30, x1: 50, y1: 60 };
+    expect(regions(.75, eye)).toEqual([[88, 22, 27, 28]]);
+    expect(regions(.75, { ...eye, inside: true })).toEqual([[75, 2, 76, 70]]);
+    expect(regions(1, { cover: 1, x0: 45, y0: 40, x1: 46, y1: 41 }, rect, true)).toEqual([]);
+  });
+  it('preserves every bilinear neighbour used by the composite for fractional scales', () => {
+    for (const scale of [.1875, .375, .5625, .75]) for (const peripheral of [false, true]) {
+      const rects = regions(scale, null, rect, peripheral);
+      const [[x0, y0, w, h]] = regions(scale);
+      const pixels = new Set();
+      for (const [l, b, rw, rh] of rects) {
+        for (let y = b; y < b + rh; y++) for (let x = l; x < l + rw; x++) pixels.add(y * 256 + x);
+      }
+      expect(pixels.size).toBe(rects.reduce((n, r) => n + r[2] * r[3], 0));
+      expect(pixels.size).toBeLessThan(w * h);
+      for (let y = v.y + .5; y < v.y + v.w; y++) for (let x = v.x + .5; x < v.x + v.z; x++) {
+        const edge = Math.min(x - rect[0], y - rect[1], rect[2] - x, rect[3] - y);
+        if (peripheral ? edge >= 5 : edge <= 0) continue;
+        const l = Math.floor(x * scale - .5), b = Math.floor(y * scale - .5);
+        for (let j = b; j <= b + 1; j++) for (let i = l; i <= l + 1; i++) {
+          if (i >= x0 && i < x0 + w && j >= y0 && j < y0 + h && !pixels.has(j * 256 + i))
+            throw new Error(`missing texel ${i},${j} at scale ${scale}`);
+        }
+      }
     }
   });
 });
