@@ -175,3 +175,41 @@ export function qualityText({ auto = false, modeF = 1, eff = 1, periphery = 1 } 
   if (periphery < 1 && eff < 1) t += ja ? ' · 周辺 ' + pct(eff * periphery) : ' · periphery ' + pct(eff * periphery);
   return t;
 }
+
+// Keep the viewport (and therefore every ray) fixed. Write up to four disjoint
+// scissor rectangles as x,y,width,height and return the number of entries used.
+function appendRect(out, n, x, y, right, top) {
+  if (right <= x || top <= y) return n;
+  out[n++] = x; out[n++] = y; out[n++] = right - x; out[n++] = top - y;
+  return n;
+}
+
+export function volumeScissors(out, viewport, scale, eye, rect, peripheral, band) {
+  const x = Math.floor(viewport.x * scale), y = Math.floor(viewport.y * scale);
+  const w = Math.ceil(viewport.z * scale), h = Math.ceil(viewport.w * scale);
+  let l = x, b = y, r = x + w, t = y + h;
+  // eyeMetrics is eye-local. Use the rounded viewport dimensions and leave
+  // two texels for projection roundoff. A near-plane crossing is unbounded.
+  if (eye && eye.cover > 0 && !eye.inside) {
+    l = Math.max(l, x + Math.floor(eye.x0 * w / viewport.z) - 2);
+    b = Math.max(b, y + Math.floor(eye.y0 * h / viewport.w) - 2);
+    r = Math.min(r, x + Math.ceil(eye.x1 * w / viewport.z) + 2);
+    t = Math.min(t, y + Math.ceil(eye.y1 * h / viewport.w) + 2);
+  }
+  if (!rect) return appendRect(out, 0, l, b, r, t);
+  // Composite samples in framebuffer coordinates, including bilinear neighbours.
+  if (!peripheral) {
+    return appendRect(out, 0, Math.max(l, Math.floor(rect[0] * scale) - 1),
+      Math.max(b, Math.floor(rect[1] * scale) - 1),
+      Math.min(r, Math.ceil(rect[2] * scale) + 1), Math.min(t, Math.ceil(rect[3] * scale) + 1));
+  }
+  const x0 = Math.max(l, Math.ceil((rect[0] + band) * scale) + 2);
+  const y0 = Math.max(b, Math.ceil((rect[1] + band) * scale) + 2);
+  const x1 = Math.min(r, Math.floor((rect[2] - band) * scale) - 2);
+  const y1 = Math.min(t, Math.floor((rect[3] - band) * scale) - 2);
+  if (x1 <= x0 || y1 <= y0) return appendRect(out, 0, l, b, r, t);
+  let n = appendRect(out, 0, l, b, r, y0);
+  n = appendRect(out, n, l, y1, r, t);
+  n = appendRect(out, n, l, y0, x0, y1);
+  return appendRect(out, n, x1, y0, r, y1);
+}

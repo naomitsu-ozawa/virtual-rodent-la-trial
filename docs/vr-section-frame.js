@@ -4,6 +4,24 @@
 // arrays and their loops); tests/unit/vr-section-frame.test.js compares the two. Only the planes in use are tested: the shader's per-ray loops skip every index >= planeCount
 // (vr-view.js writes planeCount = the number of shown planes, never the limit).
 export const MAX_SECTION_PLANES = 10;
+// Sections with a target segment (selective sections): at most 4 in all, hence at most 4 per target too. Gate of the add entrances only (a pure count; planes = [{target}]).
+export const MAX_DEDICATED_SECTIONS = 4;
+export function canAddDedicatedSection(planes, target = null) {
+  const list = Array.isArray(planes) ? planes : [], ded = list.filter(p => p && p.target);
+  if (ded.length >= MAX_DEDICATED_SECTIONS) return false;
+  if (target && ded.filter(p => p.target.kind === target.kind && p.target.key === target.key).length >= MAX_DEDICATED_SECTIONS) return false;
+  return true;
+}
+// Uniform entries [0, count) must all be active cuts of the same visible
+// preset. A parked plane, child or ordinary slice needs the general path.
+export function sharedSectionInterval(planes, dedicated, count, visibleKey) {
+  if (visibleKey == null || count < 2 || count > MAX_DEDICATED_SECTIONS || dedicated.length !== count) return false;
+  for (let i = 0; i < count; i++) {
+    const target = planes[i]?.target;
+    if (dedicated[i] !== i || target?.kind !== 'preset' || target.key !== visibleKey) return false;
+  }
+  return true;
+}
 // frame colours, one per plane index (the first four are the palette: soft gold, sky, rose, mint; the hands use vivid orange / indigo outside this set)
 export const PLANE_COLORS = [0xf2d27a, 0x8ec5ff, 0xf5a3c7, 0x9be3b0, 0xc4a8ff, 0xffb980, 0x7fdcd2, 0xd6e885, 0xff9f94, 0xd2d9e0];
 // the colour of the next plane: the first palette colour no plane uses (a palette of 10 for at most 10 planes: always one free)
@@ -146,9 +164,12 @@ export function flyStep(f, dt) {
 
 // What 「元に戻す」 needs to put a deleted section back exactly: its place in the list (= its number), colour, clip on/off, kept side, last hand, and its pose in the volume's
 // object space (holder-local, so it stays right even if the volume was moved or scaled meanwhile). Plain numbers only (a copy: nothing shares the live objects).
-export function makeSectionSnapshot({ index, color, cut, side, hand = null, position, quaternion, wasSelected = false }) {
+// Selective section: target = the segment the section cuts ({kind: 'preset' (a parent preset, key = its segment key) | 'child' (a child segment, key = its key), key}); null / anything else = an
+// ordinary section (it cuts every segment), as before. Kept as a frozen copy.
+export function makeSectionSnapshot({ index, color, cut, side, hand = null, position, quaternion, wasSelected = false, target = null }) {
   return Object.freeze({
     index: index | 0, color, cut: !!cut, side: side < 0 ? -1 : 1, hand: hand === 'left' || hand === 'right' ? hand : null,
+    target: target && (target.kind === 'preset' || target.kind === 'child') && typeof target.key === 'string' && target.key ? Object.freeze({ kind: target.kind, key: target.key }) : null,
     position: Object.freeze({ x: position.x, y: position.y, z: position.z }), quaternion: Object.freeze({ x: quaternion.x, y: quaternion.y, z: quaternion.z, w: quaternion.w }),
     wasSelected: !!wasSelected,
   });

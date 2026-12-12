@@ -1,7 +1,7 @@
 // A detached part drawn by the ORDINARY program on its own baked bytes (docs/vr-part-view.js partBakeOwn + partBakeAlpha fresh, driven by vr-view.js pbFrame / pbBind / partRender).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { partBakeOwn, partBakeRun, partSetWorkerSource, partBakeDiffBox, partBakeRewrite } from '../../docs/vr-part-view.js';
+import { partBakeOwn, partBakeRun, partSetWorkerSource, partBakeDiffBox, partBakeRewrite, partBakeRewriteMoved } from '../../docs/vr-part-view.js';
 
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
 
@@ -42,11 +42,12 @@ describe('partBakeOwn: the part is tissue where its field is >= 0.5', () => {
 });
 
 describe('partBakeRun on a part\'s own bytes', () => {
-  it('writes the new distance alpha itself (not the minimum with the old one), capped by the box faces', () => {
+  it('writes the new distance alpha itself (not the minimum with the old one), not capped by the box faces', () => {
     const j = job(255, 1); j.mask = 1; const r = partBakeRun(j);
     expect(r.slots).toBe(1);
     expect(r.alphaLowered).toBe(512); // every alpha byte of the box is written
-    expect(j.rgba[at(0, 0, 0) + 3]).toBe(0); // a face voxel: no jump
+    expect(j.rgba[at(0, 0, 0) + 3]).toBeGreaterThan(0); // a face voxel: its distance to the part (the box holds all of the part's tissue: no face caps the jump)
+    expect(j.rgba[at(0, 0, 0) + 3]).toBeLessThanOrEqual(4); // never above the distance to the block's corner (2, 2, 2): sqrt(12) voxels
     expect(j.rgba[at(3, 3, 3) + 3]).toBeLessThanOrEqual(3); // inside the 4^3 block: the distance to its surface, in voxels
     const old = job(255, 1); old.mask = 1; for (let i = 0; i < 512; i++) old.rgba[i * 4 + 3] = 7; partBakeRun(old);
     expect(Math.max(...Array.from({ length: 512 }, (_, i) => old.rgba[i * 4 + 3]))).toBeLessThan(255);
@@ -73,7 +74,7 @@ describe('vr-view.js: the wiring of the parts\' own bake', () => {
     expect(bind).toContain('nu.bakeCut.value=(b.cut&15)|16;');
   });
   it('every state that changes what it was made from drops it at once; one part is made at a time, over a budget it waits', () => {
-    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{bodyBakeFrame();pbFrame()}'));
+    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{if('));
     expect(f).toContain('!ok||q.freed||x.src!==t.combo||cm!==x.mask');
     expect(f).toContain('if(b&&b.bkey!==q.bkey){'); // (a): a changed field holds the bound bake (q.pbOld) and makes a new one; the swap is pbBind's
     expect(f).toContain('if(b.bound){q.pbOld=b;q.pb=null;');
@@ -148,7 +149,7 @@ describe('vr-view.js: a held bake is rewritten in place where the new bytes diff
     expect(ip).toContain('partBakeRewrite(b,o.keep,b.patch,uploadQueue.bytesPerTickNow,bakeOps)');
     expect(ip).toContain("if(r.state==='big'){");
     expect(ip).toContain('b.bytes=o.bytes;o.bytes=0;o.tex=null;o.cls4Tex=null;b.shared=false;b.upd=null;b.patch=null;b.ready=true;');
-    const fr = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{bodyBakeFrame();pbFrame()}'));
+    const fr = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{if('));
     expect(fr).toContain('if(b.upd)pbInPlace(cur,b,t);');
     expect(src).toContain('const pbFree=b=>{if(!b)return;if(!b.shared){b.tex?.dispose();b.cls4Tex?.dispose()}');
   });
@@ -217,6 +218,52 @@ describe('partBakeDiffBox / partBakeRewrite: the changed box is written in one s
     expect(partBakeRewrite(b, A, B, 1 << 20, o)).toEqual({ state: 'same', bytes: 0 }); expect(o.log.length).toBe(0);
     for (let i = 0; i < n; i++) B.rgba[i * 4] = 1;
     expect(partBakeRewrite(b, A, B, 100, o)).toEqual({ state: 'big', bytes: n * 4 }); expect(o.log.length).toBe(0);
+  });
+});
+
+describe('partBakeRewriteMoved: the comparison stops once the changed box is over the budget, with the same answer', () => {
+  // a 10x9x8 grid, the old box and the new box overlap; the reference compares every voxel of the grid (what the texture holds now against what the new bake holds)
+  const cd = [10, 9, 8], N = 10 * 9 * 8;
+  const ops = () => { const log = []; return { log, wrap: (data, dims, C) => ({ data, dims, C }), copy: (src, dst, lo, hi, at) => log.push({ src, dst, lo, hi, at }), drop: () => {} }; };
+  const inBox = (bx, x, y, z) => x >= bx.lo[0] && x < bx.lo[0] + bx.size[0] && y >= bx.lo[1] && y < bx.lo[1] + bx.size[1] && z >= bx.lo[2] && z < bx.lo[2] + bx.size[2];
+  const word = (a, bx, x, y, z) => { const i = (x - bx.lo[0]) + bx.size[0] * ((y - bx.lo[1]) + bx.size[1] * (z - bx.lo[2])); return a[i * 4] | (a[i * 4 + 1] << 8) | (a[i * 4 + 2] << 16) | (a[i * 4 + 3] << 24); };
+  const ref = (ob, nb, A, B, O, budget) => {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -1, y1 = -1, z1 = -1;
+    for (let z = 0; z < cd[2]; z++) for (let y = 0; y < cd[1]; y++) for (let x = 0; x < cd[0]; x++) {
+      const g = x + cd[0] * (y + cd[1] * z), o = O[g * 4] | (O[g * 4 + 1] << 8) | (O[g * 4 + 2] << 16) | (O[g * 4 + 3] << 24);
+      const now = inBox(ob, x, y, z) ? word(A, ob, x, y, z) : o, next = inBox(nb, x, y, z) ? word(B, nb, x, y, z) : o;
+      if (now !== next) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    }
+    if (x1 < 0) return { state: 'same', bytes: 0 };
+    const bytes = (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) * 4;
+    return { state: bytes > budget ? 'big' : 'done', bytes };
+  };
+  let seed = 7; const rnd = k => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) % k; }; // mulberry32
+  it('random boxes and changes: the state is the full comparison\'s; an early stop reports a box already over the budget, never more than the whole one', () => {
+    let early = 0;
+    for (let t = 0; t < 300; t++) {
+      const ob = { lo: [rnd(4), rnd(3), rnd(3)], size: [3 + rnd(4), 3 + rnd(4), 2 + rnd(4)] }, nb = { lo: [rnd(4), rnd(3), rnd(3)], size: [3 + rnd(4), 3 + rnd(4), 2 + rnd(4)] };
+      const O = new Uint8Array(N * 4); for (let i = 0; i < O.length; i++) O[i] = rnd(3);
+      const crop = bx => { const a = new Uint8Array(bx.size[0] * bx.size[1] * bx.size[2] * 4); let i = 0; for (let z = 0; z < bx.size[2]; z++) for (let y = 0; y < bx.size[1]; y++) for (let x = 0; x < bx.size[0]; x++, i++) { const g = (bx.lo[0] + x) + cd[0] * ((bx.lo[1] + y) + cd[1] * (bx.lo[2] + z)); a.set(O.subarray(g * 4, g * 4 + 4), i * 4); } return a; };
+      const A = crop(ob), B = crop(nb), m = rnd(4);
+      for (let k = 0; k < m * 6; k++) { if (rnd(2)) A[rnd(A.length)] ^= 1; else B[rnd(B.length)] ^= 2; }
+      const budget = [0, 16, 64, 200, 4000][rnd(5)], want = ref(ob, nb, A, B, O, budget);
+      const o = ops(), b = { box: nb, tex: { t: 1 }, cls4Tex: null }, got = partBakeRewriteMoved(b, ob, { rgba: A, c4: null }, { rgba: B, c4: null }, { rgba: O, c4: null }, cd, budget, o);
+      expect(got.state, 'case ' + t).toBe(want.state);
+      if (got.early) { early++; expect(got.state).toBe('big'); expect(got.bytes).toBeGreaterThan(budget); expect(got.bytes).toBeLessThanOrEqual(want.bytes); expect(o.log.length).toBe(0); }
+      else expect(got.bytes, 'case ' + t).toBe(want.bytes);
+      if (got.state !== 'done') expect(o.log.length).toBe(0);
+    }
+    expect(early).toBeGreaterThan(0);
+  });
+});
+
+describe('vr-view.js: which part is baked next (a part on its VRL_PART programs before a part that holds the bake of the set before)', () => {
+  it('a part being made goes on; else a part without a bound bake (no pbOld) first, then the others, each in the list order', () => {
+    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{if('));
+    expect(f).toContain('let cur=parts.find(q=>q.pb&&!q.pb.ready);');
+    expect(f).toContain('const can=q=>!q.pb&&q.pf&&q.on&&!q.freed&&q.pbSkip!==q.bkey,nx=parts.find(q=>can(q)&&!q.pbOld)||parts.find(can);');
+    expect(f.indexOf('let cur=parts.find(')).toBeLessThan(f.indexOf('const can='));
   });
 });
 
