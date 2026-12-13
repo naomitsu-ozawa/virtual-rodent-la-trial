@@ -145,6 +145,13 @@ describe('undo restores the section exactly', () => {
     pos.x = 99; q.w = 0; expect(s.position.x).toBe(1); expect(s.quaternion.w).toBe(1); expect(Object.isFrozen(s)).toBe(true);
     expect(makeSectionSnapshot({ index: 0, color: 1, cut: 1, side: 0.3, hand: 'nope', position: pos, quaternion: q })).toMatchObject({ side: 1, hand: null, cut: true });
   });
+  it('selective section: the snapshot keeps the target (a frozen copy); none / anything else = an ordinary section (null)', () => {
+    const pos = { x: 0, y: 0, z: 0 }, q = { x: 0, y: 0, z: 0, w: 1 }, base = { index: 0, color: 1, cut: true, side: 1, position: pos, quaternion: q };
+    const t = { kind: 'child', key: 'k3' }, s = makeSectionSnapshot({ ...base, target: t });
+    t.key = 'zz'; expect(s.target).toEqual({ kind: 'child', key: 'k3' }); expect(Object.isFrozen(s.target)).toBe(true);
+    expect(makeSectionSnapshot({ ...base, target: { kind: 'preset', key: 'soft' } }).target).toEqual({ kind: 'preset', key: 'soft' });
+    for (const bad of [undefined, null, {}, { kind: 'region', key: 'a' }, { kind: 'child', key: '' }, { kind: 'child', key: 3 }]) expect(makeSectionSnapshot({ ...base, target: bad }).target).toBeNull();
+  });
   it('the deleted colour is free for the next plane, but undo after a new plane took it gives a different free colour (no two planes share one)', () => {
     const m = makeModel(); const ps = [0, 1, 2].map(() => m.add());
     m.del(ps[0], 0); const n = m.add(); expect(n.color).toBe(PLANE_COLORS[0]); // the freed colour is reused by the new plane

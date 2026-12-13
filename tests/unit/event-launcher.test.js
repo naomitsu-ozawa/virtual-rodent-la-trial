@@ -213,7 +213,8 @@ describe('no double preparation', () => {
   it('vr-view.js: the prepare panel and the card press share the GPU run (prepareVrGpuOnce); the button takes the panel while it runs (vrGpuBusy)', () => {
     const vr = SRC('vr-view.js'), app = SRC('app.js');
     expect(vr).toContain('g=await prepareVrGpuOnce(p,mode)}');
-    expect(vr).toContain('if(gpuInflight&&gpuInflight.key===P.key&&gpuInflight.mode===mode)return gpuInflight.promise;');
+    expect(vr).toContain('if(gpuInflight&&gpuInflight.key===P.key)return gpuInflight.promise;'); // one preparation for both modes
+    expect(vr).toContain("if(gpuPrepared&&gpuPrepared.key===P.key&&(mode!=='ar'||gpuPrepared.alpha))return Promise.resolve(gpuPrepared);");
     expect(vr).toContain('export const vrGpuBusy=()=>!!gpuInflight;');
     expect(app).toContain('if(m.vrReady()&&!m.vrGpuBusy())await go();else{');
     const ui = SRC('event-launcher.js');
