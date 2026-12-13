@@ -71,3 +71,39 @@ export function variantFallback(v) {
   const four = typeof v === 'string' && v.endsWith('4'), base = four ? v.slice(0, -1) : v;
   return (base === 'full' ? 'full' : 'combined') + (four ? '4' : '');
 }
+
+// A brief head movement can cross both area thresholds. Require a sustained
+// benefit before adding the second pass. On a loss, use the full-detail path
+// immediately, including during a freeze. Times are in ms at any refresh rate.
+export function createFoveaGuard() {
+  const guard = createFlapGuard({ fallback: () => false });
+  let since = null;
+  return {
+    step(wanted, now) {
+      if (!wanted) since = null;
+      else if (since === null) since = now;
+      return guard.step(wanted && now - since >= 150, now);
+    },
+    get freezes() { return guard.freezes; }
+  };
+}
+
+// A small change to the sampling grid can change even central pixels of a
+// stationary section. Hold the sharper grid through brief dips in the cap.
+// Larger changes (zoom), explicit quality changes and auto quality pass through.
+export function createSectionScaleGuard() {
+  let held = 0, since = null, mode = null;
+  return (scale, now, manualMode) => {
+    if (!manualMode || manualMode !== mode || scale >= held || held - scale > 2 / 32) {
+      mode = manualMode;
+      since = null;
+      return held = scale;
+    }
+    if (since === null) since = now;
+    if (now - since >= 500) {
+      since = null;
+      held = scale;
+    }
+    return held;
+  };
+}
