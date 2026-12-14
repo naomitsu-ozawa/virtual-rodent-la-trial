@@ -47,7 +47,7 @@ describe('XR rate isolation', () => {
     expect(src.match(/xrTiming\.request\(/g)).toHaveLength(1);
     expect(src).toContain('if(firstDrawMs>=0)xrTiming.afterDraw(now,settings.rate)');
     expect(src.indexOf('xrTiming.afterDraw')).toBeGreaterThan(src.indexOf("timed('main',()=>renderer.render(scene,camera))"));
-    const menu = src.split('\n').find(line => line.includes('L.hz,rates.slice'));
+    const menu = src.split('\n').find(line => line.includes('choice(y0+450,') && line.includes('L.hz,rates.slice'));
     expect(menu).toContain("settings.rate=v;saveSettings(settings);void xrTiming.request(settings.rate,'menu')");
     expect(menu).not.toContain('applyQuality');
   });
@@ -103,5 +103,29 @@ describe('XR startup after first volume draw', () => {
     expect(log).toHaveBeenCalledWith('xrRate', expect.stringContaining('source=reapply'));
     expect(timing.take()).toContain('xrRateChanges=0 xrOver1p5Periods=0 xrRequests=1');
     expect(timing.take()).toContain('xrRequests=0');
+  });
+});
+
+describe('device refresh rate link', () => {
+  it('omits the startup request, follows the runtime and still allows manual selection', async () => {
+    const log = vi.fn(), session = { supportedFrameRates: [72, 80, 90, 120], updateTargetFrameRate: vi.fn() };
+    const timing = createXrTiming(session, log, { search: '?lang=ja&xrRate=device' });
+    expect(timing.deviceRate).toBe(true);
+    session.frameRate = 90;
+    for (let i = 0; i < 400; i++) {
+      timing.tick(i * 11);
+      timing.afterDraw(i * 11, 1);
+    }
+    expect(session.updateTargetFrameRate).not.toHaveBeenCalled();
+    expect(timing.take()).toContain('requestedHz=- reportedHz=90');
+    expect(log).toHaveBeenCalledWith('xrRate', expect.stringContaining('source=device startupRequest=0'));
+    await timing.request(0, 'menu');
+    expect(timing.deviceRate).toBe(false);
+    timing.afterDraw(6000, 1);
+    expect(session.updateTargetFrameRate.mock.calls).toEqual([[72]]);
+  });
+  it('does not accept numeric URL overrides', () => {
+    const timing = createXrTiming({}, vi.fn(), { search: '?xrRate=120' });
+    expect(timing.deviceRate).toBe(false);
   });
 });
