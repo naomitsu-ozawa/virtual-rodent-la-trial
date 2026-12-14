@@ -7,15 +7,19 @@ export function createXrTiming(session, log) {
   const intervals = new Float64Array(512);
   let count = 0, over20 = 0, over28 = 0, gaps = 0;
   let changes = 0, overBudget = 0;
+  let startupPending = true, firstDraw = null, drawn = 0, requests = 0;
   function resetWindow() {
     count = over20 = over28 = gaps = overBudget = 0;
   }
   async function request(savedIndex, source = 'menu') {
+    startupPending = false;
     const hz = rates[Math.min(savedIndex, rates.length - 1)];
     if (!hz || !session.updateTargetFrameRate) {
       log('xrRate', 'unavailable reported=' + (reported() ?? '-'));
       return;
     }
+    if (source === 'menu' && hz === reported()) source = 'reapply';
+    requests++;
     requested = hz;
     log('xrRate', 'request=' + hz + ' supported=' + rates.join(',') + ' reported=' + (reported() ?? '-') + ' source=' + source);
     try {
@@ -27,6 +31,16 @@ export function createXrTiming(session, log) {
   }
   return {
     rates, request,
+    // Called after rendering the volume. A menu choice always takes precedence.
+    afterDraw(now, savedIndex) {
+      if (!startupPending) return;
+      firstDraw ??= now;
+      drawn++;
+      if (drawn >= 8 && now - firstDraw >= 500) {
+        log('xrWarmup', 'frames=' + drawn + ' ms=' + Math.round(now - firstDraw));
+        return request(savedIndex, 'start');
+      }
+    },
     tick(t) {
       const hz = reported();
       if (lastRate !== hz) {
@@ -56,8 +70,8 @@ export function createXrTiming(session, log) {
       const result = 'requestedHz=' + (requested ?? '-') + ' reportedHz=' + (reported() ?? '-')
         + ' xrN=' + count + ' xrP50ms=' + pct(.5) + ' xrP95ms=' + pct(.95) + ' xrMaxMs=' + pct(1)
         + ' xrOver20ms=' + over20 + ' xrOver28ms=' + over28 + ' xrGaps500ms=' + gaps
-        + ' xrRateChanges=' + changes + ' xrOver1p5Periods=' + (lastRate ? overBudget : '-');
-      changes = 0;
+        + ' xrRateChanges=' + changes + ' xrOver1p5Periods=' + (lastRate ? overBudget : '-') + ' xrRequests=' + requests;
+      changes = requests = 0;
       resetWindow();
       return result;
     }

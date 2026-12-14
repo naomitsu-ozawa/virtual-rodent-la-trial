@@ -44,9 +44,9 @@ describe('XR session rate and frame intervals', () => {
 describe('XR rate isolation', () => {
   it('requests a rate only on startup and explicit rate selection, independent of data installation', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-    expect(src.match(/xrTiming\.request\(/g)).toHaveLength(2);
-    expect(src.slice(src.indexOf('await renderer.xr.setSession(session);'), src.indexOf('let lastT=0;', src.indexOf('await renderer.xr.setSession(session);'))))
-      .toContain("xrTiming.request(settings.rate,'start')");
+    expect(src.match(/xrTiming\.request\(/g)).toHaveLength(1);
+    expect(src).toContain('if(firstDrawMs>=0)xrTiming.afterDraw(now,settings.rate)');
+    expect(src.indexOf('xrTiming.afterDraw')).toBeGreaterThan(src.indexOf("timed('main',()=>renderer.render(scene,camera))"));
     const menu = src.split('\n').find(line => line.includes('L.hz,rates.slice'));
     expect(menu).toContain("settings.rate=v;saveSettings(settings);void xrTiming.request(settings.rate,'menu')");
     expect(menu).not.toContain('applyQuality');
@@ -68,5 +68,40 @@ describe('XR rate isolation', () => {
     timing.tick(150);
     expect(timing.take()).toContain('xrRateChanges=0 xrOver1p5Periods=0');
     expect(session.updateTargetFrameRate.mock.calls).toEqual([[72], [90]]);
+  });
+});
+
+describe('XR startup after first volume draw', () => {
+  function setup() {
+    const log = vi.fn();
+    const session = { supportedFrameRates: [72, 80, 90, 120], frameRate: 90, updateTargetFrameRate: vi.fn() };
+    return { log, session, timing: createXrTiming(session, log) };
+  }
+  it.each([72, 80, 90, 120])('applies saved %i Hz once after the warmup', async hz => {
+    const { timing, session, log } = setup();
+    const index = timing.rates.indexOf(hz);
+    for (let t = 2500; t < 3000; t += 10) timing.afterDraw(t, index);
+    expect(session.updateTargetFrameRate).not.toHaveBeenCalled();
+    await timing.afterDraw(3000, index);
+    timing.afterDraw(5000, index);
+    expect(session.updateTargetFrameRate.mock.calls).toEqual([[hz]]);
+    expect(log).toHaveBeenCalledWith('xrRate', expect.stringContaining('source=start'));
+  });
+  it('requires multiple frames even if startup stalls', async () => {
+    const { timing, session } = setup();
+    for (let i = 0; i < 7; i++) timing.afterDraw(i * 200, 0);
+    expect(session.updateTargetFrameRate).not.toHaveBeenCalled();
+    await timing.afterDraw(1400, 0);
+    expect(session.updateTargetFrameRate.mock.calls).toEqual([[72]]);
+  });
+  it('honors an early menu choice and labels same-rate requests without claiming a rate change', async () => {
+    const { timing, session, log } = setup();
+    timing.afterDraw(10, 0);
+    await timing.request(2, 'menu');
+    for (let i = 0; i < 90; i++) timing.afterDraw(20 * i + 30, 0);
+    expect(session.updateTargetFrameRate.mock.calls).toEqual([[90]]);
+    expect(log).toHaveBeenCalledWith('xrRate', expect.stringContaining('source=reapply'));
+    expect(timing.take()).toContain('xrRateChanges=0 xrOver1p5Periods=0 xrRequests=1');
+    expect(timing.take()).toContain('xrRequests=0');
   });
 });
