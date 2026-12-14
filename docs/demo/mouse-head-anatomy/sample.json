@@ -1,0 +1,19 @@
+{
+  "name": {
+    "ja": "マウス頭部・胸部（内部構造）",
+    "en": "Mouse head and thorax (internal anatomy)"
+  },
+  "level": null,
+  "description": {
+    "ja": "マウス頭部・胸部：内部構造（{mb}）",
+    "en": "Mouse head and thorax: internal anatomy ({mb})"
+  },
+  "size": {
+    "dims": [
+      512,
+      512,
+      512
+    ],
+    "megabytes": 269.2
+  }
+}
