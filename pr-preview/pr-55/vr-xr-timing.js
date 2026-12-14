@@ -1,13 +1,16 @@
 // Only request the rate selected by the existing quality settings.
 // A fulfilled request alone does not establish the display rate.
-export function createXrTiming(session, log) {
+export function createXrTiming(session, log, page = globalThis.location) {
+  // URL opt-in applies only to startup. Never replace the saved index.
+  let deviceRate = new URLSearchParams(page?.search).get('xrRate') === 'device';
   const rates = Array.from(session.supportedFrameRates || []).filter(v => v >= 60).sort((a, b) => a - b);
   const reported = () => session.frameRate > 0 ? session.frameRate : null;
   let lastRate = reported(), lastTime = null, requested = null;
   const intervals = new Float64Array(512);
   let count = 0, over20 = 0, over28 = 0, gaps = 0;
   let changes = 0, overBudget = 0;
-  let startupPending = true, firstDraw = null, drawn = 0, requests = 0;
+  let startupPending = !deviceRate, firstDraw = null, drawn = 0, requests = 0;
+  if (deviceRate) log('xrRate', 'source=device startupRequest=0 reported=' + (reported() ?? '-'));
   function resetWindow() {
     count = over20 = over28 = gaps = overBudget = 0;
   }
@@ -18,6 +21,7 @@ export function createXrTiming(session, log) {
       log('xrRate', 'unavailable reported=' + (reported() ?? '-'));
       return;
     }
+    deviceRate = false;
     if (source === 'menu' && hz === reported()) source = 'reapply';
     requests++;
     requested = hz;
@@ -31,6 +35,7 @@ export function createXrTiming(session, log) {
   }
   return {
     rates, request,
+    get deviceRate() { return deviceRate; },
     // Called after rendering the volume. A menu choice always takes precedence.
     afterDraw(now, savedIndex) {
       if (!startupPending) return;
