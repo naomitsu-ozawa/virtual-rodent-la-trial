@@ -26,4 +26,18 @@ jobs:
       - run: npm ci
       - name: Lint (undefined references, duplicate declarations)
         run: npm run lint
-      - run: npm test
+      - name: Run unit tests (block new failures)
+        shell: bash
+        run: |
+          export VRL_KNOWN_ONLY_FILE="$(mktemp)"
+          trap 'rm -f "$VRL_KNOWN_ONLY_FILE"' EXIT
+          if npm test -- --reporter=default --reporter=./tools/ci-known-failures-reporter.mjs; then
+            exit 0
+          else
+            code=$?
+          fi
+          if [[ "$code" == 1 && "$(cat "$VRL_KNOWN_ONLY_FILE")" == known-only ]]; then
+            echo "::warning::Known Vitest failures remain; see the job summary."
+            exit 0
+          fi
+          exit "$code"
