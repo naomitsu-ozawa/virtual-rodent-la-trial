@@ -54,7 +54,8 @@ export function formatRow(tMs, row) {
     + ' gpuTimer=' + bit(r.timer) + ' menu=' + bit(r.menu) + ' parts=' + ps.length + ' [' + ps.map(partText).join(' ') + ']'
     + ' bodyBound=' + bit(r.bodyBound) + ' bodyReady=' + bit(r.bodyReady) + ' partBytes=' + Math.max(0, Math.round(+r.bytes || 0))
     + (r.hz != null ? ' hz=' + num(r.hz, 0) : '') + (r.auto != null ? ' auto=' + bit(r.auto) : '') + (r.compSkip != null ? ' compSkip=' + Math.max(0, Math.round(+r.compSkip || 0)) : '')
-    + (r.lt != null ? ' lt=' + clean(r.lt) : '') + (r.n0 != null ? ' n0=' + clean(r.n0) : '');
+    + (r.lt != null ? ' lt=' + clean(r.lt) : '') + (r.n0 != null ? ' n0=' + clean(r.n0) : '')
+    + (r.timing ? ' ' + clean(r.timing) : '');
 }
 
 export function formatEvent(tMs, name, detail) {
