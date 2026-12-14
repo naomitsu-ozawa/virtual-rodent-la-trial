@@ -6,14 +6,18 @@ export function createXrTiming(session, log) {
   let lastRate = reported(), lastTime = null, requested = null;
   const intervals = new Float64Array(512);
   let count = 0, over20 = 0, over28 = 0, gaps = 0;
-  async function request(savedIndex) {
+  let changes = 0, overBudget = 0;
+  function resetWindow() {
+    count = over20 = over28 = gaps = overBudget = 0;
+  }
+  async function request(savedIndex, source = 'menu') {
     const hz = rates[Math.min(savedIndex, rates.length - 1)];
     if (!hz || !session.updateTargetFrameRate) {
       log('xrRate', 'unavailable reported=' + (reported() ?? '-'));
       return;
     }
     requested = hz;
-    log('xrRate', 'request=' + hz + ' supported=' + rates.join(',') + ' reported=' + (reported() ?? '-'));
+    log('xrRate', 'request=' + hz + ' supported=' + rates.join(',') + ' reported=' + (reported() ?? '-') + ' source=' + source);
     try {
       await session.updateTargetFrameRate(hz);
       log('xrRate', 'accepted=' + hz + ' reported=' + (reported() ?? '-'));
@@ -27,6 +31,11 @@ export function createXrTiming(session, log) {
       const hz = reported();
       if (lastRate !== hz) {
         log('xrRate', 'changed=' + (hz ?? '-'));
+        // Keep the first new interval separate from the old cadence. The FPS
+        // row can still straddle the change, so mark it for exclusion.
+        changes++;
+        resetWindow();
+        lastTime = null;
         lastRate = hz;
       }
       if (!Number.isFinite(t)) { lastTime = null; return; }
@@ -36,6 +45,8 @@ export function createXrTiming(session, log) {
       if (dt >= 500) { gaps++; return; }
       if (dt <= 0 || count >= intervals.length) return;
       intervals[count++] = dt;
+      // A long callback interval is a proxy, not a compositor drop count.
+      if (hz && dt * hz > 1500) overBudget++;
       if (dt > 20) over20++;
       if (dt > 28) over28++;
     },
@@ -44,8 +55,10 @@ export function createXrTiming(session, log) {
       const pct = q => count ? a[Math.ceil(count * q) - 1].toFixed(2) : '-';
       const result = 'requestedHz=' + (requested ?? '-') + ' reportedHz=' + (reported() ?? '-')
         + ' xrN=' + count + ' xrP50ms=' + pct(.5) + ' xrP95ms=' + pct(.95) + ' xrMaxMs=' + pct(1)
-        + ' xrOver20ms=' + over20 + ' xrOver28ms=' + over28 + ' xrGaps500ms=' + gaps;
-      count = over20 = over28 = gaps = 0;
+        + ' xrOver20ms=' + over20 + ' xrOver28ms=' + over28 + ' xrGaps500ms=' + gaps
+        + ' xrRateChanges=' + changes + ' xrOver1p5Periods=' + (lastRate ? overBudget : '-');
+      changes = 0;
+      resetWindow();
       return result;
     }
   };
