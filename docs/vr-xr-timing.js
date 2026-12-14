@@ -1,8 +1,6 @@
 // Only request the rate selected by the existing quality settings.
 // A fulfilled request alone does not establish the display rate.
-export function createXrTiming(session, log, page = globalThis.location) {
-  // URL opt-in applies only to startup. Never replace the saved index.
-  let deviceRate = new URLSearchParams(page?.search).get('xrRate') === 'device';
+export function createXrTiming(session, log, { deviceRate = false } = {}) {
   const rates = Array.from(session.supportedFrameRates || []).filter(v => v >= 60).sort((a, b) => a - b);
   const reported = () => session.frameRate > 0 ? session.frameRate : null;
   let lastRate = reported(), lastTime = null, requested = null;

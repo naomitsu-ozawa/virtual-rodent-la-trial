@@ -106,10 +106,10 @@ describe('XR startup after first volume draw', () => {
   });
 });
 
-describe('device refresh rate link', () => {
+describe('device refresh rate preview', () => {
   it('omits the startup request, follows the runtime and still allows manual selection', async () => {
     const log = vi.fn(), session = { supportedFrameRates: [72, 80, 90, 120], updateTargetFrameRate: vi.fn() };
-    const timing = createXrTiming(session, log, { search: '?lang=ja&xrRate=device' });
+    const timing = createXrTiming(session, log, { deviceRate: true });
     expect(timing.deviceRate).toBe(true);
     session.frameRate = 90;
     for (let i = 0; i < 400; i++) {
@@ -124,8 +124,8 @@ describe('device refresh rate link', () => {
     timing.afterDraw(6000, 1);
     expect(session.updateTargetFrameRate.mock.calls).toEqual([[72]]);
   });
-  it('does not accept numeric URL overrides', () => {
-    const timing = createXrTiming({}, vi.fn(), { search: '?xrRate=120' });
-    expect(timing.deviceRate).toBe(false);
+  it('selects device timing on the regular preview path', () => {
+    const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+    expect(src).toContain('createXrTiming(session,partLogEv,{deviceRate:true})');
   });
 });
