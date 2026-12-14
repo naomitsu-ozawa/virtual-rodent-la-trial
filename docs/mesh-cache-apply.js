@@ -1,17 +1,17 @@
 // Glue between the surface builders and the mesh cache (mesh-cache.js): which builds may use it, the keys from the app state,
 // meshes -> blob descriptors and back to three.js meshes. Everything here only decides WHETHER a stored mesh is used; a
 // disabled, unavailable or failing cache always leaves the normal build untouched.
-import { segmentState, segmentEditState, segmentEditActive, segmentHasManualEditsUpstream, segmentSourceSignature, segmentExclusive, sourceMemoryUsable } from './segments.js?v=20261212-build873';
-import { sourceFilterSignature, sourceFilterStages } from './source-filters.js?v=20261212-build873';
-import { ipadGpuTargetSide } from './state.js?v=20261212-build873';
-import { surfaceSmoothEnabled, surfaceSmoothStrength } from './ui-shell.js?v=20261212-build873';
-import { volumeCache, volumeCacheBudget } from './gpu-volume-data.js?v=20261212-build873';
-import { datasetFingerprint } from './project-file.js?v=20261212-build873';
-import { loadMeshEntry, storeMeshEntry } from './mesh-cache.js?v=20261212-build873';
-import { runSurfaceMeshKey, baseMeshKey, runsDigest, sliceContentDigest } from './mesh-cache-key.js?v=20261212-build873';
-import { runSurfaceRoute, surfaceMaterialParams } from './surface-mesh.js?v=20261212-build873';
-import { describeMeshes, meshesFromEntry } from './mesh-three.js?v=20261212-build873';
-export { meshCacheStats } from './mesh-cache.js?v=20261212-build873';
+import { segmentState, segmentEditState, segmentEditActive, segmentHasManualEditsUpstream, segmentSourceSignature, segmentExclusive, sourceMemoryUsable } from './segments.js?v=20261214-build9004';
+import { sourceFilterSignature, sourceFilterStages } from './source-filters.js?v=20261214-build9004';
+import { ipadGpuTargetSide } from './state.js?v=20261214-build9004';
+import { surfaceSmoothEnabled, surfaceSmoothStrength } from './ui-shell.js?v=20261214-build9004';
+import { volumeCache, volumeCacheBudget } from './gpu-volume-data.js?v=20261214-build9004';
+import { datasetFingerprint } from './project-file.js?v=20261214-build9004';
+import { loadMeshEntry, storeMeshEntry } from './mesh-cache.js?v=20261214-build9004';
+import { runSurfaceMeshKey, baseMeshKey, runsDigest, sliceContentDigest } from './mesh-cache-key.js?v=20261214-build9004';
+import { runSurfaceRoute, surfaceMaterialParams } from './surface-mesh.js?v=20261214-build9004';
+import { describeMeshes, meshesFromEntry } from './mesh-three.js?v=20261214-build9004';
+export { meshCacheStats } from './mesh-cache.js?v=20261214-build9004';
 
 // ?meshcache=off turns the whole feature off (no lookup, no store) for diagnosing a suspect mesh
 export function meshCacheEnabled(){
