@@ -1,10 +1,10 @@
 // 3D status UI that needs no edit tools: busy overlay, GPU volume filter badge.
 // Depends only on the imports below; never imports from app.js.
-import { sceneState, threeRenderMode, threeDCancelRequested, threeDApplying } from './state.js?v=20261214-build9009';
-import { threeFilterBadge, threeBusy, threeBusyLabel, threeBusyCancel } from './ui-shell.js?v=20261214-build9009';
-import { currentFilterSignature } from './source-filters.js?v=20261214-build9009';
-import { tr } from './i18n.js?v=20261214-build9009';
-import { setBusySlot, setBusyLabel } from './progress-modal.js?v=20261214-build9009';
+import { sceneState, threeRenderMode, threeDCancelRequested, threeDApplying } from './state.js?v=20261214-build9010';
+import { threeFilterBadge, threeBusy, threeBusyLabel, threeBusyCancel } from './ui-shell.js?v=20261214-build9010';
+import { currentFilterSignature } from './source-filters.js?v=20261214-build9010';
+import { tr } from './i18n.js?v=20261214-build9010';
+import { setBusySlot, setBusyLabel } from './progress-modal.js?v=20261214-build9010';
 export const gpuVolumeRefresh={token:0,running:null};
 export function updateVolumeFilterBadge(){
  if(!threeFilterBadge)return;
