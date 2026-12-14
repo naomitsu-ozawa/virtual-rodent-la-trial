@@ -1,0 +1,14 @@
+[
+  "tests/unit/cap-shade.test.js > VR / AR shader (vr-view.js ctLumHU): the segment slot's own range, no slice window > both slice branches (0 % opacity and the tint over the visible slice image) use the SAME ctLumHU: no separate tint formula, no fixed span (the old ctLumTint / CT_SHADE_SPAN 1500 is gone)",
+  "tests/unit/child-segments-vr.test.js > the VR shader keeps child segments out of every session without them > APP SPEED: without child segments the shader text is the one of, for every program the app compiles (24 define sets: variants x fp16 x results x four segments)",
+  "tests/unit/child-segments-vr.test.js > an earlier change: the programs WITHOUT results are the ones they were > no results, no child segments: the shader text of every variant is unchanged by the hidden-result code (it is all under VRL_REGIONS / VRL_HIDE)",
+  "tests/unit/hidden-neighbour.test.js > the VR / PC WebGL shader (a)-(c): only on a ray that passed a hidden part > (a) no distance-field jump from a hidden sample, in every loop (two tight copies, the combined and the distance path of the general loop)",
+  "tests/unit/region-hidden-draw.test.js > picks: a hidden result is never hit > VR wiring: the laser, the points, the section tissue and the partner use the hidden results; a hidden result is not the picked result",
+  "tests/unit/vr-layout.test.js > slice fill (slice tab row + shader guards, static) > shader: the CT factor is used by the two slice branches only; surface hits and caps keep the flat colour; 陰影なし (diag 3) is flat",
+  "tests/unit/vr-mask-smooth.test.js > the VR shader: the normal at a mask-defined surface > gradientAtS is compiled in EVERY program (n731 fix2: VR and AR, useCls 1 and 0, with and without child segments / results, VRL_PART, mediump) and the call sites are re-pointed by one #define",
+  "tests/unit/vr-part-own-bake.test.js > vr-view.js: the body's held bake is rewritten in place where the new bytes differ (b) > one step writes the changed box and the new bake is bound in the same step; too much changed (or a failure) falls back to a texture of its own / the field draw",
+  "tests/unit/vr-part-view.test.js > the ring: 切り出す on the laser's target, 戻す on a part > 切り出す is dark while a pair is shown (the ring item is disabled and the stick skips it)",
+  "tests/unit/vr-section-frame.test.js > the section limit is 10 > the shader: one #define SECTION_PLANES equal to the limit, no plane array / loop of 4 left, only the planes in use are tested",
+  "tests/unit/vr-self-check.test.js > vr-view.js wiring (static) > imports the module, feeds it the XR frame time, opens it from 詳細 and unwinds it on cleanup",
+  "tests/unit/vr-start-scale.test.js > the start magnification comes from sample.json vrInitialScale (Lv0 bone = 4), every other data starts at x1 > the registry says x4 for the Lv0 bone (sample4) and x1 for every other dataset, an unknown id and a missing id"
+]
