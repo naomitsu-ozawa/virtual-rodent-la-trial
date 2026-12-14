@@ -1,17 +1,13 @@
-// The preview prefers 72 Hz once at session start. Never save this override.
+// Only request the rate selected by the existing quality settings.
 // A fulfilled request alone does not establish the display rate.
-export function createXrTiming(session, savedIndex, log) {
+export function createXrTiming(session, log) {
   const rates = Array.from(session.supportedFrameRates || []).filter(v => v >= 60).sort((a, b) => a - b);
-  const preferred = rates.indexOf(72);
-  const saved = Math.max(0, Math.min(savedIndex | 0, rates.length - 1));
-  let index = preferred >= 0 && session.updateTargetFrameRate ? preferred : saved;
   const reported = () => session.frameRate > 0 ? session.frameRate : null;
   let lastRate = reported(), lastTime = null, requested = null;
   const intervals = new Float64Array(512);
   let count = 0, over20 = 0, over28 = 0, gaps = 0;
-  async function request(i = index) {
-    if (rates[i]) index = i;
-    const hz = rates[index];
+  async function request(savedIndex) {
+    const hz = rates[Math.min(savedIndex, rates.length - 1)];
     if (!hz || !session.updateTargetFrameRate) {
       log('xrRate', 'unavailable reported=' + (reported() ?? '-'));
       return;
@@ -27,8 +23,6 @@ export function createXrTiming(session, savedIndex, log) {
   }
   return {
     rates, request,
-    selected: () => rates.includes(reported()) ? rates.indexOf(reported()) : index,
-    target: () => reported() ?? rates[index] ?? 72,
     tick(t) {
       const hz = reported();
       if (lastRate !== hz) {
