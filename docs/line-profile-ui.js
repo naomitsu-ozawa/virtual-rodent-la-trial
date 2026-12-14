@@ -11,23 +11,23 @@
 //   at most 192 samples from data already in memory, about 13 Hz, never blocking); on release the full read replaces it.
 // - The 3D analysis overlay is pointer-events:none (style.css); the dock re-enables it. Interactive elements here also stop the pointer
 //   events so the 3D view does not rotate (the Phase 1 lesson).
-import { volume, currentLanguage } from './state.js?v=20261214-build9008';
-import { planes } from './ui-shell.js?v=20261214-build9008';
-import { tr } from './i18n.js?v=20261214-build9008';
-import { frameYield } from './utils.js?v=20261214-build9008';
-import { sourceFilterStages, sourceFilterSignature } from './source-filters.js?v=20261214-build9008';
-import { getHuMode, onHuModeChange, effectiveHuSignature, huModeToggle } from './effective-hu.js?v=20261214-build9008';
-import { readEffectiveSlice, rawHuVolume, filtersActive } from './effective-hu-source.js?v=20261214-build9008';
-import { setExtraOverlayPainter, requestOverlayDraw } from './crosshair-ui.js?v=20261214-build9008';
-import { clientToFraction, voxelFromPlanePoint, planePointFromVoxel, sliceIndexFor, formatHu } from './crosshair.js?v=20261214-build9008';
-import { distanceMm, formatMm } from './measurements.js?v=20261214-build9008';
-import { rebinHist, windowBins } from './histogram.js?v=20261214-build9008';
-import { dataAxis } from './segments.js?v=20261214-build9008';
-import { lineSamples, sampleLine, profileStats, nearestSample } from './line-profile.js?v=20261214-build9008';
-import { getHuLine, setHuLine, clearHuLine, onHuLineChange, getHuLineHover, setHuLineHover, onHuLineHoverChange, isHuLineDeferred, onHuLineDeferChange, lineOnPlane, planeFraction, voxelOnSlice } from './hu-line-model.js?v=20261214-build9008';
-import { liveProfile, createLiveScheduler } from './hu-line-live.js?v=20261214-build9008';
-import { peekEffectiveReaders } from './effective-hu-source.js?v=20261214-build9008';
-import { isHuLine3dArmed, setHuLine3dArmed, onHuLine3dArmedChange, huLine3dAvailable } from './hu-line-3d.js?v=20261214-build9008';
+import { volume, currentLanguage } from './state.js?v=20261214-build9009';
+import { planes } from './ui-shell.js?v=20261214-build9009';
+import { tr } from './i18n.js?v=20261214-build9009';
+import { frameYield } from './utils.js?v=20261214-build9009';
+import { sourceFilterStages, sourceFilterSignature } from './source-filters.js?v=20261214-build9009';
+import { getHuMode, onHuModeChange, effectiveHuSignature, huModeToggle } from './effective-hu.js?v=20261214-build9009';
+import { readEffectiveSlice, rawHuVolume, filtersActive } from './effective-hu-source.js?v=20261214-build9009';
+import { setExtraOverlayPainter, requestOverlayDraw } from './crosshair-ui.js?v=20261214-build9009';
+import { clientToFraction, voxelFromPlanePoint, planePointFromVoxel, sliceIndexFor, formatHu } from './crosshair.js?v=20261214-build9009';
+import { distanceMm, formatMm } from './measurements.js?v=20261214-build9009';
+import { rebinHist, windowBins } from './histogram.js?v=20261214-build9009';
+import { dataAxis } from './segments.js?v=20261214-build9009';
+import { lineSamples, sampleLine, profileStats, nearestSample } from './line-profile.js?v=20261214-build9009';
+import { getHuLine, setHuLine, clearHuLine, onHuLineChange, getHuLineHover, setHuLineHover, onHuLineHoverChange, isHuLineDeferred, onHuLineDeferChange, lineOnPlane, planeFraction, voxelOnSlice } from './hu-line-model.js?v=20261214-build9009';
+import { liveProfile, createLiveScheduler } from './hu-line-live.js?v=20261214-build9009';
+import { peekEffectiveReaders } from './effective-hu-source.js?v=20261214-build9009';
+import { isHuLine3dArmed, setHuLine3dArmed, onHuLine3dArmedChange, huLine3dAvailable } from './hu-line-3d.js?v=20261214-build9009';
 
 const PLOT_H = 130, HIST_H = 90, PAD = { l: 38, r: 8, t: 12, b: 20 }, DRAG_PX = 6;
 const st = {
