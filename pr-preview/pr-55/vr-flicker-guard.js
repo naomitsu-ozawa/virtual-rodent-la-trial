@@ -87,23 +87,3 @@ export function createFoveaGuard() {
     get freezes() { return guard.freezes; }
   };
 }
-
-// A small change to the sampling grid can change even central pixels of a
-// stationary section. Hold the sharper grid through brief dips in the cap.
-// Larger changes (zoom), explicit quality changes and auto quality pass through.
-export function createSectionScaleGuard() {
-  let held = 0, since = null, mode = null;
-  return (scale, now, manualMode) => {
-    if (!manualMode || manualMode !== mode || scale >= held || held - scale > 2 / 32) {
-      mode = manualMode;
-      since = null;
-      return held = scale;
-    }
-    if (since === null) since = now;
-    if (now - since >= 500) {
-      since = null;
-      held = scale;
-    }
-    return held;
-  };
-}
