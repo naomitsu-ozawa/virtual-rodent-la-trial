@@ -30,7 +30,7 @@ import { parseFiles, groupSeries } from './dicom.js?v=20261215-build9022';
 import { HAND_PICK_TOL, sectionRayHit, recordVrPoint, resolveTriggerTarget, volumeGripAllowed, pressDragSection, createTriggerPress, dragShouldStart, DRAG_RECORD, sectionFollowStart, sectionFollowStep, sectionWristTurn, snapPlaneCenterIntoBox, rayLocalPlaneX, squareBandContains, squareContains, createHoverPulse, qMul, qInv, qRot, qAngleDeg, clampPlaneCenter, HAPTIC, normalizePointMode, surfaceVoxelFromHit, voxelToLocal, voxelSize, createStickGate, deleteSelected, createUndoStack, applyUndo, pointIsHidden } from './vr-point.js?v=20261215-build9022';
 import { createVrPointMarkers, createSurfaceCursor } from './vr-point-markers.js?v=20261215-build9022';
 import { createAnchorDots, dotBehindCard, ANCHOR_DOT_DIAMETER_M, LEG_WIDTH_M, LEG_MIN_ANGLE } from './vr-anchor-dots.js?v=20261215-build9022'; // the dot at the foot of a pinned label's leader
-import { createLabelBatch } from './vr-label-batch.js?v=20261215-build9022'; // the name cards and their legs drawn in a few calls
+import { createLabelBatch } from './vr-label-batch.js?v=20261215-build9022-coldscan1'; // the name cards and their legs drawn in a few calls
 import { buildClsData } from './point-cls.js?v=20261215-build9022';
 import { createHiddenClsManager } from './hidden-cls-state.js?v=20261215-build9022';
 import { onDatasetChange } from './dataset-reset.js?v=20261215-build9022';
@@ -43,7 +43,7 @@ import { getComments, getMarkersShown, onCommentsChange, commentMatchesSeries, c
 import { POINT_PALETTE, pointColor, normalizeColor } from './point-colors.js?v=20261215-build9022';
 import { combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261215-build9022';
 export { WebGlVolumeRenderer, webglVolumeEnabled } from './webgl-volume.js?v=20261215-build9022'; // the page's WebGL volume (no WebGPU) is handed to app.js through this module's existing lazy load
-import { BRICK as PREP_BRICK, thinHuData, sourceRangeInit, sourceRangeAdd, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep.js?v=20261215-build9022'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker
+import { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep.js?v=20261215-build9022-coldscan1'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker
 import { createSwapGuard, runDataSwap, createUploadQueue, createSettleGate, createFrameGapMonitor, swapPlan, SWAP_STAGES, SETTLE_TIMEOUT_MS, LOAD_TIMEOUT_MS, CACHE_READ_TIMEOUT_MS, VR_STORE_FLUSH_MS, saveShouldWait, withTimeout } from './vr-data-switch.js?v=20261215-build9022'; // switching the data inside a running session
 import { classifiedAt, marchClassificationHitInfo } from './vr-pick.js?v=20261215-build9022';
 import { VR_TARGET_SIDE, volumeMeta, editDescsOf, regionItemsOf, childItemsOf, classifyStateOf, shownMask as shownMaskOf, shownRegions as shownRegionsOf, shownChildren as shownChildrenOf } from './vr-prep-inputs.js?v=20261215-build9022'; // stage 1 of the sample pairs: what the preparation reads is ONE object (inp); the page's own is pageInputs below
@@ -1915,7 +1915,7 @@ function buildEditMask(dims){const e=editDescsOf(pageInputs);return e?buildEditM
 // what the data's geometry decides (the grid, the calibration, the box, the march step): no voxel is read. buildVolumeData and the cache path (the finished data read from the device) share it
 // (volumeMeta(inp,maxDim) is in vr-prep-inputs.js)
 const spansOf=(n,t)=>{const a=new Uint32Array(t+1);for(let i=0;i<=t;i++)a[i]=Math.min(n,Math.round(i*n/t));for(let i=0;i<t;i++)if(a[i+1]<=a[i])a[i+1]=Math.min(n,a[i]+1);return a}; // the area spans of the in-plane reduction (drawn voxel i = source columns a[i] .. a[i + 1] - 1)
-async function buildVolumeData(inp,maxDim,onProgress,{noBricks=false,sliceMs=0,range=false}={}){ // range (n731): also the extremes of the SOURCE voxels on the grid the classification is made on, when this grid is reduced from the source (see sourceRangeInit)
+async function buildVolumeData(inp,maxDim,onProgress,{noBricks=false,sliceMs=0}={}){
  const {v,s,plan,dims:[tw,th,td],first,signed,calibration:calib0,halfExt,step}=volumeMeta(inp,maxDim);
  const filtered=!!(v.filterSignature&&typeof v.sliceData==='function');
  const sliceBytes=filtered?async z=>packCtSlice(await v.sliceData(z),first):z=>packedRgSlice(s.slices[z]);
@@ -1937,19 +1937,9 @@ async function buildVolumeData(inp,maxDim,onProgress,{noBricks=false,sliceMs=0,r
   if(plan.reduced)reduceSliceArea(packed,s.columns,xs,ys,tw,th,tw*2,out,rowSum,rowCnt);else out.set(packed.subarray(0,sliceSize));
   if(sliceMs>0?performance.now()-sliceAt>=sliceMs||z===td-1:(z&15)===15||z===td-1){onProgress?.(z+1,td);await(sliceMs>0?yieldMain():new Promise(r=>setTimeout(r,0)));sliceAt=performance.now()}
  }
-const calibration=calib0;
- let ext=null; // n731: a source wider than 512 was area-averaged in the plane and a nearest slice taken per slice here: a thin structure of one to three voxels is averaged away or skipped before the 256 copy is made. The block extremes of EVERY source voxel are kept for the classification (vr-volume-prep.js applyThinCls).
- if(range&&plan.reduced){
-  const sd=s.slices.length,draw=[tw,th,td],small=Math.max(tw,th,td)>256?[Math.max(1,tw>>1),Math.max(1,th>>1),Math.max(1,td>>1)]:draw,acc=sourceRangeInit([s.columns,s.rows,sd],draw,small,xs,ys);
-  let at=performance.now();
-  for(let z=0;z<sd;z++){
-   sourceRangeAdd(acc,await sliceBytes(z),z);
-   if(sliceMs>0?performance.now()-at>=sliceMs:(z&15)===15){await(sliceMs>0?yieldMain():new Promise(r=>setTimeout(r,0)));at=performance.now()}
-  }
-  ext={lo:acc.lo,hi:acc.hi};
- }
+ const calibration=calib0;
  const {bricks:mm,brickDims}=noBricks?{bricks:null,brickDims:null}:computeBricks(data,[tw,th,td],calibration);
- return{data,dims:[tw,th,td],bricks:mm,brickDims,halfExt,step,calibration,filtered,source:copied?'gpu':'files',range:ext};
+ return{data,dims:[tw,th,td],bricks:mm,brickDims,halfExt,step,calibration,filtered,source:copied?'gpu':'files'};
 }
 
 // the 512 grid of the cross-sections, read from the browser's own cached filtered 3D volume (IndexedDB, gpu-volume-cache.js; the page stored it when it built the volume) instead of reading it back from the
@@ -2738,11 +2728,10 @@ async function prepareVrDataFrom(inp,{key,fresh,aliasId,track,onProgress,sliceMs
    }else{
     if(vc)cinfo.volumeWhy=V?{code:'damaged'}:await explainMiss(vc.cache,{kind:'vr-volume',key:vc.keyV,dataset:vc.dataset,parts:vc.hashes});
     t0=performance.now();
-    vd=await buildVolumeData(inp,maxDim,(a,b,src)=>onProgress({phase:src==='gpu'?'copy':'read',done:a,total:b}),{noBricks:true,sliceMs,range:true});
+    vd=await buildVolumeData(inp,maxDim,(a,b,src)=>onProgress({phase:src==='gpu'?'copy':'read',done:a,total:b}),{noBricks:true,sliceMs});
     times[vd.source==='gpu'?'copy':'read']=performance.now()-t0;alive();
     onProgress({phase:'half',done:0,total:1});await tick();t0=performance.now();
-    const ext=vd.range;vd.range=null;
-    const vr=await prep.volume({data:ownBuffer(vd.data),dims:vd.dims,calib:vd.calibration,brick:BRICK,half:Math.max(...vd.dims)>256,...(ext?{rangeLo:ownBuffer(ext.lo),rangeHi:ownBuffer(ext.hi)}:{})}); // n731: ext = the source's own extremes when the grid was reduced on its way in; else the worker takes them from the 2x2x2 blocks (they only make the bricks)
+    const vr=await prep.volume({data:ownBuffer(vd.data),dims:vd.dims,calib:vd.calibration,brick:BRICK,half:Math.max(...vd.dims)>256});
     vd.data=new Uint8Array(vr.data);vd.bricks=vr.bricks;vd.brickDims=vr.brickDims;
     half=vr.half?{...vd,data:vr.half.data,dims:vr.half.dims,step:marchStep(vd.halfExt,vr.half.dims),bricks:vr.half.bricks,brickDims:vr.half.brickDims}:null;
     times.half=performance.now()-t0;alive();
@@ -2777,10 +2766,8 @@ async function prepareVrDataFrom(inp,{key,fresh,aliasId,track,onProgress,sliceMs
     cinfo.derived='hit';times.collect=performance.now()-tCollect;times.cls=0;
     return finishP({key,vd,half,edit,cls,dist,region,child,times,combo,cls4,occFull,occHalf,thin,prepInfo:{worker:prep.stats.worker>0&&prep.stats.local===0,jobs:prep.stats,cache:cinfo}});
    }
-   // n731: the exact marks of the value-range segments on this reduced grid are made from the SOURCE voxels: a source reduced on its way in is read again slice by slice here (the page's thread); an unreduced one that has a 256 copy hands its grid to the worker (the 512 body is read first when only the 256 copy was in the cache)
-   let thinIn={};
-   // n733: no value-range marks: a segment drawn by a value range is drawn from the grid as it was, never from source voxels outside the segment
-   const job=prep.cls({src:ownBuffer(small.data),...thinIn,dims:small.dims,calib:vd.calibration,editDescs:ed?ed.descs:[],editSourceDims:ed?ed.sourceDims:small.dims,regionItems,order,state,childItems,
+   // n733: no value-range marks: the classification for a value-range segment reads the same grid as the texture.
+   const job=prep.cls({src:ownBuffer(small.data),dims:small.dims,calib:vd.calibration,editDescs:ed?ed.descs:[],editSourceDims:ed?ed.sourceDims:small.dims,regionItems,order,state,childItems,
     brickDimsFull:vd.brickDims,brickDimsHalf:half?half.brickDims:null,mask:comboMask,maskField:{band:PART_FIELD.band,sigma:PART_FIELD.sigma,margin:PART_FIELD.margin,pad:PART_FIELD.pad},maskMemo:[...maskMemoStore.values()]},(a,b)=>onProgress({phase:'dist',done:a,total:b}));
    times.collect=performance.now()-tCollect;
    const cj=await job;alive();

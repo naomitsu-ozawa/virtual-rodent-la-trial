@@ -514,16 +514,12 @@ export function buildDistanceBytesSync(cls, dims, progress) {
 export function prepRun(m, post) {
   try {
     if (m.t === 'volume') {
-      const data = new Uint8Array(m.data), own = !m.half && m.rangeLo && m.rangeHi ? { lo: new Uint16Array(m.rangeLo), hi: new Uint16Array(m.rangeHi) } : null; // own: a drawn grid of at most 256 that was reduced on its way in: the classification is made on it, its bricks come from the source extremes too
-      // the grid's own bricks: from the source extremes (a reduced drawn grid of at most 256), else from the 2x2x2 block extremes of the halving when the grid has a 256 copy and every side is even (brick k of 8 voxels with one voxel of overlap = the blocks 4k - 1 .. 4k + 4: at most one voxel wider
-      // on each side than the exact brick, never narrower: a safe superset, and one pass over the blocks instead of the whole grid), else exactly as before (computeBricksOf)
-      const evenAll = m.half && !(m.rangeLo && m.rangeHi) && m.dims.every(v => v >= 2 && (v & 1) === 0) && m.brick % 2 === 0;
-      const hh = m.half ? halveData(data, m.dims, !(m.rangeLo && m.rangeHi)) : null, hr = !m.half ? null : m.rangeLo && m.rangeHi ? { lo: new Uint16Array(m.rangeLo), hi: new Uint16Array(m.rangeHi) } : { lo: hh.lo, hi: hh.hi };
-      const b = computeBricksOf(data, m.dims, m.calib, m.brick); // n733: value-range thin-keep removed, the bricks are the plain ones again
-      const out = { t: 'volume', id: m.id, data: m.data, bricks: b.bricks, brickDims: b.brickDims, half: null }, tr = [m.data, b.bricks.buffer]; // the extremes (m.rangeLo / rangeHi, or the halving's) only make the bricks: they are not kept (applyThinCls reads exact marks of the source voxels)
+      const data = new Uint8Array(m.data);
+      // v14 already computed both brick tables from the rendered grids, not from source extrema.
+      const b = computeBricksOf(data, m.dims, m.calib, m.brick);
+      const out = { t: 'volume', id: m.id, data: m.data, bricks: b.bricks, brickDims: b.brickDims, half: null }, tr = [m.data, b.bricks.buffer];
       if (m.half) {
-        // n731: the half copy's bricks come from the block extremes (not the averaged words), (a brick that holds a voxel kept thin must not be skipped because the AVERAGE never reaches the range)
-        const hb = computeBricksOf(hh.data, hh.dims, m.calib, m.brick); // m.rangeLo / rangeHi: the extremes of the SOURCE voxels when the drawn grid was reduced on its way in (sourceRangeInit)
+        const hh = halveData(data, m.dims), hb = computeBricksOf(hh.data, hh.dims, m.calib, m.brick);
         out.half = { data: hh.data, dims: hh.dims, bricks: hb.bricks, brickDims: hb.brickDims }; tr.push(hh.data.buffer, hb.bricks.buffer);
       }
       post(out, tr);
