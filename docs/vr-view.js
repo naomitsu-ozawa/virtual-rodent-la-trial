@@ -5713,14 +5713,13 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
      // clearCorner already cleared empty pixels. Only a solo volume can use the primary content bounds.
      const solo=soloBox&&lu.boxH.value.x>0;
      // Do not change previous rs/quality/viewport, ray interval or clears.
-     // Avoid the shared-column path entirely: the auto-clear order matters.
-     const v0=cams[0]?.viewport,v1=cams[1]?.viewport;
-     const distinctEyes=cams.length===1||cams.length===2&&v0&&v1&&
-      Math.floor(v1.x*f)>=Math.floor(v0.x*f)+Math.ceil(v0.z*f);
-     const ctScissor=!!(distinctEyes&&!fov&&!lim&&!benchOn&&!diagAn.noRegion&&!ui.swapBusy&&
+     const ctScissor=!!(cams.length<=2&&!lim&&!benchOn&&!diagAn.noRegion&&!ui.swapBusy&&
       (settings.boxDiag|0)!==1&&rayMesh.visible&&volScene.children.length===1&&!pair?.on&&!parts.length&&
       ctShadedSupport(P,comboT,lu,rayMesh.material.defines,THREE.LinearFilter,ctScBox));
      const drawEyes=(target,scale,peripheral)=>{
+      // Each target was cleared independently. Keep the second eye's original
+      // automatic clears wherever the first eye could have written a shared column.
+      let firstRight=0;
       target.scissorTest=true;
       for(let i=0;i<cams.length;i++){
        const sub=cams[i],v=sub.viewport,x=Math.floor(v.x*scale),y=Math.floor(v.y*scale);
@@ -5728,18 +5727,32 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
        // Fractional scales can share a column. Preserve the second eye's automatic clear there.
        const first=cams[0].viewport,shared=i>0&&x<Math.floor(first.x*scale)+Math.ceil(first.z*scale);
        const eye=solo&&!shared&&i<2?rsEyes[i]:null;
-       const n=volumeScissors(drawRects,v,scale,eye,fov&&i<2?rsFov[i]:null,peripheral,rsFov[0][4]);
-       if(ctScissor&&!peripheral&&!shared&&n===4&&!rsEyes[i]?.inside&&v.z>0&&v.w>0&&
-        x>=0&&y>=0&&x+Math.ceil(v.z*scale)<=Math.min(target.width,Math.ceil(w*f)+2)&&
-        y+Math.ceil(v.w*scale)<=Math.min(target.height,Math.ceil(h*f)+2)){
+       let n=volumeScissors(drawRects,v,scale,eye,fov&&i<2?rsFov[i]:null,peripheral,rsFov[0][4]);
+       if(ctScissor&&n&&(!shared||firstRight<=x)&&!rsEyes[i]?.inside&&v.z>0&&v.w>0&&
+        x>=0&&y>=0&&x+Math.ceil(v.z*scale)<=Math.min(target.width,Math.ceil(w*scale)+2)&&
+        y+Math.ceil(v.w*scale)<=Math.min(target.height,Math.ceil(h*scale)+2)){
         const m=rayMesh.matrixWorld.elements,vi=sub.matrixWorldInverse.elements,pr=sub.projectionMatrix.elements;
         if(supportProjectionOk(m,vi,pr,ctScBox,rsHalf)){
          eyeMetrics(m,rsHalf,rsDims,vi,pr,v.z,v.w,ctScEye,ctScBox);
-         if(ctScEye.cover>0&&!ctScEye.inside&&volumeScissors(ctScRects,v,scale,ctScEye,null,false,0)===4)
-          intersectSupportScissor(drawRects,ctScRects);
+         if(ctScEye.cover>0&&!ctScEye.inside&&volumeScissors(ctScRects,v,scale,ctScEye,null,false,0)===4){
+          if(!peripheral)intersectSupportScissor(drawRects,ctScRects);
+          else{
+           // Clip only the existing ring strips, never its blend band or viewport.
+           let used=0;
+           for(let j=0;j<n;j+=4){
+            const l=Math.max(drawRects[j],ctScRects[0]),b=Math.max(drawRects[j+1],ctScRects[1]);
+            const r=Math.min(drawRects[j]+drawRects[j+2],ctScRects[0]+ctScRects[2]);
+            const t=Math.min(drawRects[j+1]+drawRects[j+3],ctScRects[1]+ctScRects[3]);
+            if(r<=l||t<=b)continue;
+            drawRects[used++]=l;drawRects[used++]=b;drawRects[used++]=r-l;drawRects[used++]=t-b;
+           }
+           n=used;
+          }
+         }
         }
        }
        for(let j=0;j<n;j+=4){
+        if(ctScissor&&i===0)firstRight=Math.max(firstRight,drawRects[j]+drawRects[j+2]);
         target.scissor.set(drawRects[j],drawRects[j+1],drawRects[j+2],drawRects[j+3]);
         renderer.setRenderTarget(target);renderer.render(volScene,sub);
        }
