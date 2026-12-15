@@ -11,7 +11,7 @@ import { subtractRunArrays, intersectRunArrays, unionRunArrays } from './run-len
 import { tr } from './i18n.js?v=20261215-build9022';
 import { fmt, isTabletRuntime } from './utils.js?v=20261215-build9022';
 import { setPlaneCacheProvider } from './plane-cache.js?v=20261215-build9022';
-import { openVolumeCache, cacheKey, textureCacheHandle, pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261215-build9022';
+import { openVolumeCache, cacheKey, textureCacheHandle, pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261215-build9022-cachedread1';
 import { datasetFingerprint } from './project-file.js?v=20261215-build9022';
 import { getFilteredSourceAxialBlock, currentFilterSignature, volumeBlockDepth, volumeBlockBudget } from './source-filters.js?v=20261215-build9022';
 export const gpuVolumeApplied={seriesId:null,signature:''};

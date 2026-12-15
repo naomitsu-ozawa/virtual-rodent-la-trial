@@ -1966,13 +1966,20 @@ async function readBodyFromCache(meta,{onProgress=null,isCancelled=()=>false,sli
   const stride=mv.reducedVolume?Math.ceil(tw*2/256)*256:tw*2;
   if(e.slices!==td||e.bytesPerSlice!==stride*th)return null;
   const data=new Uint8Array(tw*th*td*2);let at=performance.now();
-  for(let z=0;z<td;z++){
+  // Batch only page-side startup cache reads, never while awaiting or inside XR.
+  const batch=!running&&!ctCacheImmersiveRequests&&!sliceMs&&typeof cache.readBatch==='function'?3:1;
+  for(let z=0;z<td;){
    if(isCancelled())return null;
-   const b=await cache.read(e.key,z);if(!b||b.byteLength!==stride*th)return null;
-   copyPackedSlice(b instanceof Uint8Array?b:new Uint8Array(b),data,z,tw,th,stride);
-   if(performance.now()-at>=(sliceMs>0?sliceMs:12)||z===td-1){onProgress?.(z+1,td);await(sliceMs>0?yieldMain():new Promise(r=>setTimeout(r,0)));at=performance.now()}
+   const count=Math.min(running||ctCacheImmersiveRequests?1:batch,td-z),slices=count>1?await cache.readBatch(e.key,z,count):[await cache.read(e.key,z)];
+   if(slices.length!==count)return null;
+   for(const b of slices){
+    if(isCancelled()||!b||b.byteLength!==stride*th)return null;
+    copyPackedSlice(b instanceof Uint8Array?b:new Uint8Array(b),data,z,tw,th,stride);
+    if(performance.now()-at>=(sliceMs>0?sliceMs:12)||z===td-1){onProgress?.(z+1,td);await(sliceMs>0?yieldMain():new Promise(r=>setTimeout(r,0)));at=performance.now()}
+    z++;
+   }
   }
-  return data;
+  return isCancelled()?null:data;
  }catch(err){console.warn('VR: the 512 grid could not be read from the cache',err);return null}
 }
 // VR settings kept per browser (resolution only applies when a session starts)
@@ -2719,7 +2726,10 @@ async function prepareVrDataFrom(inp,{key,fresh,aliasId,track,onProgress,sliceMs
       else if(!isCancelled()){const bd=await buildVolumeData(inp,maxDim,quiet?null:(a,n,src)=>onProgress({phase:src==='gpu'?'copy':'read',done:a,total:n}),{noBricks:true,sliceMs});times[bd.source==='gpu'?'copy':'read']=performance.now()-tb;b=bd.data;log.push(bd.source==='gpu'?'gpu':'files')}
       return b;
      };
-     if(!deferBody){body=await loadBody();alive()}
+     if(!deferBody){
+      const isCancelled=()=>prep.disposed||(track&&cgen!==prepareGen);
+      body=await loadBody({isCancelled});alive();if(isCancelled())throw new Error('VR preparation cancelled');
+     }
     }
     vd={data:body,dims:meta.dims,bricks:V.arrays.bricks,brickDims:V.meta.brickDims,halfExt:meta.halfExt,step:meta.step,calibration:meta.calibration,filtered:meta.filtered,source:'cache'};
     if(!body&&loadBody){let pend=null;vd.loadBody=o=>pend||(pend=loadBody({...o,quiet:true}).then(b=>{pend=null;if(b)vd.data=b;return b},e=>{pend=null;throw e}))} // the grid is read in the background before the fine upload (a switch shows the 256 level without waiting for it)
