@@ -19,9 +19,9 @@
 // the old shader rule (no jump from a hidden sample) is safe for any bytes in the texture; hideValid(cur, shown) says when the shader may drop that rule: no rebuild running, the bytes finished, built for exactly the hidden state
 // cur (on the shown slots; hiding MORE than was built is not safe), for a mask that contains what is shown. A change of the mask carries no state (a segment just shown must not wait for the extra pass); the state is asked for again once that job is over (requestHide). Without a worker (or when it fails) the alpha is the ordinary one and hideValid stays false: the picture is as before.
 // Pure (no DOM / GL; the worker is injected), unit-tested.
-import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field.js?v=20261212-build873';
-import { hiddenClassBytes, hideFieldMin, hideBitsMatch, hideBitsSame, hideBitsAny, hideBitsOn } from './vr-hide-field.js?v=20261212-build873';
-import { segCutFieldBytes } from './vr-segcut-field.js?v=20261212-build873'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
+import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field.js?v=20261215-build875';
+import { hiddenClassBytes, hideFieldMin, hideBitsMatch, hideBitsSame, hideBitsAny, hideBitsOn } from './vr-hide-field.js?v=20261215-build875';
+import { segCutFieldBytes, packSegCutField, segCutFieldPair } from './vr-segcut-field.js?v=20261215-build875'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
 
 export const UPLOAD_BYTES = 2 << 20, SLAB_BYTES = 1 << 20, CHUNK = 1 << 16, WORKER_CHUNK = 1 << 20, BUDGET_MS = 2, WORKER_FRAMES = 600, HIDE_FRAMES = 36000;
 
@@ -41,7 +41,7 @@ export function comboWorkerMain(scope) {
     else if (m.t === 'scinit') sc = { n: m.n, dims: m.dims, arr: {}, keep: {} }; // PROTOTYPE (selective section, vr-segcut-field.js): its inputs, one slab at a time, then a build; keep: the distance field of P, made at the first build and reused (dropped with sc here)
     else if (m.t === 'scslab') { if (sc) (sc.arr[m.name] || (sc.arr[m.name] = new Uint8Array(sc.n))).set(new Uint8Array(m.buf), m.at); }
     else if (m.t === 'scbuild') {
-      try { const t0 = Date.now(), out = segCutFieldBytes(sc.arr.soft, m.kids ? sc.arr.kids : null, m.chans.map(c => sc.arr['d' + c]), sc.dims, sc.keep); scope.postMessage({ t: 'scfield', id: m.id, buf: out.buffer, ms: Date.now() - t0 }, [out.buffer]); }
+      try { const t0 = Date.now(), two = m.pair && sc.arr.c4 ? segCutFieldPair(sc.arr['d' + m.pair.a], sc.arr['d' + m.pair.b], m.chans.map(c => sc.arr['d' + c]), sc.arr.c4) : null, out = two ? two.bytes : segCutFieldBytes(sc.arr.soft, m.kids ? sc.arr.kids : null, m.chans.map(c => sc.arr['d' + c]), sc.dims, sc.keep); const pk = two ? two.pack : m.pack && sc.arr.c4 ? packSegCutField(out, sc.arr.c4) : null; scope.postMessage({ t: 'scfield', id: m.id, buf: out.buffer, pack: pk ? pk.buffer : null, ms: Date.now() - t0 }, pk ? [out.buffer, pk.buffer] : [out.buffer]); }
       catch (err) { scope.postMessage({ t: 'scerror', id: m.id, message: String(err?.message || err) }); }
     }
     else if (m.t === 'spare') spare = new Uint8Array(m.buf); // the alpha of the last build, back from the main side once uploaded
@@ -61,7 +61,7 @@ export function comboWorkerMain(scope) {
     }
   };
 }
-export const comboWorkerSource = () => [combinedAlphaRange, morph3, euclideanDistanceBytes, hiddenClassBytes, hideFieldMin, segCutFieldBytes, comboWorkerMain].map(f => f.toString()).join('\n') + '\n(' + comboWorkerMain.name + ')(self);';
+export const comboWorkerSource = () => [combinedAlphaRange, morph3, euclideanDistanceBytes, hiddenClassBytes, hideFieldMin, segCutFieldBytes, packSegCutField, segCutFieldPair, comboWorkerMain].map(f => f.toString()).join('\n') + '\n(' + comboWorkerMain.name + ')(self);';
 const blobWorker = () => {
   if (typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
   const url = URL.createObjectURL(new Blob([comboWorkerSource()], { type: 'text/javascript' })), w = new Worker(url);

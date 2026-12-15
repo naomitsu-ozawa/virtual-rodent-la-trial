@@ -11,8 +11,8 @@
 // createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick), keeps
 // them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
 // is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); unit-tested (tests/unit/vr-segcut-field.test.js).
-import { euclideanDistanceBytes } from './distance-field.js?v=20261212-build873';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261212-build873';
+import { euclideanDistanceBytes } from './distance-field.js?v=20261215-build875';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261215-build875';
 
 // the field bytes. soft: Uint8Array(n) the cut slot's class bytes (>= 128 inside), kids: Uint8Array(n) the child index's hide byte (G) or null (no child: every voxel of the slot is cut),
 // dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. keep: an object the caller holds for the same soft / kids (or null): keep.pd = the distance field of P, made once and reused by the
@@ -35,16 +35,57 @@ export function segCutFieldBytes(soft, kids, dists, dims, keep = null) {
   return out;
 }
 
+// The RG8 form of the field for four stored segments (VRL_CLS4): out[2i] = c4[i] (the fourth segment's class byte, what cls4Tex holds), out[2i+1] = field[i]. The shader then reads the
+// cut side's jump distance (G) and, on a sampled step, the fourth segment's byte (R) with one fetch. A new array (transferable). Self-contained (part of the worker's source).
+export function packSegCutField(field, c4) {
+  const n = field.length, out = new Uint8Array(n * 2);
+  for (let i = 0, o = 0; i < n; i++, o += 2) { out[o] = c4[i]; out[o + 1] = field[i]; }
+  return out;
+}
+
+// Two separate targets A and B (VRL_SEGCUT_DUAL, four stored segments): the field texture is RGBA8, one texel = four bytes,
+//   R = the field where A is cut and B kept  = min(d of every shown slot but A)   (B's distance included)
+//   G = the field where B is cut and A kept  = min(d of every shown slot but B)   (A's distance included)
+//   B = the field where both are cut         = min(d of every shown slot but A and B) (255 with none)
+//   A = the fourth segment's class byte (what cls4Tex holds)
+// others: the distance bytes of the shown slots other than A and B. Returns {bytes: the R plane as one byte a voxel (the cut-side creep bits are built from it as from the one-target field), pack: the RGBA8 bytes}.
+// A new pair of arrays (transferable). Self-contained (part of the worker's source).
+export function segCutFieldPair(dA, dB, others, c4) {
+  const n = dA.length, k = others.length, bytes = new Uint8Array(n), pack = new Uint8Array(n * 4);
+  for (let i = 0, o = 0; i < n; i++, o += 4) {
+    let m = 255;
+    for (let j = 0; j < k; j++) { const v = others[j][i]; if (v < m) m = v; }
+    const a = dB[i] < m ? dB[i] : m, b = dA[i] < m ? dA[i] : m;
+    bytes[i] = a; pack[o] = a; pack[o + 1] = b; pack[o + 2] = m; pack[o + 3] = c4[i];
+  }
+  return { bytes, pack };
+}
+
+// The two targets of the pair form: slots = the target slot of each dedicated section (any number of sections; -1 / not a slot of this data = no slot), vis = the slots drawn now (bit s), chan = cls.chan.
+// The shown targets are the distinct slots among them that are drawn and stored; exactly two of them -> {a: the first (the one the one-target field would take), b: the other}, else null (one target, a shared
+// interval, or three and more keep the one-target rule). A section whose target is not drawn cuts nothing that is drawn and is left out.
+export function segCutPairSlots(slots, vis, chan) {
+  const seen = [];
+  for (const s of slots) {
+    if (!(s >= 0 && s < 4) || !((vis >> s) & 1) || !(chan[s] >= 0)) continue;
+    if (!seen.includes(s)) seen.push(s);
+  }
+  return seen.length === 2 ? { a: seen[0], b: seen[1] } : null;
+}
+
 // cls: {data, C} (the classification bytes), dist: {data, C} (their distance bytes), chan: cls.chan (slot -> stored channel), slot: the cut slot, kidsRg: the child index (RG bytes, G = the
 // hide index; n bytes = one byte a voxel) or null, dims. port: {ready() -> false without a worker (makes it when there is none), post(msg, transfer) -> false without a worker, gen: the worker's generation (a new worker = the inputs are sent again)}; the
 // worker's answers ({t: 'scfield' | 'scerror', id, ...}) come back through answer(m). request(mask) asks for the field of the shown set `mask` (the cut slot's bit is ignored); tick() once a
-// frame -> the finished {bytes, mask, workerMs, totalMs} once (else null). state: 'idle' | 'feeding' | 'building' | 'ready' | 'error'.
-export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, port, now = () => performance.now(), budgetMs = 2, slabBytes = 1 << 20 }) {
+// frame -> the finished {bytes, pack (the RG8 form, null without four stored segments), mask, workerMs, totalMs} once (else null). state: 'idle' | 'feeding' | 'building' | 'ready' | 'error'.
+export function createSegCutField({ cls, dist, chan, slot, pairSlot = -1, kidsRg = null, dims, port, now = () => performance.now(), budgetMs = 2, slabBytes = 1 << 20 }) {
   const n = dims[0] * dims[1] * dims[2], chans = [];
-  for (let s = 0; s < 4; s++) if (s !== slot && chan[s] >= 0) chans.push(s);
   const kidStride = kidsRg && kidsRg.length === n * 2 ? 2 : kidsRg && kidsRg.length === n ? 1 : 0, kidOff = kidStride === 2 ? 1 : 0;
+  const pack = cls.C >= 4 && chan.includes(3); // four stored segments (VRL_CLS4): the worker also returns the RG8 form (R = stored channel 3, the bytes of cls4Tex)
+  // pairSlot: the second separate target B (both A = slot and B drawn, no child index, four stored segments): the worker returns the RGBA8 pair form (segCutFieldPair) and needs A's distance bytes too
+  const pair = pairSlot >= 0 && pairSlot !== slot && chan[pairSlot] >= 0 && chan[slot] >= 0 && pack && !kidStride ? pairSlot : -1;
+  for (let s = 0; s < 4; s++) if ((pair >= 0 || s !== slot) && chan[s] >= 0) chans.push(s);
   // what the worker is sent: [name, source bytes, stride, offset]
-  const feed = [['soft', cls.data, cls.C, chan[slot]], ...(kidStride ? [['kids', kidsRg, kidStride, kidOff]] : []), ...chans.map(s => ['d' + chan[s], dist.data, dist.C, chan[s]])];
+  const feed = [...(pair >= 0 ? [] : [['soft', cls.data, cls.C, chan[slot]]]), ...(kidStride ? [['kids', kidsRg, kidStride, kidOff]] : []), ...chans.map(s => ['d' + chan[s], dist.data, dist.C, chan[s]]), ...(pack ? [['c4', cls.data, cls.C, 3]] : [])];
   let gen = -1, fi = 0, at = 0, seq = 0, job = null, state = 'idle', result = null, inflight = 0; // inflight: the id of the scbuild posted and not answered yet (the next one waits for its answer)
   const fail = () => { state = 'error'; job = null; inflight = 0; };
   const post = (msg, tr) => { if (!port.post(msg, tr)) { fail(); return false; } return true; };
@@ -57,16 +98,17 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
     at = end; if (at >= n) { fi++; at = 0; }
     return fi >= feed.length;
   };
-  const maskChans = mask => chans.filter(s => (mask >> s) & 1).map(s => chan[s]);
+  const maskChans = mask => chans.filter(s => ((mask >> s) & 1) && s !== slot && s !== pair).map(s => chan[s]); // pair form: the shown slots but A and B (their distances are the worker's pair inputs)
   return {
     get state() { return state; },
     get kids() { return kidStride > 0; },
+    get pair() { return pair; }, // the slot of B when the pair form is built, else -1
     get fed() { return feed.length ? (fi + at / n) / feed.length : 1; },
     answer(m) {
       if (!m) return;
       if (m.id === inflight) inflight = 0; // an older one's answer frees the worker too (dropped below); the newest request is then posted by tick
       if (!job || m.id !== job.id) return;
-      if (m.t === 'scfield') { result = { bytes: new Uint8Array(m.buf), mask: job.mask, workerMs: m.ms, totalMs: now() - job.t0 }; job = null; state = 'ready'; }
+      if (m.t === 'scfield') { result = { bytes: new Uint8Array(m.buf), pack: m.pack ? new Uint8Array(m.pack) : null, mask: job.mask, workerMs: m.ms, totalMs: now() - job.t0 }; job = null; state = 'ready'; }
       else if (m.t === 'scerror') fail();
     },
     request(mask) { if (state === 'error') return; job = { id: ++seq, mask, t0: now(), posted: false }; result = null; state = fi >= feed.length && gen === port.gen ? 'building' : 'feeding'; },
@@ -81,7 +123,7 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
       if (job.posted || inflight) return null; // a build still running on the worker: only the newest request is posted, once it answers
       const t0 = now(); let done = false;
       do done = sendSlab(); while (!done && state !== 'error' && now() - t0 < budgetMs);
-      if (done && post({ t: 'scbuild', id: job.id, kids: kidStride > 0, chans: maskChans(job.mask) })) { state = 'building'; job.posted = true; inflight = job.id; }
+      if (done && post({ t: 'scbuild', id: job.id, kids: kidStride > 0, chans: maskChans(job.mask), pack, ...(pair >= 0 ? { pair: { a: chan[slot], b: chan[pair] } } : {}) })) { state = 'building'; job.posted = true; inflight = job.id; }
       return null;
     },
     dispose() { job = null; result = null; state = 'error'; inflight = 0; },
