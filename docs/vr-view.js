@@ -5795,7 +5795,14 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    if(f<1&&lowTarget){
     // own pass per eye into the offscreen target, then the composite material on the same box upscales it inside the main XR render
     const tw=lowTarget.width,th=lowTarget.height,cams=xrCam.cameras;
-    scene.updateMatrixWorld();rayMesh.matrixWorld.copy(mesh.matrixWorld);{const pb=diagAn.noRegion?null:partBodySet(vk);rayMesh.material=pb?pb.rays[pb.k]:(diagAn.noRegion?plainSets().ray:hideFreeOf(msets.get(setKey),material.uniforms,vk,!parts.length||partBakeOn())?.rays||rayVariants)[vk]} // an earlier change: while a part is out the body's cut is drawn by the VRL_PART programs (partBodySet; null: as before)
+    // The solo volume pass only copies the body's world matrix. Leave
+    // unrelated subtrees for the upcoming ordinary main scene render.
+    if(!pair?.on&&!parts.length&&volScene.children.length===1&&volScene.children[0]===rayMesh&&
+       mesh.parent===holder&&holder.parent===scene&&!scene.parent&&!camera.parent&&
+       scene.matrixAutoUpdate&&scene.matrixWorldAutoUpdate&&holder.matrixAutoUpdate&&holder.matrixWorldAutoUpdate&&mesh.matrixAutoUpdate&&mesh.matrixWorldAutoUpdate)
+     mesh.updateWorldMatrix(true,false);
+    else scene.updateMatrixWorld();
+    rayMesh.matrixWorld.copy(mesh.matrixWorld);{const pb=diagAn.noRegion?null:partBodySet(vk);rayMesh.material=pb?pb.rays[pb.k]:(diagAn.noRegion?plainSets().ray:hideFreeOf(msets.get(setKey),material.uniforms,vk,!parts.length||partBakeOn())?.rays||rayVariants)[vk]} // an earlier change: while a part is out the body's cut is drawn by the VRL_PART programs (partBodySet; null: as before)
     rayMesh.visible=!n0.body;mesh.visible=true; // N0: the body's rays left out (its composite stays: the parts' pixels are in the same target)
     partRender(true); // an earlier change: the part's ray mesh joins the same volume pass (nothing without a part)
     if(!diagAn.noRegion){const sc=segCutSet(vk);if(sc){rayMesh.material=sc.rays[vk];drawnCutLimit=sc.limit}} // PROTOTYPE (selective section): the VRL_SEGCUT copy of the program while 断面1 cuts soft only (segCutSet: null otherwise, and while a part is out)
