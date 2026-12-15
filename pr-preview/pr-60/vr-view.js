@@ -2355,8 +2355,15 @@ async function compileVariantPrograms(renderer,direct,rays,extra=[],alive=()=>tr
  if(!alive()){geo.dispose();return mats} // the session ended meanwhile (its renderer is being / was disposed): nothing more to compile
  // the offscreen passes (lowTarget / periTarget, the 詳細 probe, the screenshot) draw into a render target, whose output colour space is
  // part of three.js' program key: the ray variants are compiled for it too, so the first f < 1 frame (or the first use of a variant there) compiles nothing
- {const rt=new THREE.WebGLRenderTarget(4,4),sr=new THREE.Scene(),prevT=renderer.getRenderTarget();for(const m of mats.slice(keys.length,2*keys.length)){const x=new THREE.Mesh(geo,m);x.frustumCulled=false;sr.add(x)}
-  renderer.setRenderTarget(rt);try{await renderer.compileAsync(sr,cam)}finally{renderer.setRenderTarget(prevT);rt.dispose()}}
+ {const rt=new THREE.WebGLRenderTarget(4,4),sr=new THREE.Scene(),prevT=renderer.getRenderTarget(),prevFace=renderer.getActiveCubeFace(),prevMip=renderer.getActiveMipmapLevel();for(const m of mats.slice(keys.length,2*keys.length)){const x=new THREE.Mesh(geo,m);x.frustumCulled=false;sr.add(x)}
+  try{
+   // r186 selects the target and starts compilation synchronously. Waiting
+   // only polls program readiness; don't leave its framebuffer set meanwhile.
+   let ready;
+   try{renderer.setRenderTarget(rt);ready=renderer.compileAsync(sr,cam)}
+   finally{renderer.setRenderTarget(prevT,prevFace,prevMip)}
+   await ready;
+  }finally{rt.dispose()}}
  geo.dispose();
  return mats;
 }
