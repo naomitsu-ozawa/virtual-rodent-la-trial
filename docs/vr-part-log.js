@@ -58,6 +58,40 @@ export function formatRow(tMs, row) {
     + (r.timing ? ' ' + clean(r.timing) : '');
 }
 
+// Observes the material and resolution actually drawn, not requested settings.
+// Submit ms is wall time around renderer calls, NOT GPU time (no GPU readback or sync).
+export function createDrawDiagnostics() {
+  let previous=null, path=0, fov=0, prog=0, scale=0, renders=0, min=1, max=0;
+  let mainSum=0, mainN=0, mainMax=0, volSum=0, volN=0, volMax=0;
+  return {
+    draw(low, peripheral, f, key, cut) {
+      if (previous) {
+        if (low!==previous.low) path++;
+        if (peripheral!==previous.peripheral) fov++;
+        if (key!==previous.key||cut!==previous.cut) prog++;
+        if (Math.abs(f-previous.f)>1e-6) scale++;
+        previous.low=low;previous.peripheral=peripheral;previous.f=f;previous.key=key;previous.cut=cut;
+      } else previous={low,peripheral,f,key,cut};
+      renders++;min=Math.min(min,f);max=Math.max(max,f);
+    },
+    submit(kind, ms) {
+      if (!Number.isFinite(ms)||ms<0) return;
+      if (kind==='main') { mainSum+=ms;mainN++;mainMax=Math.max(mainMax,ms); }
+      else if (kind==='vol') { volSum+=ms;volN++;volMax=Math.max(volMax,ms); }
+    },
+    take() {
+      const metric=(sum,n,peak)=>n?(sum/n).toFixed(2)+'/'+peak.toFixed(2):'-';
+      const actual=previous&&renders?(previous.low?'offscreen':'direct')+':'+previous.key+':'+previous.cut:'-';
+      const field='draw='+actual+' drawCh='+[path,fov,prog,scale].join('/')+
+        ' drawScale='+(renders?min.toFixed(3)+'/'+max.toFixed(3):'-')+
+        ' submitMain='+metric(mainSum,mainN,mainMax)+' submitVol='+metric(volSum,volN,volMax);
+      path=fov=prog=scale=renders=0;min=1;max=0;
+      mainSum=mainN=mainMax=volSum=volN=volMax=0;
+      return field;
+    },
+  };
+}
+
 export function formatEvent(tMs, name, detail) {
   const d = detail == null || detail === '' ? '' : ' ' + clean(detail).slice(0, DETAIL_MAX);
   return 'E ' + String(Math.max(0, Math.round(tMs || 0))).padStart(7) + 'ms ' + clean(name) + d;
