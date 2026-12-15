@@ -84,6 +84,7 @@ import { highlightColor, highlightIndex, createHighlightTracker, anyLit } from '
 import { pinLine, pinPlaceLimited, pinPulledIntoTissue, pinDue, pinJudge, createScaleSettle, createLabelThinner, setLeaderIfMoved, createFaceCache, clippedAt, rayCovered, CARD_W0, CARD_H0, cardLayout, cardHalfW, cardHalfH } from './vr-label-occlusion.js?v=20261215-build9022';
 import { brickOccupancy, writeBrickOccupancy } from './vr-brick-occupancy.js?v=20261215-build9022';
 import { createProbeGate } from './measure-label.js?v=20261215-build9022';
+import { recoverCachedClassSupport, tagClassSupportTexture, ctShadedSupport, supportProjectionOk, intersectSupportScissor } from './vr-ct-scissor.js?v=20261215-build9022-cutidle1';
 import { sliceIndex, sliceRange, boxFromRange, createSegScan, segScanStart, segScanStep, segsSubset, segsFromUniforms, contentKeyChanged, KEY_LEN, createContentBox } from './vr-content-box.js?v=20261215-build9022'; // the proxy box = the box of what can be drawn
 import { regionVisible, setRegionVisible, onRegionVisibleChange, regionHidden, setRegionHidden, onRegionHiddenChange, regionLutAlpha, regionLutHiddenSlots, hiddenRegionVoxelOf, anyHiddenVoxel } from './region-visibility.js?v=20261215-build9022';
 import { buildSegmentTree, pageTreeLines, ellipsize } from './segment-tree.js?v=20261215-build9022';
@@ -2157,6 +2158,8 @@ const shownRegions=()=>shownRegionsOf(pageInputs); // = analysisRegionShown, wit
 // the child segments of the tree that VR prepares: the ones with a mask whose parent segment is available (a child's shown flag is NOT part of it: hiding one is a look-up table row, never a preparation)
 const shownChildren=()=>shownChildrenOf(pageInputs); // the render hand-off of segments.js (childRenderEntries: key, runs, color, shown, shadeRange, parentKey, parentSlot, hash, voxels): the only source VR reads for child segments
 // the child segments' masks for the worker's child index (buildChildIndexOf): key, the parent's GPU slot bit, the mask. Colour / range / shown flag are NOT here (read at run time: no preparation on a toggle).
+let ctCacheRecovery=null,ctCacheImmersiveRequests=0;
+function stopCtCacheRecovery(){ctCacheRecovery?.cancel?.();ctCacheRecovery=null}
 let prepared=null,preparing=null,prepareGen=0,activePrep=null; // activePrep: the worker of the preparation in flight (abortVrPrepare ends it) // prepareGen: bumped by releaseVrPrepared, so a preparation that was running meanwhile is not stored
 // volume + brick textures for one grid (full 512 or the 256 copy)
 const makeVolumeTextures=d=>{
@@ -2306,7 +2309,8 @@ export async function prepareVrGpu(P,mode='vr',settings=loadSettings()){
   initialVrModes();
   if(P.cls&&P.dist&&(P.half||vd).dims.join()===t.dims.join()){const mask=shownMask(); // n731: the classification is used on whatever grid it was made on (the 256 copy, or the drawn grid when that is at most 256): a copy whose side is 257..512 (a source of more than 512 slices) was drawn from its averaged HU before, which lost thin structures
    const pc=P.combo&&P.combo.mask===mask&&P.combo.dims.join()===t.dims.join()?P.combo:null; // prepareVrData already built these bytes in the worker (for the same mask and grid)
-   const data=pc?pc.data:combineClassificationDistance(P.cls,P.dist,mask,null,{four});if(data){t.combo=makeComboTexture(data,t.dims);t.comboMask=mask;if(four)t.cls4=makeCls4Texture(pc&&P.cls4?P.cls4:fourthChannelBytes(P.cls),t.dims)}}
+   const data=pc?pc.data:combineClassificationDistance(P.cls,P.dist,mask,null,{four});if(data){t.combo=makeComboTexture(data,t.dims);t.comboMask=mask;tagClassSupportTexture(t.combo,P,t.dims,4);
+   if(four){t.cls4=makeCls4Texture(pc&&P.cls4?P.cls4:fourthChannelBytes(P.cls),t.dims);tagClassSupportTexture(t.cls4,P,t.dims,1)}}}
   if(P.combo&&!(t.combo&&P.combo.mask===t.comboMask&&P.combo.dims.join()===t.dims.join()))P.combo=null;if(P.cls4&&!(t.cls4&&P.combo))P.cls4=null; // the worker's combined bytes that this preparation did not use are not kept (they are tens of MB)
   assets.edit=makeEditTexture(P);assets.region=makeRegionTexture(P);assets.child=makeChildTexture(P);
   for(const x of [full.v,full.b,half?.v,half?.b,t.combo,t.cls4,assets.edit,assets.region,assets.child].filter(Boolean))renderer.initTexture(x);
@@ -2400,12 +2404,12 @@ export function disposeGpuPrepared(){
 // A running session keeps its own copies (it ends with the page's data); the next VR start prepares again for the new data.
 export function releaseVrPrepared(){
  if(running)return false;
- prepareGen++;prepared=null;preparing=null;disposeGpuPrepared();hiddenMgr.release();return true;
+ stopCtCacheRecovery();prepareGen++;prepared=null;preparing=null;disposeGpuPrepared();hiddenMgr.release();return true;
 }
 // the data of a RUNNING session is replaced (swapData): the page-side copies go now, whatever `running` says (the session's own textures are disposed by the swap itself,
 // before the page opens the new data, so that two datasets are never held at once)
 // the preparation in flight is cancelled (its worker ends, its result is not stored): the session ended during a switch, or a new session / switch is about to prepare its own data
-function abortVrPrepare(){prepareGen++;preparing=null;try{activePrep?.dispose()}catch{}activePrep=null}
+function abortVrPrepare(){stopCtCacheRecovery();prepareGen++;preparing=null;try{activePrep?.dispose()}catch{}activePrep=null}
 function releaseVrForSwap(){abortVrPrepare();prepareGen++;prepared=null;preparing=null;disposeGpuPrepared();hiddenMgr.release()}
 // what is held right now (tests / ?debug): the prepared CPU data, the building one, the page-side GPU assets
 export function vrPreparedState(){return{prepared:!!prepared,preparing:!!preparing,gpu:!!gpuPrepared,session:!!running}}
@@ -2593,18 +2597,28 @@ async function flushVrStores(onWait=()=>{},maxMs=VR_STORE_FLUSH_MS){
 }
 async function scheduleAlias(vc,id,keyD,fresh=false){try{const pk=await vrPracticeKey(id);if(pk&&await vrAliasStore(vc.cache,pk,id,vc.keyV,keyD,fresh)&&fresh){ // a new standard alias: the entries the older one protected are no longer protected and go
    await pruneSiblings(vc.cache,{kind:'vr-volume',dataset:vc.dataset,filter:vc.filter},vc.keyV);await pruneSiblings(vc.cache,{kind:'vr-derived',dataset:vc.dataset,filter:vc.filter},keyD)}}catch(e){console.warn('VR data cache: alias failed',e)}}
+// Reuse the cached classifications while the main thread is genuinely idle.
+function startCtCacheRecovery(P,gen){
+ if(!P||running||ctCacheImmersiveRequests||!P.dist||P.dist.classSupport||typeof globalThis.requestIdleCallback!=='function'||typeof globalThis.cancelIdleCallback!=='function')return;
+ const ticket=recoverCachedClassSupport(P,(P.half||P.vd).dims,{
+  alive:()=>gen===prepareGen&&prepared===P,
+  queueIdle:fn=>globalThis.requestIdleCallback(fn),cancelIdle:id=>globalThis.cancelIdleCallback(id),
+  mayRun:()=>!running&&!ctCacheImmersiveRequests
+ });
+ if(ticket&&ticket!==ctCacheRecovery){stopCtCacheRecovery();ctCacheRecovery=ticket}
+}
 export async function prepareVrData(onProgress=()=>{},{sliceMs=0,prefetch=null,fresh:freshOpen=false,deferBody=false}={}){
  await ensureHiddenSegmentRuns();
  const key=vrDataKey();if(!key)throw new Error('VR: open a DICOM series first');
  // fresh = the page state is the level's own fresh opening (a data switch says so; any other route is recognised by the state signature the page recorded when the level finished opening)
  let fresh=freshOpen;if(!fresh){try{fresh=isStandardOpen({id:globalThis.__vrlOpenSample,sig:vrStateSignature()})}catch{fresh=false}}
- if(prepared?.key===key)return prepared;
+ if(prepared?.key===key){startCtCacheRecovery(prepared,prepareGen);return prepared}
  if(preparing?.key===key)return preparing.promise;
- prepared=null;
+ stopCtCacheRecovery();prepared=null;
  const promise=prepareVrDataFrom(pageInputs,{key,fresh,aliasId:globalThis.__vrlOpenSample||null,track:true,onProgress,sliceMs,prefetch,deferBody});
  preparing={key,promise};
  const gen=prepareGen;
- try{const P=await promise;if(gen===prepareGen)prepared=P;return P}finally{if(preparing?.promise===promise)preparing=null} // released meanwhile: handed to the caller, not kept
+ try{const P=await promise;if(gen===prepareGen)prepared=P;if(gen===prepareGen&&prepared===P)startCtCacheRecovery(P,gen);return P}finally{if(preparing?.promise===promise)preparing=null} // released meanwhile: handed to the caller, not kept
 }
 // the preparation of one volume from its inputs (stage 1 of the sample pairs: `inp` says what the data is, nothing of it is read from the page's globals here: vr-prep-inputs.js; the device cache, the worker and the GPU copy of the page's 3D volume are still the page's). The page's call is prepareVrData above (it owns prepared / preparing and
 // the key); o.track = this is the page's own preparation (abortVrPrepare may end its worker: activePrep); o.aliasId / o.fresh: the practice-level alias of the device cache (null / false for any other data)
@@ -2876,9 +2890,14 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  // requestSession must run inside the click; the texture is built afterwards
  // while the headset shows progress
  let session;
+ // DOM idle deadlines do not describe the immersive compositor. Freeze
+ // recovery before requesting a session and keep it off while XR is active.
+ ctCacheImmersiveRequests++;stopCtCacheRecovery();
  step('session');
- try{session=await navigator.xr.requestSession(ar?'immersive-ar':'immersive-vr',{optionalFeatures:['local-floor','hand-tracking']})}
- catch(e){if(gpu)gpuPrepared=gpu;else{renderer.dispose();renderer.domElement.remove()}throw e}
+ try{
+  try{session=await navigator.xr.requestSession(ar?'immersive-ar':'immersive-vr',{optionalFeatures:['local-floor','hand-tracking']})}
+  finally{ctCacheImmersiveRequests--}
+ }catch(e){if(gpu)gpuPrepared=gpu;else{renderer.dispose();renderer.domElement.remove()}startCtCacheRecovery(prepared,prepareGen);throw e}
  running={session};setShadeAutoPageHeld(true);vrHold(true);step('in-session');if(ar)emit('ar-start');else emit('vr-start');
  const scene=new THREE.Scene();scene.background=ar?null:BG.clone();
  const background=makeBackground();if(ar){background.visible=false;renderer.setClearColor(0x000000,0)}else{scene.add(background);renderer.setClearAlpha(1)} // a VR session on the page's renderer with an alpha channel clears opaque, as on one without (three.js' default clear alpha is 0 there)
@@ -5292,6 +5311,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   if((FOVEA_K[settings.foveation|0]??1)<1){const pw=Math.ceil(w*PERI_MAX),ph=Math.ceil(h*PERI_MAX);if(!periTarget){periTarget=newLowTarget(pw,ph);touchTarget(periTarget)}else if(periTarget.width!==pw||periTarget.height!==ph){periTarget.setSize(pw,ph);touchTarget(periTarget)}}
  };
  // clear only the used corner (cw x ch) of a full-size target; invalidating first tells a tiled GPU (Quest) not to load the old contents
+ const ctScBox={c:[0,0,0],h:[0,0,0]},ctScEye={},ctScRects=new Int32Array(4);
  const clearCorner=(t,cw,ch)=>{t.scissor.set(0,0,Math.min(t.width,cw),Math.min(t.height,ch));t.scissorTest=true;renderer.setRenderTarget(t);try{gl.invalidateFramebuffer(gl.FRAMEBUFFER,INV_ATT)}catch{}renderer.clear(true,true,false)};
  const measureSamples=()=>{
   if(!mesh||!material||!rayMesh)return;
@@ -5660,6 +5680,14 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
      if(lim)rayMesh.visible=false;
      // clearCorner already cleared empty pixels. Only a solo volume can use the primary content bounds.
      const solo=soloBox&&lu.boxH.value.x>0;
+     // Do not change previous rs/quality/viewport, ray interval or clears.
+     // Avoid the shared-column path entirely: the auto-clear order matters.
+     const v0=cams[0]?.viewport,v1=cams[1]?.viewport;
+     const distinctEyes=cams.length===1||cams.length===2&&v0&&v1&&
+      Math.floor(v1.x*f)>=Math.floor(v0.x*f)+Math.ceil(v0.z*f);
+     const ctScissor=!!(distinctEyes&&!fov&&!lim&&!benchOn&&!diagAn.noRegion&&!ui.swapBusy&&
+      (settings.boxDiag|0)!==1&&rayMesh.visible&&volScene.children.length===1&&!pair?.on&&!parts.length&&
+      ctShadedSupport(P,comboT,lu,rayMesh.material.defines,THREE.LinearFilter,ctScBox));
      const drawEyes=(target,scale,peripheral)=>{
       target.scissorTest=true;
       for(let i=0;i<cams.length;i++){
@@ -5669,6 +5697,16 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
        const first=cams[0].viewport,shared=i>0&&x<Math.floor(first.x*scale)+Math.ceil(first.z*scale);
        const eye=solo&&!shared&&i<2?rsEyes[i]:null;
        const n=volumeScissors(drawRects,v,scale,eye,fov&&i<2?rsFov[i]:null,peripheral,rsFov[0][4]);
+       if(ctScissor&&!peripheral&&!shared&&n===4&&!rsEyes[i]?.inside&&v.z>0&&v.w>0&&
+        x>=0&&y>=0&&x+Math.ceil(v.z*scale)<=Math.min(target.width,Math.ceil(w*f)+2)&&
+        y+Math.ceil(v.w*scale)<=Math.min(target.height,Math.ceil(h*f)+2)){
+        const m=rayMesh.matrixWorld.elements,vi=sub.matrixWorldInverse.elements,pr=sub.projectionMatrix.elements;
+        if(supportProjectionOk(m,vi,pr,ctScBox,rsHalf)){
+         eyeMetrics(m,rsHalf,rsDims,vi,pr,v.z,v.w,ctScEye,ctScBox);
+         if(ctScEye.cover>0&&!ctScEye.inside&&volumeScissors(ctScRects,v,scale,ctScEye,null,false,0)===4)
+          intersectSupportScissor(drawRects,ctScRects);
+        }
+       }
        for(let j=0;j<n;j+=4){
         target.scissor.set(drawRects[j],drawRects[j+1],drawRects[j+2],drawRects[j+3]);
         renderer.setRenderTarget(target);renderer.render(volScene,sub);
@@ -5825,7 +5863,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   // the alpha depends on which segments are shown: rebuilt (about 0.2 s at 256³) when that set changes
   // four stored segments: the fourth one's bytes in t.cls4 (built once), the VRL_CLS4 variants (cls4On) while the combined texture is in use (four: set with the data, install)
   const useCombo=t=>{const bk=partBakeTex();material.uniforms.clsTex.value=bk?bk.tex:t.combo;material.uniforms.clsChan.value.set(...P.cls.chan);material.uniforms.distInCls.value=1; // n734: while the cut is baked the body reads the baked bytes
-   if(four){if(!t.cls4)t.cls4=makeCls4Texture(fourthChannelBytes(P.cls),t.dims);material.uniforms.cls4Tex.value=bk&&bk.cls4?bk.cls4:t.cls4}cls4On=four;partClsSync()};
+   if(four){if(!t.cls4){t.cls4=makeCls4Texture(fourthChannelBytes(P.cls),t.dims);tagClassSupportTexture(t.cls4,P,t.dims,1)}material.uniforms.cls4Tex.value=bk&&bk.cls4?bk.cls4:t.cls4}cls4On=four;partClsSync()};
   // exact creep skip (docs/vr-skip-occupancy.js). The bits are built from the combined texture's own bytes for the mask it holds, off the frame (1.5 ms per frame, resumable), once no rebuild
   // is running; useSkip is 0 meanwhile, during every combo rebuild (the alpha on the GPU is in flux) and whenever the shader shows a segment the bits do not cover, so a stale bit can never hide content.
   // The 詳細 menu / the debug switch vrNoSkip turn it off (settings.skipDiag): the picture is identical either way, only the number of fetches differs.
@@ -5875,7 +5913,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    if(!t.combo){
     const data=combineClassificationDistance(P.cls,P.dist,mask,null,{four});
     if(!data){material.uniforms.distInCls.value=0;cls4On=false;return}
-    t.combo=makeComboTexture(data,t.dims);t.comboMask=mask;
+    t.combo=makeComboTexture(data,t.dims);t.comboMask=mask;tagClassSupportTexture(t.combo,P,t.dims,4);
     useCombo(t);return;
    }
    // prepared on the page for this mask or already rebuilt: no rebuild, no upload
@@ -6240,8 +6278,8 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    const gt=gridAsset(grid,gv,gb);
    const pc=Pn.combo&&Pn.combo.dims.join()===grid.dims.join()?Pn.combo:null;
    if(Pn.cls&&Pn.dist&&pc){
-    gt.combo=slicedTexture(key('combo'),pc.data,grid.dims,4,THREE.RGBAFormat,THREE.UnsignedByteType,THREE.LinearFilter);gt.comboMask=pc.mask; // a shown set that changed meanwhile is rebuilt by refreshCombo (off the frame)
-    if(P4(Pn)&&Pn.cls4)gt.cls4=slicedTexture(key('cls4'),Pn.cls4,grid.dims,1,THREE.RedFormat,THREE.UnsignedByteType,THREE.LinearFilter);
+    gt.combo=slicedTexture(key('combo'),pc.data,grid.dims,4,THREE.RGBAFormat,THREE.UnsignedByteType,THREE.LinearFilter);gt.comboMask=pc.mask;tagClassSupportTexture(gt.combo,Pn,grid.dims,4); // a shown set that changed meanwhile is rebuilt by refreshCombo (off the frame)
+    if(P4(Pn)&&Pn.cls4){gt.cls4=slicedTexture(key('cls4'),Pn.cls4,grid.dims,1,THREE.RedFormat,THREE.UnsignedByteType,THREE.LinearFilter);tagClassSupportTexture(gt.cls4,Pn,grid.dims,1)}
    }
    const assets={full:plan.coarse==='half'?gridAsset(vdN,null,null):gt,half:plan.coarse==='half'?gt:null,edit:null,region:null,child:null,fullReady:plan.coarse!=='half'};
    if(Pn.edit.data){const f=(settings.editDiag|0)===1?THREE.NearestFilter:THREE.LinearFilter;assets.edit=slicedTexture(key('edit'),Pn.edit.data,Pn.edit.dims,4,THREE.RGBAFormat,THREE.UnsignedByteType,f);assets.edit.userData.up=true}
