@@ -19,9 +19,9 @@
 // the old shader rule (no jump from a hidden sample) is safe for any bytes in the texture; hideValid(cur, shown) says when the shader may drop that rule: no rebuild running, the bytes finished, built for exactly the hidden state
 // cur (on the shown slots; hiding MORE than was built is not safe), for a mask that contains what is shown. A change of the mask carries no state (a segment just shown must not wait for the extra pass); the state is asked for again once that job is over (requestHide). Without a worker (or when it fails) the alpha is the ordinary one and hideValid stays false: the picture is as before.
 // Pure (no DOM / GL; the worker is injected), unit-tested.
-import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field.js?v=20261212-build873';
-import { hiddenClassBytes, hideFieldMin, hideBitsMatch, hideBitsSame, hideBitsAny, hideBitsOn } from './vr-hide-field.js?v=20261212-build873';
-import { segCutFieldBytes } from './vr-segcut-field.js?v=20261212-build873'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
+import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field.js?v=20261215-build877';
+import { hiddenClassBytes, hideFieldMin, hideBitsMatch, hideBitsSame, hideBitsAny, hideBitsOn } from './vr-hide-field.js?v=20261215-build877';
+import { segCutFieldBytes, packSegCutField, packSegCutCls, segCutKidFieldBytes, segCutFieldPair, segCutOverlapBytes } from './vr-segcut-field.js?v=20261215-build877'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
 
 export const UPLOAD_BYTES = 2 << 20, SLAB_BYTES = 1 << 20, CHUNK = 1 << 16, WORKER_CHUNK = 1 << 20, BUDGET_MS = 2, WORKER_FRAMES = 600, HIDE_FRAMES = 36000;
 
@@ -31,6 +31,13 @@ export const UPLOAD_BYTES = 2 << 20, SLAB_BYTES = 1 << 20, CHUNK = 1 << 16, WORK
 // (hideFieldMin, one blocking pass of about a second per slot with a hidden part, off the main thread) and says so in its answer (hide: true). Self-contained apart from the functions listed in comboWorkerSource.
 export function comboWorkerMain(scope) {
   let dist = null, C = 1, latest = 0, spare = null, hcls = null, hsrc = null, hdims = null, hchan = null, sc = null; // sc: PROTOTYPE (selective section) the cut field's inputs {n, dims, arr}
+  // the pair form's overlap field (segCutOverlapBytes) for the shown channels of a build, kept for the next build with the same shown set; null when no voxel is inside a target and another shown slot (or no `ins` plane was fed)
+  const pairOverlap = m => {
+    if (!sc.arr.ins) return null;
+    let shown = (1 << m.pair.a) | (1 << m.pair.b); for (const c of m.chans) shown |= 1 << c;
+    if (!sc.keep.ovSet || sc.keep.ovShown !== shown) { sc.keep.ovShown = shown; sc.keep.ovSet = true; sc.keep.ov = segCutOverlapBytes(sc.arr.ins, 1 << m.pair.a, 1 << m.pair.b, shown, sc.dims); }
+    return sc.keep.ov;
+  };
   scope.onmessage = async e => {
     const m = e.data;
     if (m.t === 'init') { dist = new Uint8Array(m.bytes); C = m.C; latest = 0; hcls = null; hsrc = null; }
@@ -41,8 +48,14 @@ export function comboWorkerMain(scope) {
     else if (m.t === 'scinit') sc = { n: m.n, dims: m.dims, arr: {}, keep: {} }; // PROTOTYPE (selective section, vr-segcut-field.js): its inputs, one slab at a time, then a build; keep: the distance field of P, made at the first build and reused (dropped with sc here)
     else if (m.t === 'scslab') { if (sc) (sc.arr[m.name] || (sc.arr[m.name] = new Uint8Array(sc.n))).set(new Uint8Array(m.buf), m.at); }
     else if (m.t === 'scbuild') {
-      try { const t0 = Date.now(), out = segCutFieldBytes(sc.arr.soft, m.kids ? sc.arr.kids : null, m.chans.map(c => sc.arr['d' + c]), sc.dims, sc.keep); scope.postMessage({ t: 'scfield', id: m.id, buf: out.buffer, ms: Date.now() - t0 }, [out.buffer]); }
-      catch (err) { scope.postMessage({ t: 'scerror', id: m.id, message: String(err?.message || err) }); }
+      try {
+        // the field: the pair form (two targets), a section on a child segment (m.kid), or the one parent target (m.soft: the stream that holds its class bytes, 'soft' without the class form); then packed: the pair form's RGBA8, the class form's RGBA8 (m.cls3: RGB = the class bytes), the RG8 form (the fourth segment)
+        const t0 = Date.now(), two = m.pair && sc.arr.c4 ? segCutFieldPair(sc.arr['d' + m.pair.a], sc.arr['d' + m.pair.b], m.chans.map(c => sc.arr['d' + c]), sc.arr.c4, pairOverlap(m)) : null, dd = m.chans.map(c => sc.arr['d' + c]);
+        const out = two ? two.bytes : m.kid ? segCutKidFieldBytes(m.kid.softs.map(nm => [nm, sc.arr[nm]]), sc.arr.kids, m.kid.id, dd, sc.dims, sc.keep) : segCutFieldBytes(sc.arr[m.soft || 'soft'], m.kids ? sc.arr.kids : null, dd, sc.dims, sc.keep);
+        const pk = two ? two.pack : m.cls3 ? packSegCutCls(out, sc.arr.cl0 || null, sc.arr.cl1 || null, sc.arr.cl2 || null) : m.pack && sc.arr.c4 ? packSegCutField(out, sc.arr.c4) : null;
+        scope.postMessage({ t: 'scfield', id: m.id, tok: m.tok, fmt: two ? 'rgba8' : m.cls3 ? 'rgba8c' : pk ? 'rg8' : 'r8', buf: out.buffer, pack: pk ? pk.buffer : null, ms: Date.now() - t0 }, pk ? [out.buffer, pk.buffer] : [out.buffer]);
+      }
+      catch (err) { scope.postMessage({ t: 'scerror', id: m.id, tok: m.tok, message: String(err?.message || err) }); }
     }
     else if (m.t === 'spare') spare = new Uint8Array(m.buf); // the alpha of the last build, back from the main side once uploaded
     else if (m.t === 'build') {
@@ -61,7 +74,7 @@ export function comboWorkerMain(scope) {
     }
   };
 }
-export const comboWorkerSource = () => [combinedAlphaRange, morph3, euclideanDistanceBytes, hiddenClassBytes, hideFieldMin, segCutFieldBytes, comboWorkerMain].map(f => f.toString()).join('\n') + '\n(' + comboWorkerMain.name + ')(self);';
+export const comboWorkerSource = () => [combinedAlphaRange, morph3, euclideanDistanceBytes, hiddenClassBytes, hideFieldMin, segCutFieldBytes, packSegCutField, packSegCutCls, segCutKidFieldBytes, segCutFieldPair, segCutOverlapBytes, comboWorkerMain].map(f => f.toString()).join('\n') + '\n(' + comboWorkerMain.name + ')(self);';
 const blobWorker = () => {
   if (typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
   const url = URL.createObjectURL(new Blob([comboWorkerSource()], { type: 'text/javascript' })), w = new Worker(url);
@@ -95,8 +108,8 @@ export function createComboRebuild({ dist, chan, dims, data, mask, upload, hide 
     try {
       wk = makeWorker();
       if (!wk) { broken = true; return null; }
-      wgen++;
-      wk.onmessage = e => { const m = e.data; if (m && (m.t === 'scfield' || m.t === 'scerror')) { scListen?.(m); return; } if (m && m.id === hideOut && (m.t === 'alpha' || m.t === 'error' || m.t === 'dropped')) hideOut = 0; if (m?.t === 'alpha' && job && job.id === m.id && !job.alpha) { job.alpha = new Uint8Array(m.buf); job.hideDone = !!m.hide; } else if (m?.t === 'error' && job && job.id === m.id) fail(); }; // an error of a cancelled build does not drop the worker
+      const myGen = ++wgen;
+      wk.onmessage = e => { const m = e.data; if (m && (m.t === 'scfield' || m.t === 'scerror')) { scListen?.(m, myGen); return; } if (m && m.id === hideOut && (m.t === 'alpha' || m.t === 'error' || m.t === 'dropped')) hideOut = 0; if (m?.t === 'alpha' && job && job.id === m.id && !job.alpha) { job.alpha = new Uint8Array(m.buf); job.hideDone = !!m.hide; } else if (m?.t === 'error' && job && job.id === m.id) fail(); }; // an error of a cancelled build does not drop the worker
       wk.onerror = e => { e?.preventDefault?.(); fail(); };
       wk.postMessage({ t: 'init', bytes: dist.data.length, C }); sent = 0; hsent = 0; hat = 0; hinit = false;
     } catch { broken = true; wk = null; }

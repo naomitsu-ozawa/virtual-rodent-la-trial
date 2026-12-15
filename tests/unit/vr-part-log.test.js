@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createRing, createPartLog, formatRow, formatEvent, formatHeader, partLogFileName, PART_LOG_MAX_ROWS, PART_LOG_MAX_EVENTS, PART_LOG_KEEP_EVENTS, PART_LOG_KEY } from '../../docs/vr-part-log.js';
+import { createDrawDiagnostics, createRing, createPartLog, formatRow, formatEvent, formatHeader, partLogFileName, PART_LOG_MAX_ROWS, PART_LOG_MAX_EVENTS, PART_LOG_KEEP_EVENTS, PART_LOG_KEY } from '../../docs/vr-part-log.js';
 
 describe('vr-part-log.js: the ring buffer', () => {
   it('keeps the newest entries, oldest first, and counts what was pushed', () => {
@@ -227,5 +227,20 @@ describe('P5 / N0: the cores, the long tasks, what is left out of the drawing, a
     expect(src).toContain('const occTexture=(pf,o0)=>{const o=o0||partOccOf(pf),');
     expect(src).toContain('q.otex=occTexture(pf,set.occ?.[i]);');
     expect(src).toContain('q.pf=pf;q.pfE=null;');
+  });
+});
+
+
+describe('actual draw diagnostics', () => {
+  it('separates submission wall time from the applied render-path changes', () => {
+    const d=createDrawDiagnostics();
+    d.draw(false,false,1,'combined',-1);
+    d.submit('main',1);d.submit('main',5);d.submit('vol',2);
+    d.draw(true,true,.75,'combined',0);
+    d.draw(true,false,.75,'combined',1);
+    expect(d.take()).toBe('draw=offscreen:combined:1 drawCh=1/2/2/1 drawScale=0.750/1.000 submitMain=3.00/5.00 submitVol=2.00/2.00');
+    d.draw(false,false,1,'combined',1);
+    expect(d.take()).toBe('draw=direct:combined:1 drawCh=1/0/0/1 drawScale=1.000/1.000 submitMain=- submitVol=-');
+    expect(d.take()).toBe('draw=- drawCh=0/0/0/0 drawScale=- submitMain=- submitVol=-');
   });
 });
