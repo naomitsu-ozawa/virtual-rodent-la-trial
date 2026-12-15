@@ -1,9 +1,9 @@
 // Cache key of a segment's runs. Kept free of DOM-bound imports so the unit tests can use it directly.
 // `filterSignature` (sourceFilterSignature) already carries every filter parameter, including the bilateral
 // sigmaHU and the algorithm version, so changing either gives a different key.
-import { cacheKey } from './gpu-volume-cache.js?v=20261215-build9014';
-import { datasetFingerprint } from './project-file.js?v=20261215-build9014';
-import { RUNS_FORMAT } from './run-pack.js?v=20261215-build9014';
+import { cacheKey } from './gpu-volume-cache.js?v=20261215-build9015';
+import { datasetFingerprint } from './project-file.js?v=20261215-build9015';
+import { RUNS_FORMAT } from './run-pack.js?v=20261215-build9015';
 // the segment settings that decide its voxels (shared with the mesh cache key, mesh-cache-key.js)
 export function segmentKeyFields(seg){
  return{min:seg.min,max:seg.max,opening:seg.opening,closing:seg.closing,minComponent:seg.minComponent,holeFill:!!seg.holeFill,surfaceMm:+seg.surfaceMm||0,thicknessMm:+seg.thicknessMm||0};
