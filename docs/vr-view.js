@@ -5309,17 +5309,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  const timed=(kind,fn)=>{
   const started=performance.now();
   if(!timerExt||pending.length>12){fn();drawDiag.submit(kind,performance.now()-started);return}
-  const q=gl.createQuery();
-  if(!q){fn();drawDiag.submit(kind,performance.now()-started);return}
-  let begun=false,ended=false;
-  try{
-   gl.beginQuery(timerExt.TIME_ELAPSED_EXT,q);begun=true;fn();gl.endQuery(timerExt.TIME_ELAPSED_EXT);ended=true;
-   pending.push({q,kind,epoch:autoEpoch});
-  }catch(e){
-   try{if(begun&&!ended)gl.endQuery(timerExt.TIME_ELAPSED_EXT)}catch(cleanup){console.error('[VR] timing query end:',cleanup)}
-   try{gl.deleteQuery(q)}catch(cleanup){console.error('[VR] timing query disposal:',cleanup)}
-   throw e;
-  }
+  const q=gl.createQuery();gl.beginQuery(timerExt.TIME_ELAPSED_EXT,q);fn();gl.endQuery(timerExt.TIME_ELAPSED_EXT);pending.push({q,kind,epoch:autoEpoch});
   drawDiag.submit(kind,performance.now()-started);
  };
  const pollTimers=()=>{
@@ -5332,33 +5322,16 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   }
  };
  const avg=k=>counts[k]?(sums[k]/counts[k]).toFixed(1):'–';
- // Only for the optional probe/screenshot: app-owned state must survive
- // a failure even though their call sites catch it and continue the XR loop.
- const restoreAfterAuxDraw=()=>{
-  const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();
-  const xr=renderer.xr.enabled,auto=renderer.autoClear,cc=renderer.getClearColor(new THREE.Color()),alpha=renderer.getClearAlpha();
-  return ()=>{try{renderer.setRenderTarget(target,face,mip)}finally{
-   renderer.xr.enabled=xr;renderer.autoClear=auto;renderer.setClearColor(cc,alpha);
-  }};
- };
  // screenshot: the left eye's view rendered again at full resolution into
  // an offscreen target (menu and controller rays hidden), read back as PNG
  const takeScreenshot=()=>{
   const sub=renderer.xr.getCamera().cameras[0];if(!sub||!mesh)return;
   const v=sub.viewport,W=1600,H=Math.max(1,Math.round(W*v.w/Math.max(1,v.z)));
-  const restore=restoreAfterAuxDraw(),hidden=[menu.mesh,badge,sliceToast.mesh,help.mesh,hist.group,huLine.panel,ev?.mesh,wheel.mesh,pointWheel.mesh,edgeArrow.mesh,...ctlHints.groups(),...controllers.map(c=>c.userData.ray)].filter(o=>o&&o.visible);
-  const matBefore=mesh.material,aux=[pair,...parts].filter(q=>q?.mesh&&q?.rayMesh).map(q=>[q,q.mesh.material,q.mesh.visible,q.mesh.renderOrder,q.rayMesh.visible,q.nDraw,q.nFl]);
-  let px;
-  const rt=new THREE.WebGLRenderTarget(W,H);
-  try{
-   hidden.forEach(o=>{o.visible=false});{const fk=cls4On?'full4':'full',pb=partBodySet(fk);mesh.material=pb?pb.vars[pb.k]:(segCutSet(fk,true)?.vars||variants)[fk]}; /* an earlier change: while a part is out, its cut as on screen */pairRender(false);partRender(false);/* the partner draws directly too (the next frame sets its own material again) */ // the full variant of the data in use (VRL_CLS4 with four stored segments)
-   renderer.xr.enabled=false;renderer.setRenderTarget(rt);renderer.setClearColor(vt.passthrough?0x000000:BG,vt.passthrough?0:1);renderer.clear();renderer.render(scene,sub);
-   px=new Uint8Array(W*H*4);renderer.readRenderTargetPixels(rt,0,0,W,H,px);
-  }finally{
-   mesh.material=matBefore;hidden.forEach(o=>{o.visible=true});
-   for(const [q,mat,vis,order,ray,draw,fl] of aux){q.mesh.material=mat;q.mesh.visible=vis;q.mesh.renderOrder=order;q.rayMesh.visible=ray;q.nDraw=draw;q.nFl=fl}
-   try{restore()}finally{rt.dispose()}
-  }
+  const rt=new THREE.WebGLRenderTarget(W,H),prev=renderer.getRenderTarget(),hidden=[menu.mesh,badge,sliceToast.mesh,help.mesh,hist.group,huLine.panel,ev?.mesh,wheel.mesh,pointWheel.mesh,edgeArrow.mesh,...ctlHints.groups(),...controllers.map(c=>c.userData.ray)].filter(o=>o&&o.visible);
+  hidden.forEach(o=>{o.visible=false});const matBefore=mesh.material;{const fk=cls4On?'full4':'full',pb=partBodySet(fk);mesh.material=pb?pb.vars[pb.k]:(segCutSet(fk,true)?.vars||variants)[fk]}; /* an earlier change: while a part is out, its cut as on screen */pairRender(false);partRender(false);/* the partner draws directly too (the next frame sets its own material again) */ // the full variant of the data in use (VRL_CLS4 with four stored segments)
+  renderer.xr.enabled=false;renderer.setRenderTarget(rt);renderer.setClearColor(vt.passthrough?0x000000:BG,vt.passthrough?0:1);renderer.clear();renderer.render(scene,sub);
+  const px=new Uint8Array(W*H*4);renderer.readRenderTargetPixels(rt,0,0,W,H,px);
+  renderer.setRenderTarget(prev);renderer.xr.enabled=true;mesh.material=matBefore;hidden.forEach(o=>{o.visible=true});rt.dispose();
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const cx=cv.getContext('2d'),img=cx.createImageData(W,H);
   for(let y=0;y<H;y++)img.data.set(px.subarray((H-1-y)*W*4,(H-y)*W*4),y*W*4);
   cx.putImageData(img,0,0);
@@ -5431,21 +5404,14 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   }
  };
  // clear only the used corner (cw x ch) of a full-size target; invalidating first tells a tiled GPU (Quest) not to load the old contents
- const ctScBox={c:[0,0,0],h:[0,0,0]},ctScEye={},ctScRects=new Int32Array(4),offscreenClearBefore=new THREE.Color();
+ const ctScBox={c:[0,0,0],h:[0,0,0]},ctScEye={},ctScRects=new Int32Array(4);
  const clearCorner=(t,cw,ch)=>{t.scissor.set(0,0,Math.min(t.width,cw),Math.min(t.height,ch));t.scissorTest=true;renderer.setRenderTarget(t);try{gl.invalidateFramebuffer(gl.FRAMEBUFFER,INV_ATT)}catch{}renderer.clear(true,true,false)};
  const measureSamples=()=>{
   if(!mesh||!material||!rayMesh)return;
-  const sub=renderer.xr.getCamera().cameras[0]||camera,restore=restoreAfterAuxDraw(),d0=material.uniforms.diag.value,m0=rayMesh.material,w0=rayMesh.matrixWorld.clone();
-  const pairRay=pair?.rayMesh,pairRayOn=pairRay?.visible;
-  try{
-   material.uniforms.diag.value=5;renderer.xr.enabled=false;renderer.setRenderTarget(probeTarget);renderer.setClearColor(0x000000,0);renderer.clear();
-   scene.updateMatrixWorld();rayMesh.matrixWorld.copy(mesh.matrixWorld);{const vk0=variantKey(),pb=diagAn.noRegion?null:partBodySet(vk0);rayMesh.material=pb?pb.rays[pb.k]:(diagAn.noRegion?plainSets().ray:segCutSet(vk0)?.rays||rayVariants)[vk0]}
-   if(pairRay)pairRay.visible=false; // the probe measures the primary's volume only
-   renderer.render(volScene,sub);renderer.readRenderTargetPixels(probeTarget,0,0,48,48,probePx);
-  }finally{
-   if(pairRay)pairRay.visible=pairRayOn;rayMesh.material=m0;rayMesh.matrixWorld.copy(w0);material.uniforms.diag.value=d0;
-   restore();
-  }
+  const sub=renderer.xr.getCamera().cameras[0]||camera,prev=renderer.getRenderTarget(),wasXr=renderer.xr.enabled,d0=material.uniforms.diag.value,clearC=renderer.getClearColor(new THREE.Color()),clearA=renderer.getClearAlpha();
+  material.uniforms.diag.value=5;renderer.xr.enabled=false;renderer.setRenderTarget(probeTarget);renderer.setClearColor(0x000000,0);renderer.clear();
+  scene.updateMatrixWorld();rayMesh.matrixWorld.copy(mesh.matrixWorld);{const vk0=variantKey(),pb=diagAn.noRegion?null:partBodySet(vk0);rayMesh.material=pb?pb.rays[pb.k]:(diagAn.noRegion?plainSets().ray:segCutSet(vk0)?.rays||rayVariants)[vk0]}const pairRay=pair?.rayMesh,pairRayOn=pairRay?.visible;if(pairRay)pairRay.visible=false; /* the probe measures the primary's volume only */renderer.render(volScene,sub);renderer.readRenderTargetPixels(probeTarget,0,0,48,48,probePx);if(pairRay)pairRay.visible=pairRayOn; // the variant in use (not the last low-resolution frame's)
+  renderer.setRenderTarget(prev);renderer.xr.enabled=wasXr;material.uniforms.diag.value=d0;renderer.setClearColor(clearC,clearA);
   // R = samples (8-bit: steps of 4), G = ray ended by a hit, B = share of the path skipped by jumps; means over the covered pixels
   let sum=0,hit=0,skip=0,n=0;for(let i=0;i<probePx.length;i+=4)if(probePx[i+3]>0){sum+=probePx[i]/255*1024;hit+=probePx[i+1]/255;skip+=probePx[i+2]/255;n++}
   // also the p95 / max of the samples per ray (the slow tail of the rays) and the covered probe pixels
@@ -5792,12 +5758,6 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
     partRender(true); // an earlier change: the part's ray mesh joins the same volume pass (nothing without a part)
     if(!diagAn.noRegion){const sc=segCutSet(vk);if(sc){rayMesh.material=sc.rays[vk];drawnCutLimit=sc.limit}} // PROTOTYPE (selective section): the VRL_SEGCUT copy of the program while 断面1 cuts soft only (segCutSet: null otherwise, and while a part is out)
     pairRender(true); // the partner's ray mesh joins the same volume pass (one low-resolution target, depth tested against the primary's); its box takes the composite
-    // The offscreen pass must not leak app-owned XR state when a draw fails.
-    // These getters read renderer state, not GL; on success the old call order is unchanged.
-    const prevTarget=renderer.getRenderTarget(),prevFace=renderer.getActiveCubeFace(),prevMip=renderer.getActiveMipmapLevel();
-    const prevXr=renderer.xr.enabled,prevAuto=renderer.autoClear,prevRay=rayMesh.visible,prevAlpha=renderer.getClearAlpha();
-    renderer.getClearColor(offscreenClearBefore);
-    try{
     renderer.xr.enabled=false;renderer.setClearColor(0x000000,0);
     // perf (N1): with a part out, the parts (and a partner) are drawn first, their depth is copied, and the body is drawn last with its march ending at that depth (limOn): the
     // same pixels (opaque rays, depth tested), fewer samples behind the parts. One depth copy per target per frame (the used corner); without a part, one pass as before
@@ -5872,44 +5832,18 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
      if(fov){clearCorner(periTarget,Math.ceil(w*fp)+2,Math.ceil(h*fp)+2);periEyes()}
      if(lim){
       // the copy: a target of the same size (made at the first frame that needs it), scissor off (it clips a blit), the corner from (0, 0) (three.js blits a region that starts elsewhere wrongly)
-      const copyDepth=(src,dst,cw,ch,peripheral=false)=>{
-       const fresh=!dst||dst.width!==src.width||dst.height!==src.height;
-       if(fresh){
-        // Never leave a disposed target in the owner if resize fails.
-        // Drop the old allocation before making the new one.
-        if(peripheral)limPeri=null;else limTarget=null;
-        dst?.dispose();dst=newLowTarget(src.width,src.height);
-       }
-       try{
-        if(fresh)touchTarget(dst);
-        src.scissorTest=false;renderer.setRenderTarget(src);limBox.min.set(0,0);limBox.max.set(Math.min(src.width,cw),Math.min(src.height,ch));renderer.copyTextureToTexture(src.depthTexture,dst.depthTexture,limBox);return dst;
-       }catch(e){
-        // A same-size blit can fail too; keep no uncertain depth target.
-        if(peripheral)limPeri=null;else limTarget=null;
-        try{dst.dispose()}catch(cleanup){console.error('[VR] depth copy target disposal:',cleanup)}
-        throw e;
-       }
-      };
-      limTarget=copyDepth(lowTarget,limTarget,Math.ceil(w*f)+2,Math.ceil(h*f)+2);if(fov)limPeri=copyDepth(periTarget,limPeri,Math.ceil(w*fp)+2,Math.ceil(h*fp)+2,true);
+      const copyDepth=(src,dst,cw,ch)=>{if(!dst||dst.width!==src.width||dst.height!==src.height){dst?.dispose();dst=newLowTarget(src.width,src.height);touchTarget(dst)}
+       src.scissorTest=false;renderer.setRenderTarget(src);limBox.min.set(0,0);limBox.max.set(Math.min(src.width,cw),Math.min(src.height,ch));renderer.copyTextureToTexture(src.depthTexture,dst.depthTexture,limBox);return dst};
+      limTarget=copyDepth(lowTarget,limTarget,Math.ceil(w*f)+2,Math.ceil(h*f)+2);if(fov)limPeri=copyDepth(periTarget,limPeri,Math.ceil(w*fp)+2,Math.ceil(h*fp)+2);
       const ch=volScene.children;limVis.length=0;for(const c of ch){limVis.push(c.visible);c.visible=false}
       rayMesh.visible=true;lu.limOn.value=1;const ac=renderer.autoClear;renderer.autoClear=false; // the second pass draws over the first (autoClear would clear each eye's rect)
-      try{
-       lu.limTex.value=limTarget.depthTexture;lowEyes();
-       if(fov){lu.limTex.value=limPeri.depthTexture;periEyes()}
-      }finally{
-       renderer.autoClear=ac;lu.limOn.value=0;lu.limTex.value=null;for(let i=0;i<ch.length;i++)ch[i].visible=limVis[i];
-      }
+      lu.limTex.value=limTarget.depthTexture;lowEyes();
+      if(fov){lu.limTex.value=limPeri.depthTexture;periEyes()}
+      renderer.autoClear=ac;lu.limOn.value=0;lu.limTex.value=null;for(let i=0;i<ch.length;i++)ch[i].visible=limVis[i];
      }
     });
     rs.low=true;rs.w=w;rs.h=h;rs.eyes=cams.length; // the size line is built once a second (no strings per frame)
     lowTarget.scissorTest=false;if(periTarget)periTarget.scissorTest=false;renderer.setRenderTarget(xrTarget);renderer.xr.enabled=true;renderer.setClearColor(vt.passthrough?0x000000:BG,vt.passthrough?0:1);
-    }catch(e){
-     lowTarget.scissorTest=false;if(periTarget)periTarget.scissorTest=false;
-     rayMesh.visible=prevRay;renderer.xr.enabled=prevXr;renderer.autoClear=prevAuto;
-     try{renderer.setRenderTarget(prevTarget,prevFace,prevMip)}catch(cleanup){console.error('[VR] XR framebuffer restore:',cleanup)}
-     try{renderer.setClearColor(offscreenClearBefore,prevAlpha)}catch(cleanup){console.error('[VR] XR clear state restore:',cleanup)}
-     throw e;
-    }
     const cu=compMaterial.uniforms;cu.img.value=lowTarget.texture;cu.depthImg.value=lowTarget.depthTexture;cu.invSize.value.set(f/tw,f/th);cu.uvMax.value.set((Math.ceil(w*f)-0.5)/tw,(Math.ceil(h*f)-0.5)/th);
     cu.fovOn.value=fov?1:0;
     if(fov){cu.img2.value=periTarget.texture;cu.depthImg2.value=periTarget.depthTexture;cu.invSize2.value.set(fp/periTarget.width,fp/periTarget.height);cu.uvMax2.value.set((Math.ceil(w*fp)-0.5)/periTarget.width,(Math.ceil(h*fp)-0.5)/periTarget.height);
