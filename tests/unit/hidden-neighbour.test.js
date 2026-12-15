@@ -269,7 +269,7 @@ describe('the shader follow-up (see-through hidden part, the child look, the gat
     expect(v).toContain('else if(idx>=0&&hideAnyOn()&&hideAt(tc0,idx)){lastIndex=-1;hidNow=true;}');
     expect(v).toContain('brickEnd>t+step&&!hideAnyOn()){'); // the general loop's uniform-brick skip is off while something is hidden
     expect(v).toContain('bool hideAnyOn(){'); expect(v).toContain('uniform int childAnyHidden;');
-    expect(v).toContain("material.uniforms.childAnyHidden.value=any}"); expect(v).toContain('u2.childAnyHidden.value=0;');
+    expect(v).toMatch(/if\s*\(material\)\s*material\.uniforms\.childAnyHidden\.value\s*=\s*any\s*[;}]/); expect(v).toContain('u2.childAnyHidden.value=0;');
     expect(src('webgl-volume.js')).toContain('u.childAnyHidden.value = any;');
   });
   it('the cut face and the slice take the child look of the child the colour takes (R; a hidden one there: G), as childBase', () => {

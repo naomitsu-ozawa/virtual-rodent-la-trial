@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { segCutFieldBytes, createSegCutField } from '../../docs/vr-segcut-field.js';
+import { segCutFieldBytes, createSegCutField, packSegCutField } from '../../docs/vr-segcut-field.js';
 import { euclideanDistanceBytes } from '../../docs/distance-field.js';
 import { hiddenClassBytes } from '../../docs/vr-hide-field.js';
 
@@ -68,5 +68,46 @@ describe('createSegCutField', () => {
     expect(r.mask).toBe(0b10);
     expect(r.bytes[0]).toBe(9);
     expect(f.state).toBe('ready');
+  });
+});
+
+describe('packSegCutField', () => {
+  it('interleaves the fourth segment (R) and the field (G), a new array', () => {
+    const field = Uint8Array.from([0, 5, 255, 7]), c4 = Uint8Array.from([200, 0, 9, 128]);
+    const out = packSegCutField(field, c4);
+    expect(Array.from(out)).toEqual([200, 0, 0, 5, 9, 255, 128, 7]);
+    expect(out.buffer).not.toBe(field.buffer);
+    expect(Array.from(field)).toEqual([0, 5, 255, 7]); // inputs untouched
+  });
+});
+
+describe('createSegCutField with four stored segments', () => {
+  const run = (chan, C) => {
+    const dims = [2, 2, 2], n = 8, posts = [], data = new Uint8Array(n * C);
+    for (let i = 0; i < n; i++) data[i * C + 3 % C] = 100 + i;
+    const port = { gen: 1, ready: () => true, post: (m) => { posts.push(m); return true; } };
+    const f = createSegCutField({ cls: { data, C }, dist: { data: new Uint8Array(n * C), C }, chan, slot: 0, dims, port, now: () => 0, budgetMs: 1 });
+    f.request(0b10);
+    for (let k = 0; k < 8 && !posts.some(m => m.t === 'scbuild'); k++) f.tick();
+    return { posts, f, n };
+  };
+  it('feeds stored channel 3 as c4 and asks the worker for the packed form; the answer carries it', () => {
+    const { posts, f, n } = run([0, 1, 2, 3], 4);
+    const c4 = posts.find(m => m.t === 'scslab' && m.name === 'c4');
+    expect(c4).toBeTruthy();
+    expect(Array.from(new Uint8Array(c4.buf))).toEqual([100, 101, 102, 103, 104, 105, 106, 107]);
+    const b = posts.find(m => m.t === 'scbuild');
+    expect(b.pack).toBe(true);
+    f.answer({ t: 'scfield', id: b.id, buf: new Uint8Array(n).buffer, pack: new Uint8Array(n * 2).buffer, ms: 1 });
+    const r = f.tick();
+    expect(r.pack.length).toBe(n * 2);
+  });
+  it('three stored segments: no c4, no pack', () => {
+    const { posts, f, n } = run([0, 1, 2, -1], 4);
+    expect(posts.some(m => m.name === 'c4')).toBe(false);
+    const b = posts.find(m => m.t === 'scbuild');
+    expect(b.pack).toBe(false);
+    f.answer({ t: 'scfield', id: b.id, buf: new Uint8Array(n).buffer, ms: 1 });
+    expect(f.tick().pack).toBe(null);
   });
 });

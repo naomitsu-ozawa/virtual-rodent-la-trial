@@ -114,7 +114,20 @@ describe('the fragment shader writes depth (source checks)', () => {
     expect(has(fs, 'uniform mat4 projectionMatrix;')).toBe(true); expect(has(fs, 'uniform mat4 modelViewMatrix;')).toBe(true);
     expect(has(fs, 'projectionMatrix*(modelViewMatrix*vec4(o+dir*(gDepthT+depthBias(dir)),1.0))')).toBe(true);
     expect(has(fs, 'if(acc.a<0.004)discard;')).toBe(true);
-    expect((fs.match(/depthMark\(/g) || []).length).toBe(1 + 5 + 1); // the function + 3 non-opaque hits + 2 cut faces + the post-loop hit (a slice writes no depth: the section frame lies in front of what is behind it, see vr-section-frame.test.js)
+    const capEmission = fs.indexOf('if(hitNb<0){');
+    const terminalStart = fs.lastIndexOf('#ifdef VRL_TERMINAL_CT', capEmission);
+    const terminalEnd = fs.indexOf('#endif', capEmission);
+    expect(capEmission).toBeGreaterThan(-1);
+    expect(terminalStart).toBeGreaterThan(-1);
+    expect(terminalEnd).toBeGreaterThan(capEmission);
+    const terminal = fs.slice(terminalStart, terminalEnd);
+    // Only a terminal opaque cap marks depth in this block, at its crossing.
+    // Composited CT still writes no depth. The legacy sites remain unchanged.
+    expect(has(terminal, 'if(hitNb<0){')).toBe(true);
+    expect(terminal.match(/depthMark\(/g)).toHaveLength(1);
+    expect(has(terminal, 'depthMark(hitLo,contribution);')).toBe(true);
+    const remaining = fs.slice(0, terminalStart) + fs.slice(terminalEnd);
+    expect(remaining.match(/depthMark\(/g)).toHaveLength(1 + 5 + 1);
     expect(fs.indexOf('if(acc.a<0.004)discard;')).toBeLessThan(fs.indexOf('gl_FragDepth=clamp('));
   });
   it('the parity anchor of the harness (the post-loop hit shading) is intact', () => {
