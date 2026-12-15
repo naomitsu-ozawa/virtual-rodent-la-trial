@@ -30,18 +30,36 @@ export const UPLOAD_BYTES = 2 << 20, SLAB_BYTES = 1 << 20, CHUNK = 1 << 16, WORK
 // build or a cancel stops the one running at its next chunk.: hinit + harr slabs give it the class bytes and the hide indexes (resident from then on); a build with `hide` merges the visible-content field
 // (hideFieldMin, one blocking pass of about a second per slot with a hidden part, off the main thread) and says so in its answer (hide: true). Self-contained apart from the functions listed in comboWorkerSource.
 export function comboWorkerMain(scope) {
-  let dist = null, C = 1, latest = 0, spare = null, hcls = null, hsrc = null, hdims = null, hchan = null, sc = null; // sc: PROTOTYPE (selective section) the cut field's inputs {n, dims, arr}
+  let dist = null, C = 1, distReceived = 0, latest = 0, spare = null, hcls = null, hsrc = null, hdims = null, hchan = null, sc = null; // sc: PROTOTYPE (selective section) the cut field's inputs {n, dims, arr}
   scope.onmessage = async e => {
     const m = e.data;
-    if (m.t === 'init') { dist = new Uint8Array(m.bytes); C = m.C; latest = 0; hcls = null; hsrc = null; }
-    else if (m.t === 'slab') dist.set(new Uint8Array(m.buf), m.at);
+    if (m.t === 'init') { dist = new Uint8Array(m.bytes); C = m.C; distReceived = 0; latest = 0; hcls = null; hsrc = null; }
+    else if (m.t === 'slab') {
+      const b = new Uint8Array(m.buf);
+      dist.set(b, m.at);
+      if (m.at === distReceived) distReceived += b.length;
+    }
     else if (m.t === 'hinit') { hcls = { data: new Uint8Array(m.n * m.C), C: m.C }; hsrc = Array.from({ length: m.sources }, () => ({ ids: new Uint8Array(m.n), bits: new Uint8Array(256) })); hdims = m.dims; hchan = m.chan; }
     else if (m.t === 'harr') { if (hcls) (m.name === 'cls' ? hcls.data : hsrc[+m.name.slice(1)].ids).set(new Uint8Array(m.buf), m.at); }
     else if (m.t === 'cancel') latest = 0;
     else if (m.t === 'scinit') sc = { n: m.n, dims: m.dims, arr: {}, keep: {} }; // PROTOTYPE (selective section, vr-segcut-field.js): its inputs, one slab at a time, then a build; keep: the distance field of P, made at the first build and reused (dropped with sc here)
     else if (m.t === 'scslab') { if (sc) (sc.arr[m.name] || (sc.arr[m.name] = new Uint8Array(sc.n))).set(new Uint8Array(m.buf), m.at); }
     else if (m.t === 'scbuild') {
-      try { const t0 = Date.now(), out = segCutFieldBytes(sc.arr.soft, m.kids ? sc.arr.kids : null, m.chans.map(c => sc.arr['d' + c]), sc.dims, sc.keep); scope.postMessage({ t: 'scfield', id: m.id, buf: out.buffer, ms: Date.now() - t0 }, [out.buffer]); }
+      try {
+        const t0 = Date.now();
+        let out;
+        if (m.resident) {
+          // No retained child: the field is just the min of the other
+          // slots' original distance bytes, identical to a body alpha build.
+          if (m.kids || !dist || distReceived !== dist.length || dist.length !== sc.n * C ||
+              !Array.isArray(m.chans) || m.chans.length > 3 || !m.chans.every(c => Number.isInteger(c) && c >= 0 && c < C)) {
+            throw Error('incomplete shared distance columns');
+          }
+          out = new Uint8Array(sc.n);
+          combinedAlphaRange({ data: dist, C }, m.chans, (1 << m.chans.length) - 1, out, 0, sc.n);
+        } else out = segCutFieldBytes(sc.arr.soft, m.kids ? sc.arr.kids : null, m.chans.map(c => sc.arr['d' + c]), sc.dims, sc.keep);
+        scope.postMessage({ t: 'scfield', id: m.id, buf: out.buffer, ms: Date.now() - t0 }, [out.buffer]);
+      }
       catch (err) { scope.postMessage({ t: 'scerror', id: m.id, message: String(err?.message || err) }); }
     }
     else if (m.t === 'spare') spare = new Uint8Array(m.buf); // the alpha of the last build, back from the main side once uploaded
@@ -76,7 +94,7 @@ const blobWorker = () => {
 // hide = {cls: {data, C} (the classification bytes), rgs: [the results' index, the children's] (RG bytes, G = the hide index; an entry may be null; n731 perf ③: a source may also be one byte a voxel, the body's cut while parts are out)} makes request(m, bits) accept a hidden state (see the top);
 // setHideSources(cls, rgs) replaces them (the child index was rebuilt: what the worker holds and what was built from it are dropped).
 export function createComboRebuild({ dist, chan, dims, data, mask, upload, hide = null, makeWorker = blobWorker, now = () => performance.now(), budgetMs = BUDGET_MS, uploadBytes = UPLOAD_BYTES, slabBytes = SLAB_BYTES, workerFrames = WORKER_FRAMES, hideFrames = HIDE_FRAMES }) {
-  const plane = dims[0] * dims[1], depth = dims[2], n = plane * depth, C = dist.C, chanA = Array.from(chan);
+  const plane = dims[0] * dims[1], depth = dims[2], n = plane * depth, C = dist.C, originalDist = dist.data, chanA = Array.from(chan);
   let content = mask, safe = mask < 0 ? 0 : mask, job = null, seq = 0, wk = null, broken = false, sent = 0, spare = null, hideOut = 0; // hideOut: the id of a build with a hidden state posted to this worker and not answered yet: it computes it in ONE blocking pass (seconds on a headset), so for that job (and one queued behind it) no answer within workerFrames frames is not yet a failure
   let hcls = hide ? hide.cls : null, hrgs = hide ? hide.rgs : null, hidx = [], hfeed = [], hsent = 0, hat = 0, hinit = false; // the hide inputs: what the worker has to be sent, how far it is
   let contentHide = null, wantMask = mask, wgen = 0, scListen = null; // wgen / scListen: PROTOTYPE (selective section) the worker's generation and the cut field's answers (segCutPort)
@@ -184,7 +202,19 @@ export function createComboRebuild({ dist, chan, dims, data, mask, upload, hide 
       return true;
     },
     // PROTOTYPE (selective section): the same worker builds the cut side's field (vr-segcut-field.js createSegCutField's port); listen gets its answers
-    segCutPort(listen) { scListen = listen; return { ready: () => !!ensure(), get gen() { return wgen; }, post: (msg, tr) => { const w = ensure(); if (!w) return false; w.postMessage(msg, tr || []); return true; } }; },
+    segCutPort(listen) {
+      scListen = listen;
+      return {
+        ready: () => !!ensure(),
+        get gen() { return wgen; },
+        // Slab and field messages use the same FIFO. Reusing a different
+        // volume or a partly sent body array would produce wrong jumps.
+        cutReady: (source, voxels) => !!wk && !broken && source === dist &&
+          source.data === originalDist && source.C === C && voxels === n &&
+          originalDist.length === n * C && sent === originalDist.length,
+        post: (msg, tr) => { const w = ensure(); if (!w) return false; w.postMessage(msg, tr || []); return true; },
+      };
+    },
     dispose() { job = null; spare = null; broken = true; try { wk?.terminate(); } catch { /* gone */ } wk = null; },
   };
 }

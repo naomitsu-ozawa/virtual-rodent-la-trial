@@ -48,8 +48,8 @@ import { createSwapGuard, runDataSwap, createUploadQueue, createSettleGate, crea
 import { classifiedAt, marchClassificationHitInfo } from './vr-pick.js?v=20261215-build9022';
 import { VR_TARGET_SIDE, volumeMeta, editDescsOf, regionItemsOf, childItemsOf, classifyStateOf, shownMask as shownMaskOf, shownRegions as shownRegionsOf, shownChildren as shownChildrenOf } from './vr-prep-inputs.js?v=20261215-build9022'; // stage 1 of the sample pairs: what the preparation reads is ONE object (inp); the page's own is pageInputs below
 import { createSkipBuild, createSkipState, skipGrid, skipUsable } from './vr-skip-occupancy.js?v=20261215-build9022'; // the creep-skip occupancy bits of the combined texture (VR max-zoom cost)
-import { createSegCutField } from './vr-segcut-field.js?v=20261215-build9022-fieldfast1'; // PROTOTYPE (selective section): the cut side's field, built in a worker
-import { createComboRebuild } from './vr-combo-rebuild.js?v=20261215-build9022';
+import { createSegCutField } from './vr-segcut-field.js?v=20261215-build9022-warmcut1'; // PROTOTYPE (selective section): the cut side's field, built in a worker
+import { createComboRebuild } from './vr-combo-rebuild.js?v=20261215-build9022-warmcut1';
 import { hideBitsOn, hideBitsSame, hideBitsAny } from './vr-hide-field.js?v=20261215-build9022'; // the distance field of the visible content while a result / child is hidden //: the combined texture rebuilt off the frame when the shown segments change
 import { setBusySlot, reportBusyProgress } from './progress-modal.js?v=20261215-build9022';
 import { tr } from './i18n.js?v=20261215-build9022';
@@ -2375,19 +2375,23 @@ export async function prepareVrGpu(P,mode='vr',settings=loadSettings()){
   // compile every program the session can use: the three volume variants, their offscreen (no blending) copies and the composite
   const u=volumeUniforms(vd,full,settings),dummy=new THREE.Data3DTexture(new Uint8Array(4),1,1,1);dummy.format=THREE.RGBAFormat;dummy.needsUpdate=true;
   u.clsTex.value=dummy;u.cls4Tex.value=dummy;u.editTex.value=dummy;u.distTex.value=dummy;u.regionTex.value=dummy;u.childTex.value=dummy;u.childLut.value=dummyLut();u.childAnyHidden.value=0;
-  const base=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader,fragmentShader,side:THREE.BackSide,toneMapped:false,uniforms:u,defines:definesOfKey(setKeyOf(P))});
+  const own=setKeyOf(P),warmVolume=assets.warmVolume=new Map();
+  const base=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader,fragmentShader,side:THREE.BackSide,toneMapped:false,uniforms:u,defines:definesOfKey(own)});
   base.transparent=false;base.depthWrite=true;base.blending=THREE.CustomBlending;base.blendSrc=THREE.OneFactor;base.blendDst=THREE.OneMinusSrcAlphaFactor;
   const vars=materialVariants(base),keys=four?[...VARIANT_KEYS,...VARIANT_KEYS4]:VARIANT_KEYS;
   const mats=await compileVariantPrograms(renderer,keys.map(k=>vars[k]),keys.map(k=>rayMaterialOf(vars[k])),
    [new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:compositeVertex,fragmentShader:compositeFragment,side:THREE.BackSide,toneMapped:false,depthWrite:true,transparent:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,uniforms:compositeUniforms(vd.halfExt)})]);
+  warmVolume.set(own,[...keys]);
   dummy.dispose();assets.warm=mats; // kept alive so the programs stay cached until the session has its own materials
   // the other program sets (and the four-segment variants) for a data switch inside the session, where compiling would block the main thread (shouldPrecompileSets); their materials stay alive with the others
   assets.warmMore=[];assets.compiledAll=false;
   if(shouldPrecompileSets(renderer,settings)){
-   const own=setKeyOf(P);
    for(const k of [own,own==='-'?'R':'-']){ // the own set (compiled above) and the one a data switch to a data without / with results would need (a data with child segments compiles its set in the swap, before it shows)
     const set=k===own?vars:materialVariants(makeVolumeBase(definesOfKey(k),u)),ks=k===own?(four?[]:VARIANT_KEYS4):[...VARIANT_KEYS,...VARIANT_KEYS4];
-    if(ks.length)assets.warmMore.push(...await compileVariantPrograms(renderer,ks.map(k=>set[k]),ks.map(k=>rayMaterialOf(set[k]))));
+    if(ks.length){
+     assets.warmMore.push(...await compileVariantPrograms(renderer,ks.map(k=>set[k]),ks.map(k=>rayMaterialOf(set[k]))));
+     warmVolume.set(k,[...(warmVolume.get(k)||[]),...ks]);
+    }
    }
    // n731 perf: the VRL_NOHIDE copy of the own set (a set with results / child segments), compiled here too: without a parallel compile the session cannot link it in the background (a link there blocks the frame), so before this it was never drawn
    // on such a device. The session takes these programs from three.js' cache (hideFreeCompile, gpu.nh) and draws them only while nothing is hidden, as with a parallel compile
@@ -5920,7 +5924,8 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   P=await prepareVrData(({phase,done,total})=>{ui.status=L.preparing+(phase==='read'?done+' / '+total:phase);menu.refresh()});
   vd=P.vd;
   if(!running)return;
-  const makeTextures=makeVolumeTextures,allCompiled=!!gpu&&gpu.key===P.key&&!!gpu.compiledAll; // allCompiled: prepareVrGpu compiled every program set (no parallel compile: see shouldPrecompileSets)
+  const makeTextures=makeVolumeTextures,sessionWarmVolume=gpu?.key===P.key?gpu.warmVolume:null;
+  const allCompiled=!!sessionWarmVolume&&!!gpu.compiledAll; // diagnostic: the additional synchronous-device warm-up ran; it does not cover every set
   // a 512³ upload without the page-side preparation runs here, inside the session: say so before the view stalls
   if(!(gpu&&gpu.key===P.key&&gpu.full)){ui.status=L.uploading;menu.refresh();await nextFrames(session);if(!running)return}
   if(gpu&&gpu.key!==P.key){disposeGpuPrepared();}
@@ -6103,7 +6108,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   let unifs=null;
   // one program set per "analysis results present" (VRL_REGIONS is a compile-time define; the shader without it is cheaper, so it is not made unconditional): the base material, its variants and
   // their offscreen copies. The sets share one uniforms object. A set the new data needs and the session has not compiled yet is compiled BEFORE the swap shows it (compileSet, async, volume hidden).
-  const getSet=Pn=>{const k=setKeyOf(Pn);let st=msets.get(k);if(!st){const base=makeVolumeBase(definesOfKey(k),unifs),v=materialVariants(base);st={k,base,variants:v,rays:rayVariantsOf(v),compiled:new Set(allCompiled?[...VARIANT_KEYS,...VARIANT_KEYS4]:[])};msets.set(k,st)}return st};
+  const getSet=Pn=>{const k=setKeyOf(Pn);let st=msets.get(k);if(!st){const base=makeVolumeBase(definesOfKey(k),unifs),v=materialVariants(base);st={k,base,variants:v,rays:rayVariantsOf(v),compiled:new Set(sessionWarmVolume?.get(k)||[])};msets.set(k,st)}return st};
   const adoptSet=st=>{setKey=st.k;material=st.base;variants=st.variants;rayVariants=st.rays;plain=null;if(rayMesh)rayMesh.material=st.rays.full;if(meshObj)meshObj.material=st.base};
   const compileSet=async(Pn,st)=>{
    const keys=(P4(Pn)?[...VARIANT_KEYS,...VARIANT_KEYS4]:VARIANT_KEYS).filter(k=>!st.compiled.has(k));if(!keys.length){if(!parallelCompile(renderer))await hideFreeCompile(st,unifs,P4(Pn),()=>!!running,true);return}
@@ -6166,7 +6171,6 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
     rayMesh=new THREE.Mesh(meshObj.geometry,st.rays.full);
     rayMesh.matrixAutoUpdate=false;rayMesh.matrixWorldAutoUpdate=false;rayMesh.frustumCulled=false;volScene.add(rayMesh);
     adoptSet(st);
-    if(gpu&&gpu.key===P.key)for(const k of (four||allCompiled?[...VARIANT_KEYS,...VARIANT_KEYS4]:VARIANT_KEYS))st.compiled.add(k); // prepareVrGpu compiled these before the session
     partLog.setMeta({prep:{gpu:!!gpu,gpuKey:!!gpu&&gpu.key===P.key,allCompiled:!!allCompiled,set:st.k,compiled:[...st.compiled],par:parallelCompile(renderer),clsBox:!!clsBoxFragment(),box:!!gpuBox}}); // part log header: what the session started with (the page's prepared renderer or not, the body set's compiled variants)
    }else{
     const u=unifs;u.halfExt.value.set(...vd.halfExt);u.calib.value.set(...vd.calibration);u.boxC.value.set(0,0,0);u.boxH.value.set(0,0,0);u.useSkip.value=0;u.skipTex.value=skipDummy();u.distInCls.value=0;u.useDist.value=0;u.useCls.value=0;
@@ -6224,7 +6228,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   // The programs: the set in use (and its VRL_NOHIDE copy where that is what the switch-off state draws, hideFreeOf) + VRL_SEGCUT, compiled in the background when first needed, ONE VARIANT AT A TIME: only the variant
   // the frame draws (variantKey: its direct program and its offscreen copy), when it is first drawn with the cut; another variant (the screenshot's 'full', a 4-slot data set's) is compiled when it is needed (a device without a parallel
   // compile links every program on the GPU thread: all six variants at once held the headset at a few fps for seconds). The screenshot draws the 'full' variant: compiled there, when first taken.
-  const scS={mgr:null,src:null,gen:0,want:'',seq:0,tex:null,texKey:'',upTex:null,upKey:'',t0:0,lastMs:-1,sets:new Map(),ready:null,wasActive:false,cap:-1,skip:null,skipBound:false,mode:''};
+  const scS={mgr:null,src:null,gen:0,want:'',seq:0,tex:null,texKey:'',farFailed:false,upTex:null,upKey:'',t0:0,lastMs:-1,sets:new Map(),ready:null,wasActive:false,cap:-1,skip:null,skipBound:false,mode:''};
   const scUni=u=>{if(!u.segCutMask){u.segPlane={value:new Array(MAX_SECTION_PLANES).fill(0)};u.segKidsAll={value:0};u.segCutMask={value:0};u.segCutKids={value:0};u.segCutField={value:dummyEdit};u.segCutSkip={value:0};u.segCutSkipTex={value:skipDummy()}}};
   const scFixedPlanes=[null,{value:new Int32Array(1)},{value:new Int32Array(2)},{value:new Int32Array(3)},{value:new Int32Array(4)}],scWarm=gpu?.segCutWarm||[];
   const scEnsure=(vk,compile=true,limit=0)=>{
@@ -6262,6 +6266,27 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   };
   const disposeSegCutSkip=()=>{scS.skip?.texture?.dispose();scS.skip=null};
   segCutDispose=()=>{scS.ready=null;scS.mgr?.dispose();scS.mgr=null;scS.src=null;scS.want='';if(scS.upKey)uploadQueue.drop(x=>x===scS.upKey);scS.upTex?.dispose();scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.upKey='';disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};
+  // With neither another visible/planned slot nor children, the worker's
+  // seed-free field is 255 at every voxel. The shader samples normalized
+  // coordinates, so the same constant needs only one R8 texel.
+  const segCutFarOnly=(kids,other)=>{
+   if(kids||other||scS.farFailed)return false;
+   if(scS.texKey==='constant255'&&scS.tex)return true;
+   let tex=null;
+   try{
+    tex=new THREE.Data3DTexture(Uint8Array.of(255),1,1,1);
+    tex.format=THREE.RedFormat;tex.type=THREE.UnsignedByteType;
+    tex.minFilter=tex.magFilter=THREE.LinearFilter;
+    tex.wrapS=tex.wrapT=tex.wrapR=THREE.ClampToEdgeWrapping;
+    tex.unpackAlignment=1;tex.generateMipmaps=false;tex.needsUpdate=true;renderer.initTexture(tex);
+   }catch{
+    tex?.dispose();scS.farFailed=true;return false;
+   }
+   // Drop any obsolete upload/worker/skip state before publishing the tiny
+   // field. The normal completion callback already checks upTex identity.
+   segCutDispose();scS.tex=tex;scS.want=scS.texKey='constant255';scS.lastMs=-1;
+   return true;
+  };
   segCutTick=()=>{
    const u=material?.uniforms;if(!u)return;
    let vis=0;for(let i=0;i<4;i++)if(u.segA.value[i].w>0.5)vis|=1<<i; // the slots the shader draws this frame
@@ -6278,32 +6303,35 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
     else if(!t||!(u.distInCls.value>0)||!(u.useCls.value>0)||!P?.cls||!P?.dist)why=ja?'この表示では使えません（距離場なし）':'not with this display (no distance field)';
     else if(P.cls.data.length!==t.dims[0]*t.dims[1]*t.dims[2]*P.cls.C)why=ja?'使えません（格子が合いません）':'grid mismatch';
     if(!why&&slot>=0){
-     if(!scS.mgr||scS.src.cls!==P.cls||scS.src.dist!==P.dist||scS.src.kids!==kids||scS.src.slot!==slot||scS.src.dims!==t.dims||scS.src.rb!==t.rb){
-      segCutDispose();scS.gen++;scS.mgr=createSegCutField({cls:P.cls,dist:P.dist,chan:P.cls.chan,slot,kidsRg:kids,dims:t.dims,port:getRb(t).segCutPort(m=>scS.mgr?.answer(m))});scS.src={cls:P.cls,dist:P.dist,kids,slot,dims:t.dims,rb:t.rb}}
      // the other slots of the field = those drawn now AND those about to be drawn (shown, not yet in the combined texture's safe mask): built once for the shown set, not again when the combined texture's rebuild adds a shown slot
      // (a field of more slots only shortens jumps on the cut side: never a missed sample)
      let soon=0;{const sm=shownMask();for(let s=0;s<4;s++){const k=slotKeys[s];if(((sm>>s)&1)&&segAvail(segmentState[k])&&segMode[k]!==2)soon|=1<<s}}
-     const other=(vis|soon)&~(1<<slot)&15,key=scS.gen+'|'+other;
-     if(key!==scS.want){scS.want=key;scS.t0=performance.now();scS.mgr.request(other);partLogEv('segCutField','start slot='+slot+' others='+other+' kids='+(scS.mgr.kids?1:0)+' dims='+t.dims.join('x'))}
-     const r=scS.mgr.tick();
-     if(r){
-      if(scS.upKey)uploadQueue.drop(x=>x===scS.upKey);scS.upTex?.dispose();
-      const k='segCut'+(++scS.seq),tex=slicedTexture(k,r.bytes,t.dims,1,THREE.RedFormat,THREE.UnsignedByteType,THREE.LinearFilter,[]),kk=scS.want,t0=scS.t0,tu=performance.now();
-      tex.wrapS=tex.wrapT=tex.wrapR=THREE.ClampToEdgeWrapping;scS.upTex=tex;scS.upKey=k;
-      disposeSegCutSkip();
-      // With no child index a sample of the cut slot cannot hit on the cut side. A bit proves that
-      // every other shown slot is outside and the cut field would take a single step.
-      if(!kids&&t.combo)scS.skip={field:tex,mask:r.mask,job:createSkipBuild({data:t.combo.image.data,cls4:t.cls4?.image?.data,dims:t.dims,chan:P.cls.chan,mask:r.mask,distance:r.bytes}),texture:null};
-      uploadQueue.whenDone(k).then(ok=>{if(!ok||scS.upTex!==tex)return;scS.tex?.dispose();scS.tex=tex;scS.texKey=kk;scS.upTex=null;scS.upKey='';const tn=performance.now();scS.lastMs=tn-t0;
-       partLogEv('segCutField','done total='+Math.round(tn-t0)+'ms worker='+Math.round(r.workerMs)+'ms toWorker='+Math.round(r.totalMs-r.workerMs)+'ms upload='+Math.round(tn-tu)+'ms')},err=>{console.warn('[VR] selective section field upload:',err)});
+     const other=(vis|soon)&~(1<<slot)&15;
+     if(!segCutFarOnly(kids,other)){
+      if(!scS.mgr||scS.src.cls!==P.cls||scS.src.dist!==P.dist||scS.src.kids!==kids||scS.src.slot!==slot||scS.src.dims!==t.dims||scS.src.rb!==t.rb){
+       segCutDispose();scS.gen++;scS.mgr=createSegCutField({cls:P.cls,dist:P.dist,chan:P.cls.chan,slot,kidsRg:kids,dims:t.dims,port:getRb(t).segCutPort(m=>scS.mgr?.answer(m))});scS.src={cls:P.cls,dist:P.dist,kids,slot,dims:t.dims,rb:t.rb}}
+      const key=scS.gen+'|'+other;
+      if(key!==scS.want){scS.want=key;scS.t0=performance.now();scS.mgr.request(other);partLogEv('segCutField','start slot='+slot+' others='+other+' kids='+(scS.mgr.kids?1:0)+' dims='+t.dims.join('x'))}
+      const r=scS.mgr.tick();
+      if(r){
+       if(scS.upKey)uploadQueue.drop(x=>x===scS.upKey);scS.upTex?.dispose();
+       const k='segCut'+(++scS.seq),tex=slicedTexture(k,r.bytes,t.dims,1,THREE.RedFormat,THREE.UnsignedByteType,THREE.LinearFilter,[]),kk=scS.want,t0=scS.t0,tu=performance.now();
+       tex.wrapS=tex.wrapT=tex.wrapR=THREE.ClampToEdgeWrapping;scS.upTex=tex;scS.upKey=k;
+       disposeSegCutSkip();
+       // With no child index a sample of the cut slot cannot hit on the cut side. A bit proves that
+       // every other shown slot is outside and the cut field would take a single step.
+       if(!kids&&t.combo)scS.skip={field:tex,mask:r.mask,job:createSkipBuild({data:t.combo.image.data,cls4:t.cls4?.image?.data,dims:t.dims,chan:P.cls.chan,mask:r.mask,distance:r.bytes}),texture:null};
+       uploadQueue.whenDone(k).then(ok=>{if(!ok||scS.upTex!==tex)return;scS.tex?.dispose();scS.tex=tex;scS.texKey=kk;scS.upTex=null;scS.upKey='';const tn=performance.now();scS.lastMs=tn-t0;
+        partLogEv('segCutField','done total='+Math.round(tn-t0)+'ms worker='+Math.round(r.workerMs)+'ms toWorker='+Math.round(r.totalMs-r.workerMs)+'ms upload='+Math.round(tn-tu)+'ms')},err=>{console.warn('[VR] selective section field upload:',err)});
+      }
+      const skip=scS.skip;
+      if(skip?.job&&skip.field===scS.tex&&scS.texKey===key&&(settings.skipDiag|0)!==0&&skip.job.tick(1.5)){
+       skip.texture=makeSkipTexture(skip.job.bits,skipGrid(t.dims));skip.job=null;
+      }
+      const st=scS.mgr.state;
+      if(st==='error')why=ja?'使えません（場の作成に失敗）':'failed to build the field';
+      else if(!(scS.tex&&scS.texKey===scS.want))why=ja?(scS.upTex?'準備中：場をGPUへ転送中':st==='feeding'?'準備中：場の入力を送っています '+Math.floor(scS.mgr.fed*10)*10+'%':'準備中：場を作っています'):'preparing the field';
      }
-     const skip=scS.skip;
-     if(skip?.job&&skip.field===scS.tex&&scS.texKey===key&&(settings.skipDiag|0)!==0&&skip.job.tick(1.5)){
-      skip.texture=makeSkipTexture(skip.job.bits,skipGrid(t.dims));skip.job=null;
-     }
-     const st=scS.mgr.state;
-     if(st==='error')why=ja?'使えません（場の作成に失敗）':'failed to build the field';
-     else if(!(scS.tex&&scS.texKey===scS.want))why=ja?(scS.upTex?'準備中：場をGPUへ転送中':st==='feeding'?'準備中：場の入力を送っています '+Math.floor(scS.mgr.fed*10)*10+'%':'準備中：場を作っています'):'preparing the field';
     }
     // Fixed programs require one active preset cut per uniform entry.
     const count=u.planeCount.value;
