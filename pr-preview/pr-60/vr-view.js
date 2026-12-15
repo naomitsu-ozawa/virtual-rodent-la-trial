@@ -4932,8 +4932,8 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   console.log('[VR bench]',head,lines);
   ui.benchLine=lines.join(' | ');menu.refresh();
  };
- const applyQuality=()=>{
-  if(material){aq.setFloor(autoFloor(settings.autoMin));aq.setBaseStep(settings.quality|0);material.uniforms.stepSize.value=stepFor(VRES[settings.vres]?settings.quality:aq.stepIdx);material.uniforms.diag.value=settings.diag|0;material.uniforms.refine.value=settings.refine|0;useData(settings.data|0)}
+ const applyQuality=(viewOnly=false)=>{
+  if(material){aq.setFloor(autoFloor(settings.autoMin));aq.setBaseStep(settings.quality|0);material.uniforms.stepSize.value=stepFor(VRES[settings.vres]?settings.quality:aq.stepIdx);material.uniforms.diag.value=settings.diag|0;material.uniforms.refine.value=settings.refine|0;useData(settings.data|0,viewOnly)}
   renderer.xr.setFoveation?.(FOVEATION[settings.foveation]??1);
   partLogEv('xrQuality','dataReady='+Number(!!material)+' foveation='+settings.foveation);
   saveSettings(settings);frames=0;fpsAt=performance.now();
@@ -5149,13 +5149,13 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
     btn(800,y0+520,70,'−',false,()=>nudge(-STEP_PRESS),{size:30,hold:d=>nudge(-d)});btn(890,y0+520,70,'＋',false,()=>nudge(STEP_PRESS),{size:30,hold:nudge});
     label(X,y0+618,L.airHelp,{size:24,color:'#9fb3c3'})}
   }else if(ui.tab===3){
-   choice(y0,L.r,VRES.map((r,i)=>({label:r?Math.round(r*100)+'%':L.auto,value:i})),settings.vres,v=>{settings.vres=v;applyQuality()});
-   choice(y0+90,L.am,L.amv.map((t,i)=>({label:t,value:i})),settings.autoMin|0,v=>{settings.autoMin=v;applyQuality()});
+   choice(y0,L.r,VRES.map((r,i)=>({label:r?Math.round(r*100)+'%':L.auto,value:i})),settings.vres,v=>{settings.vres=v;applyQuality(true)});
+   choice(y0+90,L.am,L.amv.map((t,i)=>({label:t,value:i})),settings.autoMin|0,v=>{settings.autoMin=v;applyQuality(true)});
    choice(y0+180,L.dt,[{label:'256³',value:1},{label:'512³',value:0}],settings.data,v=>{settings.data=v;applyQuality()});
-   choice(y0+270,L.q,L.qv.map((t,i)=>({label:t,value:i})),settings.quality,v=>{settings.quality=v;applyQuality()});
-   choice(y0+360,L.f,L.fv.map((t,i)=>({label:t,value:i})),settings.foveation,v=>{settings.foveation=v;applyQuality()});
+   choice(y0+270,L.q,L.qv.map((t,i)=>({label:t,value:i})),settings.quality,v=>{settings.quality=v;applyQuality(true)});
+   choice(y0+360,L.f,L.fv.map((t,i)=>({label:t,value:i})),settings.foveation,v=>{settings.foveation=v;applyQuality(true)});
    if(rates.length>1)choice(y0+450,xrTiming.deviceRate?(ja?'端末標準':'Device default'):L.hz,rates.slice(0,4).map((r,i)=>({label:r+' Hz',value:i})),xrTiming.deviceRate?rates.indexOf(session.frameRate):settings.rate,v=>{settings.rate=v;saveSettings(settings);void xrTiming.request(settings.rate,'menu')});
-   choice(y0+540,L.stp,STEP_CHOICES.map((c,i)=>({label:c===1?'1.0':String(c),value:i})),stepSel,v=>{stepSel=v;applyQuality()}); // the base ray-march step in voxels, switched live (a uniform: stepFor), not saved: every session starts at 1.5 (STEP_CHOICES[3])
+   choice(y0+540,L.stp,STEP_CHOICES.map((c,i)=>({label:c===1?'1.0':String(c),value:i})),stepSel,v=>{stepSel=v;applyQuality(true)}); // the base ray-march step in voxels, switched live (a uniform: stepFor), not saved: every session starts at 1.5 (STEP_CHOICES[3])
    if(ui.qualityLine)label(X,y0+825,ui.qualityLine,{size:24,color:'#cfe3f0'}); // what is drawn now (data-resolution cap)
    // in-VR benchmark (numbers need not be read off the headset one by one)
    btn(X,y0+640,460,L.bench,bench.active,()=>startBench(),{size:28});btn(X+480,y0+640,440,L.anBench,anBench.active,()=>startAnBench(),{size:28});if(ui.benchLine)label(X,y0+740,ui.benchLine,{size:26,color:'#9fb3c3'});label(X,y0+780,L.benchHelp,{size:22,color:'#9fb3c3'});
@@ -6027,8 +6027,20 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   // segments it was built for), the slice part from the slab maxima of vd (cbSliceIdx, built here once: one pass over the bricks)
   let cbGrid=null,cbOff=null,cbSegOk=false,cbSl=null,cbAir=NaN,cbDirty=true;const cbKey=new Float64Array(KEY_LEN).fill(NaN),cbSegs=[{},{},{},{}],cbShownSegs=[{},{},{},{}],
    cbSegLo=new Float64Array(3),cbSegHi=new Float64Array(3),cbSliLo=new Float64Array(3),cbSliHi=new Float64Array(3),cbLo=new Float64Array(3),cbHi=new Float64Array(3),cbOut={c:[0,0,0],h:[0,0,0]};
+  // Only a completed full-box result is reusable here: a narrower box
+  // changes the march and render scale during the old full-box fallback.
+  let cbSource=null,cbResume=null;
+  const cbDrop=()=>{cbKey.fill(NaN);cbSegOk=false;cbSource=null;cbResume=null};
+  const cbInputs=()=>[P,cbGrid,cbGrid.bricks,cbGrid.dims,...cbGrid.dims,cbGrid.brickDims,...(cbGrid.brickDims||[]),vd,...vd.halfExt,cbSliceIdx];
+  const cbTexKeys=['vol','bricks','sliceVol','clsTex','cls4Tex','distTex','editTex','regionTex','childTex','skipTex','segCutField','segCutSkipTex'];
+  const cbSame=(a,b)=>a!==null&&a.length===b.length&&a.every((v,i)=>v===b[i]);
+  const cbZero=v=>v.x===0&&v.y===0&&v.z===0;
   // 512 / 256 data (256 made on first use, kept for the session)
-  useData=i=>{
+  useData=(i,viewOnly=false)=>{
+   const u=material.uniforms,keep=viewOnly&&!parts.length&&!pair?.on&&!ui.swapBusy&&segCut.active&&cbOff===false&&
+    !cbDirty&&cbSegOk&&cbScan.done&&cbZero(u.boxC.value)&&cbZero(u.boxH.value)&&
+    cbSegLo.every((v,i)=>v<=0&&cbSegHi[i]>=1); // the segments alone fill the proxy, independently of later CT visibility
+   const saved=keep?cbTexKeys.map(k=>u[k]?.value):null;
    if(parts.length)partLogEv('useData','data='+i+' (the parts\' baked bytes are dropped)');partBakeDrop(); // n734: another grid / texture: the baked bytes are those of the old one
    const wantHalf=!!P.half&&(i===1||!fullReady),t=wantHalf?(half||=makeTextures(P.half)):full; // until the 512 grid is in the GPU (a switch shows the 256 grid first) the 256 grid is used whatever the setting says
    material.uniforms.sliceVol.value=fullReady&&full.v?full.v:dummyEdit;
@@ -6036,7 +6048,11 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    const thinGrid=(P.half||vd).dims.join()===t.dims.join()&&P.thin&&P.thin.length&&t.src&&t.b;
    if((settings.clsDiag|0)&&thinGrid&&!t.vThin){const tv=makeVolumeTextures({data:thinHuData(t.src,t.dims,P.thin,vd.calibration),dims:t.dims,bricks:t.b.image.data,brickDims:t.brickDims});t.vThin=tv.v;tv.b.dispose();renderer.initTexture(t.vThin)}
    material.uniforms.vol.value=(settings.clsDiag|0)&&t.vThin?t.vThin:t.v; /* the cross-sections never read the 256 grid */material.uniforms.bricks.value=t.b;material.uniforms.texDims.value.set(...t.dims);material.uniforms.brickDims.value.set(...t.brickDims);
-   info=t.dims.join('×')+(vd.filtered?L.filtered:'');cbGrid=wantHalf?P.half:vd;cbKey.fill(NaN);cbSegOk=false; // the content box follows the grid in use (564: the old grid's box is dropped)
+   info=t.dims.join('×')+(vd.filtered?L.filtered:'');
+   const grid=wantHalf?P.half:vd;
+   if(saved&&grid===cbGrid&&cbSame(cbSource,cbInputs()))cbResume={u,saved,a:planes[0]?.target,b:planes[1]?.target};
+   else cbDrop(); // real data/grid changes keep the original invalidation
+   cbGrid=grid;
    // classification only on grids of at most 256 (512³ × 4 bytes is too big);
    // built on first use from this grid's data and the processing mask
    if(P.cls&&(P.half||vd).dims.join()===t.dims.join()&&!t.cls)t.cls=clsTexture(t); // n731: not only <= 256 (see prepareVrGpu), and not switched off by the diagnostic switch (the thin structures are in it)
@@ -6166,10 +6182,19 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   // data count even when the shader's are off (editDiag 2 with the classification: its bytes keep the mask) - maskAny, conservative
   refreshContentBox=()=>{
    if(!material)return;const u=material.uniforms,off=(settings.boxDiag|0)===1||!cbGrid;
-   if(off!==cbOff){cbOff=off;cbDirty=true;cbKey.fill(NaN);cbSegOk=false;cbSl=null}
+   if(off!==cbOff){cbOff=off;cbDirty=true;cbDrop();cbSl=null}
    if(!off){
     const segs=segsFromUniforms(u.segA.value,u.editMaskOnly.value,cbSegs,editActive?(P.edit.maskOnly|0):0),slices=u.planeCount.value>0&&u.sliceOpacity.value>0,air=slices?+u.sliceAir.value:0;
-    if(contentKeyChanged(cbKey,segs,cbGrid.dims)){if(cbSegOk&&!segsSubset(segs,cbShownSegs))cbSegOk=false;segScanStart(cbScan,cbGrid,segs);cbDirty=true}
+    let changed=contentKeyChanged(cbKey,segs,cbGrid.dims);
+    if(cbResume){
+     const same=!changed&&slices===cbSl&&air===cbAir&&u===cbResume.u&&cbZero(u.boxC.value)&&cbZero(u.boxH.value)&&
+      u.planeCount.value===2&&u.planeCut.value===3&&cbResume.a?.kind==='preset'&&cbResume.b?.kind==='preset'&&
+      planes[0]?.target===cbResume.a&&planes[1]?.target===cbResume.b&&!parts.length&&!pair?.on&&!ui.swapBusy&&!comboT?.rb?.busy&&cbSame(cbSource,cbInputs())&&
+      cbTexKeys.every((k,i)=>u[k]?.value===cbResume.saved[i]);
+     cbResume=null;
+     if(!same){cbDrop();contentKeyChanged(cbKey,segs,cbGrid.dims);changed=true}
+    }
+    if(changed){if(cbSegOk&&!segsSubset(segs,cbShownSegs))cbSegOk=false;cbSource=cbInputs();segScanStart(cbScan,cbGrid,segs);cbDirty=true}
     if(!cbScan.done&&segScanStep(cbScan)){
      if(cbScan.count>=0){cbSegLo.set(cbScan.lo);cbSegHi.set(cbScan.hi);cbStat.segBricks=cbScan.count;for(let s=0;s<4;s++)Object.assign(cbShownSegs[s],cbScan.segs[s]);cbSegOk=true}else cbSegOk=false;
      cbStat.ms=+cbScan.ms.toFixed(2);cbStat.frames=cbScan.frames;cbStat.bricks=cbScan.n;cbDirty=true}
@@ -6235,7 +6260,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    // classification texture from the prepared bytes (only on the ≤256 grid)
    // classification bytes for the laser's volume hit (the ≤256 grid they were built on)
    volPick=P.cls?{cls:P.cls,dims:(P.half||vd).dims,halfExt:vd.halfExt,rg:P.region?.rg&&P.region.dims.join()===(P.half||vd).dims.join()?P.region.rg:null}:null;regionList=P.region?.list||[];evLabels=TRIGGER_AT_START==='label';initialVrModes(); // the data of this session is known: the trigger starts in point mode again (also when a level / dataset was changed since the page loaded)
-   cbGrid=null;cbOff=null;cbSegOk=false;cbSl=null;cbAir=NaN;cbDirty=true;cbKey.fill(NaN);cbScan=createSegScan();cbSliceIdx=sliceIndex(vd);
+   cbGrid=null;cbOff=null;cbSl=null;cbAir=NaN;cbDirty=true;cbDrop();cbScan=createSegScan();cbSliceIdx=sliceIndex(vd);
    full=assets.full;half=assets.half;fullReady=assets.fullReady!==false;volTex=full.v;brickTex=full.b;
    childList=P.child?.list||[];four=P4(P);editTex=assets.edit;editActive=P.edit.active;regionTex=assets.region;childTex=assets.child||null;
    comboT=null;comboMask=-1;
@@ -6285,7 +6310,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    comboTs.forEach(t=>{t.rb?.dispose();t.rb=null});comboTs.length=0;
    volTex?.dispose();brickTex?.dispose();disposeExtra();editTex?.dispose();regionTex?.dispose();childTex?.dispose();
    for(const t of swapMade)t.dispose();swapMade.length=0;
-   volTex=null;brickTex=null;full=null;half=null;editTex=null;regionTex=null;childTex=null;comboT=null;comboMask=-1;P=null;vd=null;cbSliceIdx=null;cbScan=createSegScan();
+   volTex=null;brickTex=null;full=null;half=null;editTex=null;regionTex=null;childTex=null;comboT=null;comboMask=-1;P=null;vd=null;cbSliceIdx=null;cbDrop();cbScan=createSegScan();
    gpu=null; // the page-prepared assets (they hold the arrays of the first data) are not needed any more
    dropWarmRefs();
   };
