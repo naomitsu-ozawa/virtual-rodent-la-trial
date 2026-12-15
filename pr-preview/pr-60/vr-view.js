@@ -5673,18 +5673,19 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   // the centre rect (about +-30 deg) is drawn at f and the whole eye at f x FOVEA_K (周辺の簡略化: なし 1 / 中 0.75 / 強 0.5) into a second target
   const kF=FOVEA_K[settings.foveation|0]??1,wasFov=rs.per<1;
   const canSplit=f<1&&kF<1&&!benchOn&&!!xrCam&&xrCam.cameras.length>0&&xrCam.cameras.length<=2;
-  let fovRaw=canSplit&&foveaWorth(rs.outside,rs.cover,kF,wasFov,rs.ring);
+  let fovWorthNow=canSplit&&foveaWorth(rs.outside,rs.cover,kF,wasFov,rs.ring);
   // For a single volume also count the margins needed for bilinear sampling.
   // Pairs and detached parts still use the sum of all projected boxes.
   const soloBox=f<1&&material?.uniforms.boxH.value.x>0&&!(pair&&pair.on)&&!parts.some(q=>q.on);
-  if(fovRaw&&soloBox)fovRaw=foveaPixelSaving(drawRects,xrCam.cameras,rsEyes,rsFov,f,kF)>foveaThreshold(wasFov);
+  if(fovWorthNow&&soloBox)fovWorthNow=foveaPixelSaving(drawRects,xrCam.cameras,rsEyes,rsFov,f,kF)>foveaThreshold(wasFov);
   const xrTarget=mesh?renderer.getRenderTarget():null,w=xrTarget?.width||1,h=xrTarget?.height||1;
   // Keep healthy targets warm at their largest size; no status query or allocation on a reused size.
   if(xrTarget)ensureLowTargets(w,h);
-  const fov=fovGuard.step(fovRaw&&!!lowTarget&&!!periTarget,nowG),fp=fov?f*kF:f;
+  const fovRaw=fovWorthNow&&!!lowTarget&&!!periTarget;
+  const fov=fovGuard.step(fovRaw,nowG),fp=fov?f*kF:f;
   if(fov!==wasFov)partLogEv('foveation','on='+Number(fov)+' scale='+f.toFixed(3)+' k='+kF+' cover='+Math.round(rs.cover)+' outside='+Math.round(rs.outside)+' ring='+Math.round(rs.ring));
   rs.eff=mesh&&!lowTarget?1:f;rs.per=fov?kF:1;
-  {const nF=scaleGuard.freezes+fovGuard.freezes+variantGuard.freezes;if(nF>guardFreezes){guardFreezes=nF;console.warn('VR flicker guard: a drawing choice alternated too fast and is held',{f:fRaw,fov:fovRaw})}}
+  {const nF=scaleGuard.freezes+fovGuard.freezes+variantGuard.freezes;if(nF>guardFreezes){guardFreezes=nF;console.warn('VR flicker guard: a drawing choice alternated too fast and is held',{f:fRaw,fov:fovWorthNow})}}
   if(mesh){
    let drawnCutLimit=-1;
    const vk=benchOn?variantKey():variantGuard.step(variantKey(),nowG); // flicker guard: a variant flapping is drawn with 'full' (every state correct) for a while
