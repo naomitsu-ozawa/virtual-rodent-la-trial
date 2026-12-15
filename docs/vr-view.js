@@ -5399,6 +5399,44 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  // render-scale state (vr-render-scale.js), preallocated: cap = data-resolution cap, cover = covered px (both eyes), ppv / ppvFar = screen px per voxel
  // (centre / far corner, smaller eye), eff = the volume scale in use, per = periphery factor of the offscreen foveation (1 = off)
  const drawRects=new Int32Array(16);
+ // Reuse Three's ordinary same-material submission within one eye. The
+ // boxes borrow the volume geometry and shader; only each scissor differs.
+ let ringScene=null;
+ const ringScissor=new THREE.Vector4();
+ const submitRing=(target,sub,n)=>{
+  if(!ringScene){
+   const ringBatchScene=new THREE.Scene();ringBatchScene.matrixWorldAutoUpdate=false;
+   for(let j=0;j<16;j+=4){
+    const q=new THREE.Mesh(rayMesh.geometry,rayMesh.material);
+    q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.frustumCulled=false;q.renderOrder=j;
+    if(j)q.onBeforeRender=r=>{
+     const t=r.getRenderTarget();
+     t.scissor.fromArray(drawRects,j);r.setScissor(t.scissor);
+    };
+    ringBatchScene.add(q);
+   }
+   ringScene=ringBatchScene;
+  }
+  const batch=ringScene;
+  try{
+   for(let j=0;j<4;j++){
+    const q=batch.children[j];q.visible=j*4<n;
+    q.geometry=rayMesh.geometry;q.material=rayMesh.material;q.layers.mask=rayMesh.layers.mask;q.matrixWorld.copy(rayMesh.matrixWorld);
+   }
+   target.scissor.fromArray(drawRects);
+   renderer.getScissor(ringScissor);
+   renderer.setRenderTarget(target);
+   try{renderer.render(batch,sub)}
+   finally{
+    // setScissor also writes the default logical rectangle. Restore both
+    // that and the last target's physical rectangle, including on errors.
+    try{renderer.setScissor(ringScissor)}finally{renderer.setRenderTarget(target)}
+   }
+  }finally{
+   // Relinquish borrowed references even if setup or restoration throws.
+   for(const q of batch.children){q.material=null;q.geometry=null}
+  }
+ };
  const rs={cap:1,cover:0,outside:0,ring:0,ppv:0,ppvFar:0,eff:1,per:1,split:1e9,low:false,w:0,h:0,eyes:0},rsHalf=[1,1,1],rsDims=[1,1,1],rsEyes=[{},{}],rsBoxV={c:[0,0,0],h:[1,1,1]},rsEyes2=[{},{}],rsBoxV2={c:[0,0,0],h:[1,1,1]},rsHalf2=[1,1,1],rsDims2=[1,1,1],cmpHalf=[1,1,1],rsAcc={cover:0,outside:0,ring:0,need:0},rsFov=[[0,0,0,0,1],[0,0,0,0,1]];
  const qualityReadout=()=>(ja?'描画中: ':'drawing: ')+qualityText({auto:!VRES[settings.vres],modeF:VRES[settings.vres]||aq.level,eff:rs.eff,periphery:rs.per},ja)+(rs.cover>0&&Number.isFinite(rs.ppv)?(ja?' · 1ボクセル ':' · voxel ')+rs.ppv.toFixed(1)+' px':'');
  const PERI_MAX=Math.max(...FOVEA_K.filter(k=>k<1)),INV_ATT=[gl.COLOR_ATTACHMENT0,gl.DEPTH_ATTACHMENT];
@@ -5877,6 +5915,16 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
        }
        if(reuse&&!shared&&x>=0&&y>=0&&x+target.viewport.z<=cw&&y+target.viewport.w<=ch)renderer.autoClear=false;
        try{
+        // Only a pre-cleared solo peripheral view with two active presets.
+        // setScissor takes logical pixels while target.scissor takes physical pixels.
+        if(peripheral&&n>=12&&reuse&&!renderer.autoClear&&renderer.getPixelRatio()===1&&
+           !benchOn&&!ui.swapBusy&&!diagAn.noRegion&&rayMesh.visible&&volScene.children[0]===rayMesh&&
+           rayMesh.material.visible&&rayMesh.layers.test(sub.layers)&&!sub.isArrayCamera&&
+           rayMesh.material.defines?.VRL_SEGCUT!==undefined&&lu.planeCount.value===2&&
+           lu.segPlane.value[0]>=1&&lu.segPlane.value[0]<=4&&lu.segPlane.value[1]>=1&&lu.segPlane.value[1]<=4){
+         if(ctScissor&&i===0)for(let j=0;j<n;j+=4)firstRight=Math.max(firstRight,drawRects[j]+drawRects[j+2]);
+         submitRing(target,sub,n);continue;
+        }
         for(let j=0;j<n;j+=4){
          if(ctScissor&&i===0)firstRight=Math.max(firstRight,drawRects[j]+drawRects[j+2]);
          target.scissor.set(drawRects[j],drawRects[j+1],drawRects[j+2],drawRects[j+3]);
@@ -5991,7 +6039,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    for(const k in sums){sums[k]=0;counts[k]=0}
   }
  });
- const cleanup=()=>{try{ltObs?.disconnect()}catch{}document.removeEventListener('visibilitychange',partCutVis);try{session.removeEventListener('visibilitychange',partCutVis)}catch{}stopPair();pairHost=null;try{tutVr?.dispose()}catch(e){console.warn('[tutorial] dispose',e)}for(const g of [glowHelp,glowMenu]){try{g.geometry.dispose();g.material.dispose()}catch{}}try{ctlHints.dispose();edgeArrow.dispose();boardArrow.dispose()}catch(e){console.warn('[tutorial] 3D guides dispose',e)}
+ const cleanup=()=>{ringScene=null;try{ltObs?.disconnect()}catch{}document.removeEventListener('visibilitychange',partCutVis);try{session.removeEventListener('visibilitychange',partCutVis)}catch{}stopPair();pairHost=null;try{tutVr?.dispose()}catch(e){console.warn('[tutorial] dispose',e)}for(const g of [glowHelp,glowMenu]){try{g.geometry.dispose();g.material.dispose()}catch{}}try{ctlHints.dispose();edgeArrow.dispose();boardArrow.dispose()}catch(e){console.warn('[tutorial] 3D guides dispose',e)}
   partDispose();renderer.setAnimationLoop(null);if(probeReq){const q=probeReq;probeReq=null;q.res(null)}selfCheck.dispose(); // a pending self-check probe resolves (no frame will serve it) //: unwinds a running scenario, shows the result panel on the page
   segCutDispose(); // PROTOTYPE (selective section): its field
   vrCacheNotify=null;vrSaveGate.frame.live=false;vrSaveGate.frame.fast=0;vrSaveGate.frame.slow=0;vrHold(false);swapGuard.cancel();abortVrPrepare();uploadQueue.clear();frameGaps.stop();for(const t of swapMade)t.dispose();swapMade.length=0;loadBoard.dispose();sliceToast.dispose();probeTarget.dispose();volTex?.dispose();brickTex?.dispose();comboT?.combo?.dispose();comboTs.forEach(t=>{t.rb.dispose();t.rb=null});comboTs.length=0;disposeExtra();disposeEdits();for(const st of msets.values()){Object.values(st.variants).forEach(m=>m.dispose());Object.values(st.rays).forEach(m=>m.dispose())}gpuWarm.forEach(m=>m.dispose());compMaterial?.dispose();lowTarget?.dispose();periTarget?.dispose();limTarget?.dispose();limPeri?.dispose();mesh?.geometry.dispose();scaleTag.dispose();menu.dispose();help.dispose();ev?.dispose();unsubHist();unsubLabelHist();labelHist.dispose();hist.dispose();shadeAuto.reset();shadeHist.dispose();unsubShade();unsubRegionVis();unsubRegionHid();unsubLook();unsubShadeKids();clearTimeout(childSyncTimer);regionLut.dispose();childLutTex?.dispose();badge.userData.dispose();
@@ -6292,6 +6340,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   };
   // the volume goes out of the scene and everything that was tied to the old data is let go of: the state of the session is that of "no data yet" (every use of mesh / material / vrHalfExt / volPick is guarded)
   const unbindData=()=>{
+   ringScene=null; // Drop the old scene key as well: Three's render list caches the material and geometry separately.
    partRestoreAll(); // an earlier change
    if(meshObj?.parent)meshObj.parent.remove(meshObj);
    mesh=null;material=null;
