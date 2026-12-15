@@ -42,8 +42,8 @@ import { WHEEL_ITEMS, DEFAULT_WHEEL, normalizeWheelItems, migrateWheelSectionFli
 import { getComments, getMarkersShown, onCommentsChange, commentMatchesSeries, commentTarget, removeComment, restoreComment, updateCommentPosition, updateCommentText, updateCommentColor } from './comments.js?v=20261215-build9022';
 import { POINT_PALETTE, pointColor, normalizeColor } from './point-colors.js?v=20261215-build9022';
 import { combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261215-build9022';
-export { WebGlVolumeRenderer, webglVolumeEnabled } from './webgl-volume.js?v=20261215-build9022-pagebody1'; // the page's WebGL volume (no WebGPU) is handed to app.js through this module's existing lazy load
-import { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep.js?v=20261215-build9022-coldscan1'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker
+export { WebGlVolumeRenderer, webglVolumeEnabled } from './webgl-volume.js?v=20261215-build9022-pagebricks1'; // the page's WebGL volume (no WebGPU) is handed to app.js through this module's existing lazy load
+import { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep.js?v=20261215-build9022-pagebricks1'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker
 import { createSwapGuard, runDataSwap, createUploadQueue, createSettleGate, createFrameGapMonitor, swapPlan, SWAP_STAGES, SETTLE_TIMEOUT_MS, LOAD_TIMEOUT_MS, CACHE_READ_TIMEOUT_MS, VR_STORE_FLUSH_MS, saveShouldWait, withTimeout } from './vr-data-switch.js?v=20261215-build9022'; // switching the data inside a running session
 import { classifiedAt, marchClassificationHitInfo } from './vr-pick.js?v=20261215-build9022';
 import { VR_TARGET_SIDE, volumeMeta, editDescsOf, regionItemsOf, childItemsOf, classifyStateOf, shownMask as shownMaskOf, shownRegions as shownRegionsOf, shownChildren as shownChildrenOf } from './vr-prep-inputs.js?v=20261215-build9022'; // stage 1 of the sample pairs: what the preparation reads is ONE object (inp); the page's own is pageInputs below
@@ -1915,7 +1915,7 @@ function buildEditMask(dims){const e=editDescsOf(pageInputs);return e?buildEditM
 // what the data's geometry decides (the grid, the calibration, the box, the march step): no voxel is read. buildVolumeData and the cache path (the finished data read from the device) share it
 // (volumeMeta(inp,maxDim) is in vr-prep-inputs.js)
 const spansOf=(n,t)=>{const a=new Uint32Array(t+1);for(let i=0;i<=t;i++)a[i]=Math.min(n,Math.round(i*n/t));for(let i=0;i<t;i++)if(a[i+1]<=a[i])a[i+1]=Math.min(n,a[i]+1);return a}; // the area spans of the in-plane reduction (drawn voxel i = source columns a[i] .. a[i + 1] - 1)
-async function buildVolumeData(inp,maxDim,onProgress,{noBricks=false,sliceMs=0,allowPageBody=false}={}){
+async function buildVolumeData(inp,maxDim,onProgress,{noBricks=false,sliceMs=0,allowPageBody=false,reusePageBricks=false}={}){
  const {v,s,plan,dims:[tw,th,td],first,signed,calibration:calib0,halfExt,step}=volumeMeta(inp,maxDim);
  const filtered=!!(v.filterSignature&&typeof v.sliceData==='function');
  const sliceBytes=filtered?async z=>packCtSlice(await v.sliceData(z),first):z=>packedRgSlice(s.slices[z]);
@@ -1926,12 +1926,13 @@ async function buildVolumeData(inp,maxDim,onProgress,{noBricks=false,sliceMs=0,a
  if(mv?.texture&&typeof mv.readPackedTexture==='function'&&mv.seriesId===s.id&&mv.dataSignature!=='partial'&&(mv.dataSignature||'')===(v.filterSignature||'')&&mv.textureDims?.join()===plan.dims.join()){
   try{copied=await mv.readPackedTexture((a,b)=>onProgress?.(a,b,'gpu'))}catch(e){console.warn('VR: GPU copy failed, reading slices',e);copied=null}
  }
- let pageData=null;
+ let pageData=null,pageBricks=null;
  if(!copied&&allowPageBody&&mv?.kind==='webgl'&&!filtered&&!plan.reduced&&typeof mv.copyRawVolumeForVr==='function'){
   const live=()=>!running&&!ctCacheImmersiveRequests&&sceneState?.medicalVolume===mv&&globalThis.__vrlVolumeReady===true&&inp.volume===v;
   const allocate=()=>pageData||(pageData=new Uint8Array(tw*th*td*2));
   try{
-   if(await mv.copyRawVolumeForVr(v,plan.dims,calib0,allocate,live,(a,b)=>onProgress?.(a,b,'gpu')))copied={data:pageData};
+   const page=await mv.copyRawVolumeForVr(v,plan.dims,calib0,allocate,live,(a,b)=>onProgress?.(a,b,'gpu'),reusePageBricks?BRICK:0);
+   if(page){copied={data:pageData};if(page.bricks)pageBricks=page}
   }catch(e){console.warn('VR: page CPU copy failed, reading slices',e)}
  }
  // If a page copy became stale, the ordinary source path overwrites the same
@@ -1948,7 +1949,7 @@ async function buildVolumeData(inp,maxDim,onProgress,{noBricks=false,sliceMs=0,a
   if(sliceMs>0?performance.now()-sliceAt>=sliceMs||z===td-1:(z&15)===15||z===td-1){onProgress?.(z+1,td);await(sliceMs>0?yieldMain():new Promise(r=>setTimeout(r,0)));sliceAt=performance.now()}
  }
  const calibration=calib0;
- const {bricks:mm,brickDims}=noBricks?{bricks:null,brickDims:null}:computeBricks(data,[tw,th,td],calibration);
+ const {bricks:mm,brickDims}=pageBricks||(noBricks?{bricks:null,brickDims:null}:computeBricks(data,[tw,th,td],calibration));
  return{data,dims:[tw,th,td],bricks:mm,brickDims,halfExt,step,calibration,filtered,source:copied?'gpu':'files'};
 }
 
@@ -2739,11 +2740,15 @@ async function prepareVrDataFrom(inp,{key,fresh,aliasId,track,onProgress,sliceMs
    }else{
     if(vc)cinfo.volumeWhy=V?{code:'damaged'}:await explainMiss(vc.cache,{kind:'vr-volume',key:vc.keyV,dataset:vc.dataset,parts:vc.hashes});
     t0=performance.now();
-    vd=await buildVolumeData(inp,maxDim,(a,b,src)=>onProgress({phase:src==='gpu'?'copy':'read',done:a,total:b}),{noBricks:true,sliceMs,allowPageBody});
+    vd=await buildVolumeData(inp,maxDim,(a,b,src)=>onProgress({phase:src==='gpu'?'copy':'read',done:a,total:b}),{noBricks:true,sliceMs,allowPageBody,reusePageBricks:allowPageBody});
     times[vd.source==='gpu'?'copy':'read']=performance.now()-t0;alive();
     onProgress({phase:'half',done:0,total:1});await tick();t0=performance.now();
-    const vr=await prep.volume({data:ownBuffer(vd.data),dims:vd.dims,calib:vd.calibration,brick:BRICK,half:Math.max(...vd.dims)>256});
-    vd.data=new Uint8Array(vr.data);vd.bricks=vr.bricks;vd.brickDims=vr.brickDims;
+    const vr=await prep.volume({data:ownBuffer(vd.data),dims:vd.dims,calib:vd.calibration,brick:BRICK,half:Math.max(...vd.dims)>256,...(vd.bricks?{skipFullBricks:true}:{})});
+    vd.data=new Uint8Array(vr.data);
+    // An old worker may still return its exact full table. A new worker
+    // skips it only when this caller already owns the proven page copy.
+    if(vr.bricks&&vr.brickDims){vd.bricks=vr.bricks;vd.brickDims=vr.brickDims}
+    else if(!vd.bricks||!vd.brickDims)throw new Error('VR preparation: missing full brick table');
     half=vr.half?{...vd,data:vr.half.data,dims:vr.half.dims,step:marchStep(vd.halfExt,vr.half.dims),bricks:vr.half.bricks,brickDims:vr.half.brickDims}:null;
     times.half=performance.now()-t0;alive();
    }
