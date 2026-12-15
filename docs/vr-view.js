@@ -84,7 +84,7 @@ import { highlightColor, highlightIndex, createHighlightTracker, anyLit } from '
 import { pinLine, pinPlaceLimited, pinPulledIntoTissue, pinDue, pinJudge, createScaleSettle, createLabelThinner, setLeaderIfMoved, createFaceCache, clippedAt, rayCovered, CARD_W0, CARD_H0, cardLayout, cardHalfW, cardHalfH } from './vr-label-occlusion.js?v=20261215-build9022';
 import { brickOccupancy, writeBrickOccupancy } from './vr-brick-occupancy.js?v=20261215-build9022';
 import { createProbeGate } from './measure-label.js?v=20261215-build9022';
-import { recoverCachedClassSupport, tagClassSupportTexture, ctShadedSupport, supportProjectionOk, intersectSupportScissor } from './vr-ct-scissor.js?v=20261215-build9022-cutidle1';
+import { recoverCachedClassSupport, tagClassSupportTexture, ctShadedSupport, supportProjectionOk, intersectSupportScissor } from './vr-ct-scissor.js?v=20261215-build9022-ctvis1';
 import { sliceIndex, sliceRange, boxFromRange, createSegScan, segScanStart, segScanStep, segsSubset, segsFromUniforms, contentKeyChanged, KEY_LEN, createContentBox } from './vr-content-box.js?v=20261215-build9022'; // the proxy box = the box of what can be drawn
 import { regionVisible, setRegionVisible, onRegionVisibleChange, regionHidden, setRegionHidden, onRegionHiddenChange, regionLutAlpha, regionLutHiddenSlots, hiddenRegionVoxelOf, anyHiddenVoxel } from './region-visibility.js?v=20261215-build9022';
 import { buildSegmentTree, pageTreeLines, ellipsize } from './segment-tree.js?v=20261215-build9022';
