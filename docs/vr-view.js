@@ -587,14 +587,27 @@ vec3 sliceLook(vec3 p,vec3 col,int si,vec3 rd,vec3 ro){
 }
 // the slice is transparent at or below sliceAir HU (air by default; raise it to hide fat
 // as well), before any tint; it reaches the set opacity 10 HU above the threshold
+#ifdef VRL_SINGLE_PLAIN_CUT
+vec4 sliceColorOf(vec3 p,vec3 rd,vec3 ro,int knownSlot){
+#else
 vec4 sliceColor(vec3 p,vec3 rd,vec3 ro){
+#endif
  float hu=sliceHU(p),a=smoothstep(sliceAir,sliceAir+10.0,hu);
- if(sliceSegOnly>0.5){int si=(ctShade>0.5||sliceTint>0.0)?segmentIndexAt(texCoord(p)):-1;if(si<0)return vec4(0.0);vec4 sr=vec4(regionColor(p,segC[si].rgb,si)*ctLumHU(hu,si),ctShade>0.5?SEG_ALPHA:sliceTint);sr.rgb=sliceLook(p,sr.rgb,si,rd,ro);return sr;} // 0 % opacity: the segments' region only, no air floor, no grey CT image
+#ifdef VRL_SINGLE_PLAIN_CUT
+ #define FILLSLOT (knownSlot>=0?knownSlot:((ctShade>0.5||sliceTint>0.0)?segmentIndexAt(texCoord(p)):-1))
+#else
+ #define FILLSLOT (ctShade>0.5||sliceTint>0.0)?segmentIndexAt(texCoord(p)):-1
+#endif
+ if(sliceSegOnly>0.5){int si=FILLSLOT;if(si<0)return vec4(0.0);vec4 sr=vec4(regionColor(p,segC[si].rgb,si)*ctLumHU(hu,si),ctShade>0.5?SEG_ALPHA:sliceTint);sr.rgb=sliceLook(p,sr.rgb,si,rd,ro);return sr;} // 0 % opacity: the segments' region only, no air floor, no grey CT image
+#undef FILLSLOT
  if(a<=0.0)return vec4(0.0);
  float g=clamp((hu-(sliceWindow.x-0.5*sliceWindow.y))/max(sliceWindow.y,1e-3),0.0,1.0);
  if(sliceTint>0.0){int si=segmentIndexAt(texCoord(p));if(si>=0)return vec4(mix(vec3(g),regionColor(p,segC[si].rgb,si)*ctLumHU(hu,si),sliceTint),a);}
  return vec4(vec3(g),a);
 }
+#ifdef VRL_SINGLE_PLAIN_CUT
+#define sliceColor(p,rd,ro) sliceColorOf(p,rd,ro,-1)
+#endif
 // ==== HIDDEN RESULTS, slice: sliceColor of a session with results and no child segment: a hidden result has no fill / tint on the plane (the grey CT image stays), as a hidden child (block B below);
 // re-pointed by #define, sliceColor itself is unchanged. With child segments block B does the same (its CHILD_REG_VIS)
 // an earlier change: under VRL_PART the fill / tint of the lines below (their #ifdef VRL_PART copy) is only where a part's OWN tissue is (partCapVis: the part's field and tables, as its cut face and its hits); the grey CT image is not touched. The body (partKind 0) and a program without VRL_PART draw the original line
@@ -1011,6 +1024,10 @@ void main(){
   if(singleCutSlot<0)nSlice=0;
   if(singleCutSlot<0||cutAfter)capT=-1.0;
  }
+ // A validated EXIT has one fill and no cap. The only other possible
+ // contribution is the terminal opaque hit, refined after the march.
+ bool exitCt=singleCutSlot>=0&&nSlice==1&&segEntering==0&&capT<0.0
+             &&sliceSegOnly>0.5&&ctShade>0.5&&sliceOpacity==1.0&&editMask==0&&editMaskOnly==0;
 #endif
  float previousT=t;int lastIndex=-1;VRL_MP vec4 acc=vec4(0.0);int iters=0;
  float t0=t,jumpLen=0.0;bool hitEnd=false; // diagnostics (diag 5): path skipped by jumps, ray ended by a hit
@@ -1278,11 +1295,17 @@ void main(){
    if(t>endT||acc.a>ACC_STOP)break;
    iters++;
    // slices and the cut face as in the general loop (same order: slices up to t + step, then the cap, then the sample)
+#ifdef VRL_SINGLE_PLAIN_CUT
+   if(HAS_SLICE&&SLICE_HEAD<=t+step){
+#else
    while(HAS_SLICE&&SLICE_HEAD<=t+step){
+#endif
     float sliceAt=TAKE_SLICE;
 #if defined(VRL_SEGCUT)&&!defined(VRL_NO_EVENTS)
 #ifdef VRL_SINGLE_PLAIN_CUT
-    VRL_MP vec4 sc=singleCutSlot>=0?sliceColor(o+dir*sliceAt,dir,o):segSliceColor(sliceAt,o,dir,0.01*step,crossT);
+    // sliceAt is the same crossing classified by singleCutSlot. Reuse
+    // that exact slot only for EXIT CT; the other color paths stay unchanged.
+    VRL_MP vec4 sc=singleCutSlot>=0?sliceColorOf(o+dir*sliceAt,dir,o,exitCt?singleCutSlot:-1):segSliceColor(sliceAt,o,dir,0.01*step,crossT);
 #else
     VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);
 #endif
@@ -1290,6 +1313,12 @@ void main(){
     VRL_MP vec4 sc=sliceColor(o+dir*sliceAt,dir,o);
 #endif
     VRL_MP float contribution=(1.0-acc.a)*sliceOpacity*sc.a;acc=vec4(acc.rgb+sc.rgb*contribution,acc.a+contribution);
+#ifdef VRL_SINGLE_PLAIN_CUT
+    // A rounded-up alpha (e.g. FP16) can stop before the one remaining
+    // bracket that might refine in front of the fill. Reserve its sign
+    // for that probe: there is no other cap or slice to blend on this ray.
+    if(exitCt&&t<sliceAt&&acc.a>ACC_STOP){acc.a=-acc.a;endT=min(endT,t+step);}
+#endif
    }
 #ifdef VRL_SEGCUT
    if(capT<0.0&&sgNT>=0.0){if(capOn!=0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;}sgNT=-1.0;} // PROTOTYPE: the next dedicated plane's crossing becomes the cap
@@ -1637,6 +1666,12 @@ void main(){
   if(hitIdx>=0){
    int idx=hitIdx;float hi=hitHi;
 #endif
+#ifdef VRL_SINGLE_PLAIN_CUT
+   // Undo only a rear fill. Preserve exact ties and original depth;
+   // a newly probed rear surface must not occlude an annotation.
+   if(exitCt&&nextSlice==1&&hi<sliceT[0])acc=vec4(0.0);
+   if(acc.a>=0.0){
+#endif
    vec3 hp=o+dir*hi;vec3 tc=texCoord(hp);
 #ifdef VRL_HIDE
    bool face=!hitSimple&&hi<=faceEnd;vec3 hn=hitHid&&!hitSimple&&!face?hideGrad(tc,idx):vec3(0.0);bool hcut=dot(hn,hn)>0.0;vec3 n=hitSimple?-dir:(face?entryFaceNormal(o,dir):(hcut?normalize(hn):gradientAt(tc)));face=face||hcut; // an earlier change: as in the loop
@@ -1648,7 +1683,13 @@ void main(){
    VRL_MP vec3 lit=regionColor(hp+dir*(0.75*voxelMin),segC[idx].rgb,idx)*diffuse+vec3(spec);
    float contribution=(1.0-acc.a)*alpha;acc=vec4(acc.rgb+lit*contribution,acc.a+contribution);hitEnd=true;
    depthMark(hi,1.0);
+#ifdef VRL_SINGLE_PLAIN_CUT
+   }
+#endif
   }
+#ifdef VRL_SINGLE_PLAIN_CUT
+  acc.a=abs(acc.a); // restore a retained fill on a miss or rear probe
+#endif
 #ifndef VRL_NO_GENERAL
  }else
  for(int iter=0;iter<4096;iter++){
