@@ -5305,10 +5305,42 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  const PERI_MAX=Math.max(...FOVEA_K.filter(k=>k<1)),INV_ATT=[gl.COLOR_ATTACHMENT0,gl.DEPTH_ATTACHMENT];
  const newLowTarget=(w,h)=>new THREE.WebGLRenderTarget(w,h,{depthBuffer:true,depthTexture:new THREE.DepthTexture(w,h),minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter}); // the volume pass writes depth; the composite samples it (24 bit, nearest)
  // the targets are made once per session at full size and cleared once right away (the GPU allocates them now, not on the first f < 1 frame)
- const touchTarget=t=>{const prev=renderer.getRenderTarget(),wasXr=renderer.xr.enabled;renderer.xr.enabled=false;const cc=renderer.getClearColor(new THREE.Color()),ca=renderer.getClearAlpha();t.scissorTest=false;renderer.setRenderTarget(t);renderer.setClearColor(0x000000,0);renderer.clear(true,true,false);renderer.setRenderTarget(prev);renderer.xr.enabled=wasXr;renderer.setClearColor(cc,ca)};
+ const touchTarget=(t,checked=false)=>{
+  const prev=renderer.getRenderTarget(),wasXr=renderer.xr.enabled,cc=renderer.getClearColor(new THREE.Color()),ca=renderer.getClearAlpha();
+  renderer.xr.enabled=false;
+  try{
+   t.scissorTest=false;renderer.setRenderTarget(t);
+   if(checked&&(!gl.getParameter(gl.FRAMEBUFFER_BINDING)||gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE||
+    gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)!==gl.TEXTURE||
+    gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE)!==gl.TEXTURE))return false;
+   renderer.setClearColor(0x000000,0);renderer.clear(true,true,false);return true;
+  }catch(e){
+   if(!checked)throw e; // optional low/periphery allocation must not abort the whole XR frame
+   return false;
+  }finally{
+   try{renderer.setRenderTarget(prev)}finally{renderer.xr.enabled=wasXr;renderer.setClearColor(cc,ca)}
+  }
+ };
+ const optionalTarget=(t,w,h)=>{
+  try{if(t)t.setSize(w,h);else t=newLowTarget(w,h)}catch{t?.dispose();return null}
+  if(touchTarget(t,true))return t;
+  t.dispose();return null;
+ };
+ // Remember failed sizes as well: a fallback frame does not retry an allocation under the same pressure.
+ let triedW=0,triedH=0,triedPeriW=0,triedPeriH=0;
  const ensureLowTargets=(w,h)=>{
-  if(!lowTarget){lowTarget=newLowTarget(w,h);touchTarget(lowTarget)}else if(lowTarget.width!==w||lowTarget.height!==h){lowTarget.setSize(w,h);touchTarget(lowTarget)} // a new XR framebuffer size (not expected within a session)
-  if((FOVEA_K[settings.foveation|0]??1)<1){const pw=Math.ceil(w*PERI_MAX),ph=Math.ceil(h*PERI_MAX);if(!periTarget){periTarget=newLowTarget(pw,ph);touchTarget(periTarget)}else if(periTarget.width!==pw||periTarget.height!==ph){periTarget.setSize(pw,ph);touchTarget(periTarget)}}
+  if(triedW!==w||triedH!==h){
+   triedW=w;triedH=h;lowTarget=optionalTarget(lowTarget,w,h);
+   if(!lowTarget){ // a peripheral atlas cannot be used on its own
+    periTarget?.dispose();periTarget=null;
+    // A new primary-size failure ends the old peripheral attempt, including a null target.
+    triedPeriW=0;triedPeriH=0;
+   }
+  }
+  if(!lowTarget)return;
+  if((FOVEA_K[settings.foveation|0]??1)<1){const pw=Math.ceil(w*PERI_MAX),ph=Math.ceil(h*PERI_MAX);
+   if(triedPeriW!==pw||triedPeriH!==ph){triedPeriW=pw;triedPeriH=ph;periTarget=optionalTarget(periTarget,pw,ph)}
+  }
  };
  // clear only the used corner (cw x ch) of a full-size target; invalidating first tells a tiled GPU (Quest) not to load the old contents
  const ctScBox={c:[0,0,0],h:[0,0,0]},ctScEye={},ctScRects=new Int32Array(4);
@@ -5646,17 +5678,16 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   // Pairs and detached parts still use the sum of all projected boxes.
   const soloBox=f<1&&material?.uniforms.boxH.value.x>0&&!(pair&&pair.on)&&!parts.some(q=>q.on);
   if(fovRaw&&soloBox)fovRaw=foveaPixelSaving(drawRects,xrCam.cameras,rsEyes,rsFov,f,kF)>foveaThreshold(wasFov);
-  const fov=fovGuard.step(fovRaw,nowG),fp=fov?f*kF:f;
+  const xrTarget=mesh?renderer.getRenderTarget():null,w=xrTarget?.width||1,h=xrTarget?.height||1;
+  // Keep healthy targets warm at their largest size; no status query or allocation on a reused size.
+  if(xrTarget)ensureLowTargets(w,h);
+  const fov=fovGuard.step(fovRaw&&!!lowTarget&&!!periTarget,nowG),fp=fov?f*kF:f;
   if(fov!==wasFov)partLogEv('foveation','on='+Number(fov)+' scale='+f.toFixed(3)+' k='+kF+' cover='+Math.round(rs.cover)+' outside='+Math.round(rs.outside)+' ring='+Math.round(rs.ring));
-  rs.eff=f;rs.per=fov?kF:1;
+  rs.eff=mesh&&!lowTarget?1:f;rs.per=fov?kF:1;
   {const nF=scaleGuard.freezes+fovGuard.freezes+variantGuard.freezes;if(nF>guardFreezes){guardFreezes=nF;console.warn('VR flicker guard: a drawing choice alternated too fast and is held',{f:fRaw,fov:fovRaw})}}
   if(mesh){
    let drawnCutLimit=-1;
    const vk=benchOn?variantKey():variantGuard.step(variantKey(),nowG); // flicker guard: a variant flapping is drawn with 'full' (every state correct) for a while
-   const xrTarget=renderer.getRenderTarget(),w=xrTarget?.width||1,h=xrTarget?.height||1;
-   // both offscreen targets are allocated once per session at their largest size (the XR framebuffer, the periphery at the largest
-   // FOVEA_K below 1) as soon as the XR framebuffer exists, and only the used corner is cleared / drawn / sampled: changing f never reallocates
-   if(xrTarget)ensureLowTargets(w,h);
    if(f<1&&lowTarget){
     // own pass per eye into the offscreen target, then the composite material on the same box upscales it inside the main XR render
     const tw=lowTarget.width,th=lowTarget.height,cams=xrCam.cameras;
