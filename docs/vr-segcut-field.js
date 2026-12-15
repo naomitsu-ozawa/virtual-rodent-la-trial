@@ -51,7 +51,7 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
   const feed = [...(kidStride ? [['soft', cls.data, cls.C, chan[slot], 0], ['kids', kidsRg, kidStride, kidOff, 0]] : []),
     ...chans.map(s => ['d' + chan[s], dist.data, dist.C, chan[s], 1 << s])]
     .map(([name, src, stride, off, bit]) => ({ name, src, stride, off, bit, at: 0 }));
-  let gen = -1, job = null, state = 'idle', result = null, inflight = 0; // inflight: the id of the scbuild posted and not answered yet (the next one waits for its answer)
+  let gen = -1, privateOnly = false, job = null, state = 'idle', result = null, inflight = 0; // inflight: the id of the scbuild posted and not answered yet (the next one waits for its answer)
   const fail = () => { state = 'error'; job = null; inflight = 0; };
   const post = (msg, tr) => { if (!port.post(msg, tr)) { fail(); return false; } return true; };
   const complete = f => f.at >= n;
@@ -75,12 +75,16 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
       inflight = 0; // an older request frees the worker too; poll will post the newest
       if (!job || m.id !== job.id) return;
       if (m.t === 'scfield') { result = { bytes: new Uint8Array(m.buf), mask: job.mask, workerMs: m.ms, totalMs: now() - job.t0 }; job = null; state = 'ready'; }
-      else if (m.t === 'scerror') fail();
+      else if (m.t === 'scerror') {
+        // A fallback can also handle a mixed cached worker/module pair.
+        if (job.resident) { privateOnly = true; job.resident = false; job.posted = false; job.id = ++nextCutJobId; state = 'feeding'; }
+        else fail();
+      }
     },
     request(mask) {
       if (state === 'error') return;
       const active = feed.filter(f => !f.bit || (f.bit & mask));
-      job = { id: ++nextCutJobId, mask, feed: active, t0: now(), posted: false }; result = null;
+      job = { id: ++nextCutJobId, mask, feed: active, t0: now(), posted: false, resident: false }; result = null;
       state = gen === port.gen && active.every(complete) ? 'building' : 'feeding';
     },
     tick() {
@@ -88,10 +92,19 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
       if (state === 'error' || !job) return null;
       if (!port.ready()) { fail(); return null; } // makes the worker when there is none yet
       if (gen !== port.gen) { // a new worker (the first one, or the combined-texture rebuild replaced a failed one): everything is sent to it again
-        gen = port.gen; if (job.posted) job.id = ++nextCutJobId; for (const f of feed) f.at = 0; job.posted = false; inflight = 0; state = 'feeding';
+        gen = port.gen; if (job.posted) job.id = ++nextCutJobId; for (const f of feed) f.at = 0;
+        job.posted = false; job.resident = false; privateOnly = false; inflight = 0; state = 'feeding';
         if (!post({ t: 'scinit', n, dims: Array.from(dims) })) return null;
       }
       if (job.posted || inflight) return null; // a build still running on the worker: only the newest request is posted, once it answers
+      // When every selected private column is already here, both routes send
+      // nothing. Keep the existing contiguous planar scan in that case.
+      if (!kidStride && !privateOnly && job.feed.some(f => !complete(f)) && port.cutReady?.(dist, n) === true) {
+        if (post({ t: 'scbuild', id: job.id, resident: true, kids: false, chans: maskChans(job.mask) })) {
+          job.resident = true; state = 'building'; job.posted = true; inflight = job.id;
+        }
+        return null;
+      }
       const t0 = now(); let done = false;
       do done = sendSlab(); while (!done && state !== 'error' && now() - t0 < budgetMs);
       if (done && post({ t: 'scbuild', id: job.id, kids: kidStride > 0, chans: maskChans(job.mask) })) { state = 'building'; job.posted = true; inflight = job.id; }
