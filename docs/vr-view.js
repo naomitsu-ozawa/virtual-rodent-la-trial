@@ -213,9 +213,6 @@ uniform int planeCount;
 #if defined(VRL_SEGCUT) && defined(VRL_SEGCUT_LIMIT) && SECTION_PLANES == 2 && defined(VRL_CHILDREN) && defined(VRL_NOHIDE) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && defined(VRL_CLS4) && !defined(VRL_NO_EVENTS) && !defined(VRL_REGIONS) && !defined(VRL_PART) && !defined(VRL_SHARED_INTERVAL)
 #define VRL_TERMINAL_CT
 #endif
-#if defined(VRL_SEGCUT) && defined(VRL_SEGCUT_LIMIT) && SECTION_PLANES == 1 && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_NO_EVENTS) && !defined(VRL_CHILDREN) && !defined(VRL_REGIONS) && !defined(VRL_PART) && !defined(VRL_SHARED_INTERVAL)
-#define VRL_SINGLE_PLAIN_CUT
-#endif
 uniform vec4 cutPlanes[SECTION_PLANES];
 uniform int planeCut;
 uniform float sliceOpacity;
@@ -995,22 +992,6 @@ void main(){
 #endif
  }
 #endif
-#ifdef VRL_SINGLE_PLAIN_CUT
- // One host-gated dedicated preset, no region or child visibility side-effects.
- // Empty/wrong-side crossings can use the existing no-events march. The ray
- // phase, section interval, queue order and refinement remain unchanged.
- int singleCutSlot=-1;
- if(segPlane[0]>=1&&segPlane[0]<=4&&(nSlice>0||capT>=0.0)){
-  float ct=crossT[0],dl=0.01*step;
-  bool cutBefore=ct-dl<cutS||ct-dl>cutE,cutAfter=ct+dl<cutS||ct+dl>cutE;
-  if(cutBefore!=cutAfter){
-   int ci=segmentIndexAt(texCoord(o+dir*ct));
-   if(ci>=0&&((segCutMask>>ci)&1)==1)singleCutSlot=ci;
-  }
-  if(singleCutSlot<0)nSlice=0;
-  if(singleCutSlot<0||cutAfter)capT=-1.0;
- }
-#endif
  float previousT=t;int lastIndex=-1;VRL_MP vec4 acc=vec4(0.0);int iters=0;
  float t0=t,jumpLen=0.0;bool hitEnd=false; // diagnostics (diag 5): path skipped by jumps, ray ended by a hit
  // brickEnd = t where the current non-empty brick is left; the
@@ -1280,11 +1261,7 @@ void main(){
    while(HAS_SLICE&&SLICE_HEAD<=t+step){
     float sliceAt=TAKE_SLICE;
 #if defined(VRL_SEGCUT)&&!defined(VRL_NO_EVENTS)
-#ifdef VRL_SINGLE_PLAIN_CUT
-    VRL_MP vec4 sc=singleCutSlot>=0?sliceColor(o+dir*sliceAt,dir,o):segSliceColor(sliceAt,o,dir,0.01*step,crossT);
-#else
     VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);
-#endif
 #else
     VRL_MP vec4 sc=sliceColor(o+dir*sliceAt,dir,o);
 #endif
@@ -1312,11 +1289,7 @@ void main(){
      canDrawCap=cutBefore&&!cutAfter;
     }
     int ci=-1;
-#ifdef VRL_SINGLE_PLAIN_CUT
-    if(canDrawCap)ci=singleCutSlot>=0?singleCutSlot:segmentIndexAt(texCoord(cp));
-#else
     if(canDrawCap)ci=segmentIndexAt(texCoord(cp));
-#endif
 #else
     int ci=segmentIndexAt(texCoord(cp));
 #endif
