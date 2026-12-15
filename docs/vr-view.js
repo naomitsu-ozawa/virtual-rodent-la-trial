@@ -48,7 +48,7 @@ import { createSwapGuard, runDataSwap, createUploadQueue, createSettleGate, crea
 import { classifiedAt, marchClassificationHitInfo } from './vr-pick.js?v=20261215-build9022';
 import { VR_TARGET_SIDE, volumeMeta, editDescsOf, regionItemsOf, childItemsOf, classifyStateOf, shownMask as shownMaskOf, shownRegions as shownRegionsOf, shownChildren as shownChildrenOf } from './vr-prep-inputs.js?v=20261215-build9022'; // stage 1 of the sample pairs: what the preparation reads is ONE object (inp); the page's own is pageInputs below
 import { createSkipBuild, createSkipState, skipGrid, skipUsable } from './vr-skip-occupancy.js?v=20261215-build9022'; // the creep-skip occupancy bits of the combined texture (VR max-zoom cost)
-import { createSegCutField } from './vr-segcut-field.js?v=20261215-build9022'; // PROTOTYPE (selective section): the cut side's field, built in a worker
+import { createSegCutField } from './vr-segcut-field.js?v=20261215-build9022-fieldfast1'; // PROTOTYPE (selective section): the cut side's field, built in a worker
 import { createComboRebuild } from './vr-combo-rebuild.js?v=20261215-build9022';
 import { hideBitsOn, hideBitsSame, hideBitsAny } from './vr-hide-field.js?v=20261215-build9022'; // the distance field of the visible content while a result / child is hidden //: the combined texture rebuilt off the frame when the shown segments change
 import { setBusySlot, reportBusyProgress } from './progress-modal.js?v=20261215-build9022';

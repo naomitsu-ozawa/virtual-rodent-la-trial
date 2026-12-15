@@ -8,8 +8,8 @@
 //       entry 0 of the index = the slot's own voxels hidden on it; the same field as tools/vr-step-count.mjs --section measured).
 // The field depends on the cut slot, the shown set of the other slots and the child index only: moving the plane never rebuilds it.
 //
-// createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick), keeps
-// them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
+// createSegCutField: the worker gets only the input columns needed for the selected slots (one slab of at most slabBytes at a time, extracted from the interleaved bytes within budgetMs a tick).
+// It keeps those columns for later requests and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
 // is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); unit-tested (tests/unit/vr-segcut-field.test.js).
 import { euclideanDistanceBytes } from './distance-field.js?v=20261215-build9022';
 import { hiddenClassBytes } from './vr-hide-field.js?v=20261215-build9022';
@@ -39,43 +39,56 @@ export function segCutFieldBytes(soft, kids, dists, dims, keep = null) {
 // hide index; n bytes = one byte a voxel) or null, dims. port: {ready() -> false without a worker (makes it when there is none), post(msg, transfer) -> false without a worker, gen: the worker's generation (a new worker = the inputs are sent again)}; the
 // worker's answers ({t: 'scfield' | 'scerror', id, ...}) come back through answer(m). request(mask) asks for the field of the shown set `mask` (the cut slot's bit is ignored); tick() once a
 // frame -> the finished {bytes, mask, workerMs, totalMs} once (else null). state: 'idle' | 'feeding' | 'building' | 'ready' | 'error'.
+// The same port can deliver a late answer after a manager is replaced.
+let nextCutJobId = 0;
 export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, port, now = () => performance.now(), budgetMs = 2, slabBytes = 1 << 20 }) {
   const n = dims[0] * dims[1] * dims[2], chans = [];
   for (let s = 0; s < 4; s++) if (s !== slot && chan[s] >= 0) chans.push(s);
   const kidStride = kidsRg && kidsRg.length === n * 2 ? 2 : kidsRg && kidsRg.length === n ? 1 : 0, kidOff = kidStride === 2 ? 1 : 0;
-  // what the worker is sent: [name, source bytes, stride, offset]
-  const feed = [['soft', cls.data, cls.C, chan[slot]], ...(kidStride ? [['kids', kidsRg, kidStride, kidOff]] : []), ...chans.map(s => ['d' + chan[s], dist.data, dist.C, chan[s]])];
-  let gen = -1, fi = 0, at = 0, seq = 0, job = null, state = 'idle', result = null, inflight = 0; // inflight: the id of the scbuild posted and not answered yet (the next one waits for its answer)
+  // The no-child worker path never reads the cut slot's classification.
+  // Each sent column stays on this worker; a new mask prioritizes its own
+  // required columns while retaining completed or partial columns for reuse.
+  const feed = [...(kidStride ? [['soft', cls.data, cls.C, chan[slot], 0], ['kids', kidsRg, kidStride, kidOff, 0]] : []),
+    ...chans.map(s => ['d' + chan[s], dist.data, dist.C, chan[s], 1 << s])]
+    .map(([name, src, stride, off, bit]) => ({ name, src, stride, off, bit, at: 0 }));
+  let gen = -1, job = null, state = 'idle', result = null, inflight = 0; // inflight: the id of the scbuild posted and not answered yet (the next one waits for its answer)
   const fail = () => { state = 'error'; job = null; inflight = 0; };
   const post = (msg, tr) => { if (!port.post(msg, tr)) { fail(); return false; } return true; };
-  // one slab of the inputs (copied out of the interleaved bytes), transferred
+  const complete = f => f.at >= n;
+  // One slab copied out of the immutable interleaved bytes.
   const sendSlab = () => {
-    if (fi >= feed.length) return true;
-    const [name, src, stride, off] = feed[fi], end = Math.min(n, at + slabBytes), b = new Uint8Array(end - at);
+    const row = job.feed.find(f => !complete(f));
+    if (!row) return true;
+    const { name, src, stride, off, at } = row, end = Math.min(n, at + slabBytes), b = new Uint8Array(end - at);
     if (stride === 1) b.set(src.subarray(at, end)); else for (let i = at, o = 0; i < end; i++, o++) b[o] = src[i * stride + off];
     if (!post({ t: 'scslab', name, at, buf: b.buffer }, [b.buffer])) return false;
-    at = end; if (at >= n) { fi++; at = 0; }
-    return fi >= feed.length;
+    row.at = end;
+    return job.feed.every(complete);
   };
   const maskChans = mask => chans.filter(s => (mask >> s) & 1).map(s => chan[s]);
   return {
     get state() { return state; },
     get kids() { return kidStride > 0; },
-    get fed() { return feed.length ? (fi + at / n) / feed.length : 1; },
+    get fed() { const active = job?.feed; return active?.length ? active.reduce((p, f) => p + f.at, 0) / (n * active.length) : 1; },
     answer(m) {
-      if (!m) return;
-      if (m.id === inflight) inflight = 0; // an older one's answer frees the worker too (dropped below); the newest request is then posted by tick
+      if (!m || m.id !== inflight) return;
+      inflight = 0; // an older request frees the worker too; poll will post the newest
       if (!job || m.id !== job.id) return;
       if (m.t === 'scfield') { result = { bytes: new Uint8Array(m.buf), mask: job.mask, workerMs: m.ms, totalMs: now() - job.t0 }; job = null; state = 'ready'; }
       else if (m.t === 'scerror') fail();
     },
-    request(mask) { if (state === 'error') return; job = { id: ++seq, mask, t0: now(), posted: false }; result = null; state = fi >= feed.length && gen === port.gen ? 'building' : 'feeding'; },
+    request(mask) {
+      if (state === 'error') return;
+      const active = feed.filter(f => !f.bit || (f.bit & mask));
+      job = { id: ++nextCutJobId, mask, feed: active, t0: now(), posted: false }; result = null;
+      state = gen === port.gen && active.every(complete) ? 'building' : 'feeding';
+    },
     tick() {
       if (result) { const r = result; result = null; return r; }
       if (state === 'error' || !job) return null;
       if (!port.ready()) { fail(); return null; } // makes the worker when there is none yet
       if (gen !== port.gen) { // a new worker (the first one, or the combined-texture rebuild replaced a failed one): everything is sent to it again
-        gen = port.gen; fi = 0; at = 0; job.posted = false; inflight = 0; state = 'feeding';
+        gen = port.gen; if (job.posted) job.id = ++nextCutJobId; for (const f of feed) f.at = 0; job.posted = false; inflight = 0; state = 'feeding';
         if (!post({ t: 'scinit', n, dims: Array.from(dims) })) return null;
       }
       if (job.posted || inflight) return null; // a build still running on the worker: only the newest request is posted, once it answers
