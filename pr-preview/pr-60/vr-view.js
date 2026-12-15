@@ -5310,23 +5310,41 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  // GPU time per pass (EXT_disjoint_timer_query_webgl2, when offered) and JS
  // time per frame, averaged over the fps window
  const gl=renderer.getContext(),timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');
- const pending=[],sums={vol:0,main:0,js:0},counts={vol:0,main:0,js:0},ctrl={vol:0,main:0},ctrlN={vol:0,main:0},drawDiag=createDrawDiagnostics();let sizes='';
- let autoHz=null,autoEpoch=0;
+ const pending=[],sums={vol:0,main:0,js:0},counts={vol:0,main:0,js:0},ctrl={vol:0,main:0,direct:0,lowMain:0},ctrlN={vol:0,main:0},drawDiag=createDrawDiagnostics();let sizes='';
+ const maxPendingTimers=13;
+ let autoHz=null,autoEpoch=0,autoTimer=false,offscreenFrame=-1,volFrame=-1,volTime=0,interimFrame=-1,skipTimerFrame=-1;
+ let timerGap=-Infinity; // an incomplete sample remains relevant until older queries drain
+ const noteTimerGap=frame=>{if(autoTimer)timerGap=Math.max(timerGap,frame)};
+ // Complete timings enter the window in which main becomes available, even
+ // when volume was ready earlier. Invalidate on a control generation change,
+ // not merely on the 500 ms boundary (that would censor slower frames).
+ const resetAutoWindow=(now,invalidate)=>{
+  if(invalidate){autoEpoch++;volFrame=-1;timerGap=-Infinity}
+  autoAt=now;autoFrames=0;ctrl.vol=ctrl.main=ctrl.direct=ctrl.lowMain=0;ctrlN.vol=ctrlN.main=0;
+ };
  const syncAutoTiming=(hz,now)=>{
-  if(hz===autoHz)return;
-  autoHz=hz;autoEpoch++;
-  autoAt=now;autoFrames=0;ctrl.vol=ctrl.main=0;ctrlN.vol=ctrlN.main=0;
+  const enabled=!!timerExt&&!VRES[settings.vres];
+  if(hz===autoHz&&enabled===autoTimer)return;
+  autoHz=hz;autoTimer=enabled;resetAutoWindow(now,true);
  };
  const timed=(kind,fn)=>{
+  if(kind==='vol'){
+   offscreenFrame=frameNo; // mark even if this pass cannot get a query
+   // Leave room for main too. Otherwise with one slot freeing per frame,
+   // volume can consume it indefinitely and no complete pair is measured.
+   if(autoTimer&&interimFrame!==frameNo&&pending.length+2>maxPendingTimers)skipTimerFrame=frameNo;
+  }
   const started=performance.now();
-  if(!timerExt||pending.length>12){fn();drawDiag.submit(kind,performance.now()-started);return}
+  if(!timerExt){fn();drawDiag.submit(kind,performance.now()-started);return}
+  if(pending.length>=maxPendingTimers||skipTimerFrame===frameNo){if(interimFrame!==frameNo)noteTimerGap(frameNo);fn();drawDiag.submit(kind,performance.now()-started);return}
   const q=gl.createQuery();
-  if(!q){fn();drawDiag.submit(kind,performance.now()-started);return}
+  if(!q){if(interimFrame!==frameNo)noteTimerGap(frameNo);fn();drawDiag.submit(kind,performance.now()-started);return}
   let begun=false,ended=false;
   try{
    gl.beginQuery(timerExt.TIME_ELAPSED_EXT,q);begun=true;fn();gl.endQuery(timerExt.TIME_ELAPSED_EXT);ended=true;
-   pending.push({q,kind,epoch:autoEpoch});
+   pending.push({q,kind,epoch:interimFrame===frameNo?-1:autoEpoch,frame:frameNo,low:offscreenFrame===frameNo});
   }catch(e){
+   if(interimFrame!==frameNo)noteTimerGap(frameNo);
    try{if(begun&&!ended)gl.endQuery(timerExt.TIME_ELAPSED_EXT)}catch(cleanup){console.error('[VR] timing query end:',cleanup)}
    try{gl.deleteQuery(q)}catch(cleanup){console.error('[VR] timing query disposal:',cleanup)}
    throw e;
@@ -5335,11 +5353,26 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  };
  const pollTimers=()=>{
   while(pending.length){
-   const {q,kind,epoch}=pending[0];
+   const {q,kind,epoch,frame,low}=pending[0];
    if(!gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE))break;
-   pending.shift();
-   if(!gl.getParameter(timerExt.GPU_DISJOINT_EXT)){const ms=gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6;sums[kind]+=ms;counts[kind]++;if(epoch===autoEpoch&&kind in ctrl){ctrl[kind]+=ms;ctrlN[kind]++}}
-   gl.deleteQuery(q);
+   // Disjoint is read-to-clear. Dropping only the first result could admit
+   // other invalid timings from this batch (including the paired main pass).
+   if(gl.getParameter(timerExt.GPU_DISJOINT_EXT)){
+    if(volFrame>=0)noteTimerGap(volFrame);
+    for(const p of pending){if(p.epoch===autoEpoch)noteTimerGap(p.frame);gl.deleteQuery(p.q)}
+    pending.length=0;volFrame=-1;break;
+   }
+   pending.shift();const ns=gl.getQueryParameter(q,gl.QUERY_RESULT);gl.deleteQuery(q);
+   if(!Number.isFinite(ns)||ns<0){if(epoch===autoEpoch)noteTimerGap(frame);continue}
+   const ms=ns/1e6;sums[kind]+=ms;counts[kind]++;
+   if(epoch!==autoEpoch||!autoTimer)continue;
+   // FIFO: low frames need their own volume AND main. Never charge an
+   // orphan pass from a full queue, failed query, or earlier frame.
+   if(volFrame>=0&&volFrame!==frame){noteTimerGap(volFrame);volFrame=-1}
+   if(kind==='vol'){volFrame=frame;volTime=ms;continue}
+   if(low&&volFrame!==frame){noteTimerGap(frame);continue}
+   if(low){ctrl.vol+=volTime;ctrlN.vol++;ctrl.lowMain+=ms}else ctrl.direct+=ms;
+   ctrl.main+=ms;ctrlN.main++;volFrame=-1;
   }
  };
  const avg=k=>counts[k]?(sums[k]/counts[k]).toFixed(1):'–';
@@ -5790,25 +5823,41 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   }
   // auto: frame interval from the XR loop, checked twice a second
   const auto=!VRES[settings.vres];
+  if(timerExt&&auto!==autoTimer)syncAutoTiming(frameHz,performance.now()); // menu change inside this frame
   aq.setCeiling(rs.cap);
   if(auto){
+   const uA=material?.uniforms;
+   const comboInterim=!!comboT?.rb?.busy&&!!uA&&!uA.useDist.value;
+   if(comboInterim)interimFrame=frameNo; // a delayed query is still from the rebuild
    const nowA=performance.now();if(nowA>autoAt&&js0>autoAt)autoFrames++;
-   if(!bench.active&&!anBench.active)aq.anticipate(holder.scale.x,nowA); // a fast zoom-in lowers the resolution at once (vr-auto-quality.js anticipate), before the 0.5 s window measures the slow frames
+   if(!bench.active&&!anBench.active&&aq.anticipate(holder.scale.x,nowA)){autoEpoch++;volFrame=-1} // a fast zoom-in lowers the resolution at once (vr-auto-quality.js anticipate), before the 0.5 s window measures the slow frames
    if(autoFrames>0&&nowA-autoAt>=500){
     const interval=(nowA-autoAt)/autoFrames,budget=1000/frameHz;
-    const volMs=ctrlN.vol?ctrl.vol/ctrlN.vol:0,mainMs=ctrlN.main?ctrl.main/ctrlN.main:0;
+    // Each complete frame costs main + (low ? volume : 0). A direct frame
+    // includes the rays in main already. At f=1 the ladder uses main only.
+    // Capacity/incomplete pairs can bias the mix: low frames need two slots
+    // but direct frames one. Use the existing interval input for that window,
+    // and until any pre-gap queries remaining in the queue have drained.
+    const timerValid=timerGap===-Infinity;
+    const meanVol=timerValid&&ctrlN.main?ctrl.vol/ctrlN.main:0,meanMain=timerValid&&ctrlN.main?ctrl.main/ctrlN.main:0;
+    // Keep the ladder's existing assumption: direct main includes the rays
+    // and scales with resolution. Only a low pass's main is fixed overhead.
+    const split=timerValid&&aq.f<1&&ctrlN.vol>0&&ctrl.lowMain>0;
+    const volMs=split?(ctrl.vol+ctrl.direct)/ctrlN.main:meanMain>0?0:meanVol;
+    const mainMs=split?ctrl.lowMain/ctrlN.main:meanMain>0?meanMain+meanVol:0; // zero: interval-only
     // degradation ladder (vr-auto-quality.js): resolution down to 70 %, then the step 1 → 1.5 → 2, then the floor; recovery in reverse.
     // GPU time from the timer query when the extension is offered (mainMs > 0); otherwise the wall-clock frame interval, which the refresh rate caps.
-    const uA=material?.uniforms,ctxKey=uA?[holder.scale.x.toFixed(2),uA.segA.value.map(v=>v.w).join(''),uA.planeCount.value,uA.planeCut.value,uA.sliceOpacity.value>0?1:0,settings.data|0,uA.distInCls.value].join('|'):''; // view size, shown segments, section, data grid: a change lets the scaler try higher levels again
+    const ctxKey=uA?[holder.scale.x.toFixed(2),uA.segA.value.map(v=>v.w).join(''),uA.planeCount.value,uA.planeCut.value,uA.sliceOpacity.value>0?1:0,settings.data|0,uA.distInCls.value].join('|'):''; // view size, shown segments, section, data grid: a change lets the scaler try higher levels again
     // while a shown segment's texture is being rebuilt the march runs without jumps (applyCombo, about 0.5-1 s): those samples are dropped (the
     // ladder would step down and keep that level locked for FAIL_LAPSE); distInCls in ctxKey also clears a lock taken then once the jumps are back
-    const comboInterim=!!comboT?.rb?.busy&&!!uA&&!uA.useDist.value;
-    if(!comboInterim){const r=aq.update({volMs,mainMs,interval,budget,ctx:ctxKey,cover:rs.cover}); // a jump in the covered screen pixels makes the ladder react on the first sample.: the screen coverage only, not x eff² (the ladder's own scale fed back as a coverage change made it oscillate 0.70 <-> 0.60 every 0.5 s)
+    let invalidate=comboInterim;
+    if(!comboInterim){const r=aq.update({volMs,mainMs,interval,budget,ctx:ctxKey,cover:rs.cover});invalidate=r.changed; // a jump in the covered screen pixels makes the ladder react on the first sample.: the screen coverage only, not x eff² (the ladder's own scale fed back as a coverage change made it oscillate 0.70 <-> 0.60 every 0.5 s)
     if(r.stepChanged&&material)material.uniforms.stepSize.value=stepFor(aq.stepIdx);}
     const stepTxt=(ja?' · 刻み ':' · step ')+STEP[aq.stepIdx];
-    ui.autoLine=mainMs>0?(ja?'自動: GPU ボリューム ':'auto: GPU volume ')+volMs.toFixed(1)+' ms · '+(ja?'本描画 ':'main ')+mainMs.toFixed(1)+' ms / '+(ja?'予算 ':'budget ')+budget.toFixed(1)+' ms → '+Math.round(aq.f*100)+'%'+stepTxt
+    ui.autoLine=meanMain>0?(ja?'自動: GPU ボリューム ':'auto: GPU volume ')+meanVol.toFixed(1)+' ms · '+(ja?'本描画 ':'main ')+meanMain.toFixed(1)+' ms / '+(ja?'予算 ':'budget ')+budget.toFixed(1)+' ms → '+Math.round(aq.f*100)+'%'+stepTxt
      :(ja?'自動（間隔）: ':'auto (interval): ')+interval.toFixed(1)+' ms / '+budget.toFixed(1)+' ms → '+Math.round(aq.f*100)+'%'+stepTxt;
-    ctrl.vol=ctrl.main=0;ctrlN.vol=ctrlN.main=0;autoFrames=0;autoAt=nowA;
+    if(timerGap!==-Infinity&&!pending.some(p=>p.epoch===autoEpoch&&p.frame<=timerGap))timerGap=-Infinity;
+    resetAutoWindow(nowA,invalidate);
    }
   }
   const benchOn=bench.active||anBench.active,nowG=performance.now(),fRaw=auto?aq.f:Math.min(VRES[settings.vres]??1,rs.cap);
