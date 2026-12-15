@@ -43,3 +43,22 @@ describe('VR/AR cut-face lighting at grazing', () => {
     expect(desktopSource).not.toContain('VRL_SEGCUT');
   });
 });
+
+
+describe('flat dedicated cap comparison', () => {
+  it('changes only the dedicated cap color at both cap render sites', () => {
+    const vr = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+    const guard = /#ifdef VRL_SEGCUT\n +\/\/ A\/B:[^\n]+\n +if\(capPlane>=0&&segPlane\[capPlane\]>0&&segPlane\[capPlane\]!=16\)\{\n +([^\n]+)\n +\}\n#endif/g;
+    const sites = [...vr.matchAll(guard)];
+    expect(sites).toHaveLength(2);
+    for (const site of sites) {
+      expect(site[1]).toContain('lit=mix(regionColor');
+      expect(site[1]).toContain('vrlDepth01(capAt,o,halfExt)');
+      expect(site[1]).not.toMatch(/viewDir|vLightOff|vrlRealCut/);
+      expect(vr.slice(site.index + site[0].length, site.index + site[0].length + 300)).toContain('depthMark(capAt,contribution)');
+    }
+    const slice = vr.slice(vr.indexOf('vec3 sliceLook('), vr.indexOf('vec4 sliceColor('));
+    expect(slice).toContain('return vrlRealCut');
+    expect(slice).not.toContain('A/B:');
+  });
+});
