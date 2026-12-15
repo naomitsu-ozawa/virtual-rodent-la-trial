@@ -1029,6 +1029,22 @@ void main(){
  bool exitCt=singleCutSlot>=0&&nSlice==1&&segEntering==0&&capT<0.0
              &&sliceSegOnly>0.5&&ctShade>0.5&&sliceOpacity==1.0&&editMask==0&&editMaskOnly==0;
 #endif
+#if defined(VRL_SEGCUT) && defined(VRL_OPAQUE) && defined(VRL_NO_GENERAL) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_PART) && !defined(VRL_NO_EVENTS)
+ // For two different EXIT planes, none of the shown tissue can contribute
+ // after the last kept endpoint. Preserve the exact sample lattice in front,
+ // and let the existing final drain process any remaining CT slice(s).
+ // No cap may be pending (a jump can overshoot a cap and draw it later).
+ if(diag==0&&planeCount==2&&planeCut==0&&segEntering==0&&!sgK&&
+    (sgM&(sgM-1))!=0&&(sgM&segCutKids)==0&&capT<0.0&&sgNT<0.0&&sliceOpacity<=0.75){
+  float lastExit=-1e30;bool anyShown=false;
+  for(int s=0;s<4;s++)if(segShownW(s)>0.5){
+   anyShown=true;
+   if(((sgM>>s)&1)==0){lastExit=1e30;break;}
+   lastExit=max(lastExit,sgE[s]);
+  }
+  if(anyShown)endT=min(endT,lastExit);
+ }
+#endif
  float previousT=t;int lastIndex=-1;VRL_MP vec4 acc=vec4(0.0);int iters=0;
  float t0=t,jumpLen=0.0;bool hitEnd=false; // diagnostics (diag 5): path skipped by jumps, ray ended by a hit
  // brickEnd = t where the current non-empty brick is left; the
@@ -5762,6 +5778,11 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
       // automatic clears wherever the first eye could have written a shared column.
       let firstRight=0;
       target.scissorTest=true;
+      // The target corner is already initialized to transparent black and far depth.
+      // Retain the per-eye clear on shared columns, layered routes, and additive XR.
+      const ac=renderer.autoClear,cw=target.scissor.z,ch=target.scissor.w;
+      const reuse=ac&&!lim&&cams.length<=2&&volScene.background===null&&volScene.children.length===1&&!pair?.on&&!parts.length&&
+       (session.environmentBlendMode==='opaque'||session.environmentBlendMode==='alpha-blend');
       for(let i=0;i<cams.length;i++){
        const sub=cams[i],v=sub.viewport,x=Math.floor(v.x*scale),y=Math.floor(v.y*scale);
        target.viewport.set(x,y,Math.ceil(v.z*scale),Math.ceil(v.w*scale));
@@ -5792,11 +5813,14 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
          }
         }
        }
-       for(let j=0;j<n;j+=4){
-        if(ctScissor&&i===0)firstRight=Math.max(firstRight,drawRects[j]+drawRects[j+2]);
-        target.scissor.set(drawRects[j],drawRects[j+1],drawRects[j+2],drawRects[j+3]);
-        renderer.setRenderTarget(target);renderer.render(volScene,sub);
-       }
+       if(reuse&&!shared&&x>=0&&y>=0&&x+target.viewport.z<=cw&&y+target.viewport.w<=ch)renderer.autoClear=false;
+       try{
+        for(let j=0;j<n;j+=4){
+         if(ctScissor&&i===0)firstRight=Math.max(firstRight,drawRects[j]+drawRects[j+2]);
+         target.scissor.set(drawRects[j],drawRects[j+1],drawRects[j+2],drawRects[j+3]);
+         renderer.setRenderTarget(target);renderer.render(volScene,sub);
+        }
+       }finally{renderer.autoClear=ac}
       }
      };
      const lowEyes=()=>drawEyes(lowTarget,f,false),periEyes=()=>drawEyes(periTarget,fp,true);
