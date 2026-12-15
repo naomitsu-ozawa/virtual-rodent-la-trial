@@ -258,7 +258,7 @@ export class WebGlVolumeRenderer {
     this.halfExtents = [px * scale * 0.5, py * scale * 0.5, pz * scale * 0.5];
     this.step = Math.max(1e-5, Math.min(px / tw, py / th, pz / td) * scale * 0.85);
     const old = [this.texture, this.bricksTexture]; // the previous data of the same series (a filter changed): replaced in one go
-    this.texture = vol; this.bricksTexture = brickTex; this.cpu = { data, dims: [tw, th, td], calibration, raw, series: s }; this.brickDims = brickDims;
+    this.texture = vol; this.bricksTexture = brickTex; this.cpu = { data, dims: [tw, th, td], calibration, raw, series: s, bricks, brickDims }; this.brickDims = brickDims;
     this.calibration = { slope, intercept, signedBias: bias }; this.textureDims = [tw, th, td]; this.reducedVolume = !!plan.reduced; this.textureBytes = plan.bytes;
     this.planSignature = planSignature; this.dataSignature = dataSignature; this.seriesId = s.id;
     this.ensureMaterial(); this.bindData();
@@ -269,7 +269,7 @@ export class WebGlVolumeRenderer {
   }
   // The page owns this texture's CPU bytes. Give VR its own transferable
   // output, never the resident array, and treat an invalidated copy as a miss.
-  async copyRawVolumeForVr(v, dims, calibration, allocate, live, onProgress) {
+  async copyRawVolumeForVr(v, dims, calibration, allocate, live, onProgress, brick = 0) {
     const { cpu: resident, texture, dataGeneration: gen } = this, s = v?.series;
     if (!s || v.filterSignature || !resident?.raw || resident.series !== s ||
       !texture || this.reducedVolume || texture.image?.data !== resident.data ||
@@ -286,7 +286,18 @@ export class WebGlVolumeRenderer {
       z = end;
       onProgress?.(z, dims[2]); await new Promise(r => setTimeout(r, 0));
     }
-    return current() && sameRawSlices(s, resident.raw);
+    if (!current() || !sameRawSlices(s, resident.raw)) return false;
+    // This is the full-grid min/max from the same immutable raw packing.
+    // The page keeps its texture/array; VR owns a bounded copy for mask occupancy.
+    const { bricks, brickDims } = resident, bt = this.bricksTexture;
+    if (brick === BRICK && bt?.image?.data === bricks && this.brickDims === brickDims &&
+      brickDims?.length === 3 && brickDims.every((n, i) => n === Math.ceil(dims[i] / brick)) &&
+      bricks instanceof Float32Array && bricks.length === 4 * brickDims[0] * brickDims[1] * brickDims[2] &&
+      bricks.byteLength <= (4 << 20)) {
+      try { return { bricks: bricks.slice(), brickDims: [...brickDims] }; }
+      catch (e) { console.warn('VR: page brick copy failed, computing it in the worker', e); }
+    }
+    return true; // a missing brick table never undoes a completed body copy
   }
   // ---- material / uniforms ----
   uniformSet() {

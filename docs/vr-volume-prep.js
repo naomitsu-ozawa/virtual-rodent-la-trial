@@ -506,7 +506,8 @@ export function buildDistanceBytesSync(cls, dims, progress) {
   return { data: out, C, chan: cls.chan };
 }
 
-// One worker job. m.t 'volume': {data: ArrayBuffer of the rg8 volume, dims, calib, brick, half: also the 256 copy} -> {data (returned), bricks, brickDims, half: {data, dims, bricks, brickDims} | null}.
+// One worker job. m.t 'volume': {data: ArrayBuffer of the rg8 volume, dims, calib, brick, half: also the 256 copy, skipFullBricks?: owner already has the exact full table}.
+// Returns data, bricks / brickDims (null only when requested), and half: {data, dims, bricks, brickDims} | null.
 // m.t 'cls': {src: ArrayBuffer of the grid the classification is built on, dims, calib, editDescs / editSourceDims (the processing masks, built here on `dims`), regionItems (the analysis index, built
 // here on `dims`), order, state: {key: {active, enabled, min, max}}, brickDimsFull, brickDimsHalf | null, mask: the shown-segment mask of the combined texture (-1: none), maskField: {band, sigma, margin, pad} the smoothing of the classified slots' processing masks (smoothEditMaskOf; absent: the masks stay 0 / 255)}
 // -> {cls, dist, combo, cls4, occFull, occHalf, src (comes back), edit: {data | null, active, maskOnly}, region}.
@@ -515,9 +516,10 @@ export function prepRun(m, post) {
   try {
     if (m.t === 'volume') {
       const data = new Uint8Array(m.data);
-      // v14 already computed both brick tables from the rendered grids, not from source extrema.
-      const b = computeBricksOf(data, m.dims, m.calib, m.brick);
-      const out = { t: 'volume', id: m.id, data: m.data, bricks: b.bricks, brickDims: b.brickDims, half: null }, tr = [m.data, b.bricks.buffer];
+      // The raw full table may be retained by the caller. The half table
+      // must still be computed from its actual averaged grid.
+      const b = m.skipFullBricks === true ? null : computeBricksOf(data, m.dims, m.calib, m.brick);
+      const out = { t: 'volume', id: m.id, data: m.data, bricks: b?.bricks ?? null, brickDims: b?.brickDims ?? null, half: null }, tr = b ? [m.data, b.bricks.buffer] : [m.data];
       if (m.half) {
         const hh = halveData(data, m.dims), hb = computeBricksOf(hh.data, hh.dims, m.calib, m.brick);
         out.half = { data: hh.data, dims: hh.dims, bricks: hb.bricks, brickDims: hb.brickDims }; tr.push(hh.data.buffer, hb.bricks.buffer);
