@@ -262,10 +262,21 @@ describe('the data / level buttons (event-mode.js)', () => {
 
 // ---- vr-view.js wiring (a WebXR module, not run in node: its source is checked)
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-const loopStart = src.indexOf('renderer.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
+const loopStart = src.indexOf('renderer.xr.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
 const loop = src.slice(loopStart, loopEnd);
 
 describe('vr-view.js: the data of the session can be replaced (static wiring)', () => {
+  it('registers only the XR loop after session start and clears it at teardown', () => {
+    const ready = src.indexOf('await renderer.xr.setSession(session)');
+    expect(ready).toBeGreaterThan(0);
+    expect(loopStart).toBeGreaterThan(ready);
+    expect(loopEnd).toBeGreaterThan(loopStart);
+    // r186's renderer wrapper restarts Window rAF; its null callback still stops both loops.
+    expect(src.match(/renderer\.(?:xr\.)?setAnimationLoop\s*\(/g)).toHaveLength(2);
+    expect(src.slice(loopEnd)).toContain('renderer.setAnimationLoop(null)');
+    expect(loop).toContain('selfCheck.tick(xrTs)');
+    expect(loop).toContain('xrTiming.tick(xrTs)');
+  });
   it('runs the sequencer with the steps in the order that frees the old data first (the order itself is runDataSwap)', () => {
     expect(src).toContain('r=await runDataSwap(env,setId,gen)');
     expect(src).toContain('unbindData();loadBoard.mesh.visible=true;ownNote(\'unbind\',t)');
