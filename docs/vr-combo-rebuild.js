@@ -21,7 +21,7 @@
 // Pure (no DOM / GL; the worker is injected), unit-tested.
 import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field.js?v=20261215-build9022';
 import { hiddenClassBytes, hideFieldMin, hideBitsMatch, hideBitsSame, hideBitsAny, hideBitsOn } from './vr-hide-field.js?v=20261215-build9022';
-import { segCutFieldBytes } from './vr-segcut-field.js?v=20261215-build9022'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
+import { segCutFieldBytes } from './vr-segcut-field.js?v=20261215-build9022-childcarry1'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
 
 export const UPLOAD_BYTES = 2 << 20, SLAB_BYTES = 1 << 20, CHUNK = 1 << 16, WORKER_CHUNK = 1 << 20, BUDGET_MS = 2, WORKER_FRAMES = 600, HIDE_FRAMES = 36000;
 
@@ -42,12 +42,26 @@ export function comboWorkerMain(scope) {
     else if (m.t === 'hinit') { hcls = { data: new Uint8Array(m.n * m.C), C: m.C }; hsrc = Array.from({ length: m.sources }, () => ({ ids: new Uint8Array(m.n), bits: new Uint8Array(256) })); hdims = m.dims; hchan = m.chan; }
     else if (m.t === 'harr') { if (hcls) (m.name === 'cls' ? hcls.data : hsrc[+m.name.slice(1)].ids).set(new Uint8Array(m.buf), m.at); }
     else if (m.t === 'cancel') latest = 0;
-    else if (m.t === 'scinit') sc = { n: m.n, dims: m.dims, arr: {}, keep: {} }; // PROTOTYPE (selective section, vr-segcut-field.js): its inputs, one slab at a time, then a build; keep: the distance field of P, made at the first build and reused (dropped with sc here)
-    else if (m.t === 'scslab') { if (sc) (sc.arr[m.name] || (sc.arr[m.name] = new Uint8Array(sc.n))).set(new Uint8Array(m.buf), m.at); }
+    else if (m.t === 'scinit') {
+      // Only the immutable child index can cross a cut-slot change. Soft,
+      // distance columns and the derived kept-child EDT belong to the job.
+      const kids = m.carryG && m.gTag && sc?.gTag === m.gTag && sc.n === m.n && sc.kidsAt === m.n &&
+        sc.dims.length === m.dims.length && sc.dims.every((d, i) => d === m.dims[i]) && sc.arr.kids;
+      sc = { n: m.n, dims: m.dims, arr: kids ? { kids } : {}, keep: {}, gTag: m.gTag || 0, kidsAt: kids ? m.n : 0 };
+    }
+    else if (m.t === 'scslab' && sc) {
+      const b = new Uint8Array(m.buf);
+      (sc.arr[m.name] || (sc.arr[m.name] = new Uint8Array(sc.n))).set(b, m.at);
+      if (m.name === 'kids' && m.at === sc.kidsAt) sc.kidsAt += b.length;
+    }
     else if (m.t === 'scbuild') {
       try {
         const t0 = Date.now();
         let out;
+        if (m.kids && (!sc?.arr.kids || sc.kidsAt !== sc.n)) {
+          scope.postMessage({ t: 'scerror', id: m.id, cutGIncomplete: true, message: 'incomplete child index' });
+          return;
+        }
         if (m.resident) {
           // No retained child: the field is just the min of the other
           // slots' original distance bytes, identical to a body alpha build.
@@ -58,7 +72,7 @@ export function comboWorkerMain(scope) {
           out = new Uint8Array(sc.n);
           combinedAlphaRange({ data: dist, C }, m.chans, (1 << m.chans.length) - 1, out, 0, sc.n);
         } else out = segCutFieldBytes(sc.arr.soft, m.kids ? sc.arr.kids : null, m.chans.map(c => sc.arr['d' + c]), sc.dims, sc.keep);
-        scope.postMessage({ t: 'scfield', id: m.id, buf: out.buffer, ms: Date.now() - t0 }, [out.buffer]);
+        scope.postMessage({ t: 'scfield', id: m.id, buf: out.buffer, ms: Date.now() - t0, gReady: m.kids ? sc.gTag : 0 }, [out.buffer]);
       }
       catch (err) { scope.postMessage({ t: 'scerror', id: m.id, message: String(err?.message || err) }); }
     }
@@ -97,6 +111,7 @@ export function createComboRebuild({ dist, chan, dims, data, mask, upload, hide 
   const plane = dims[0] * dims[1], depth = dims[2], n = plane * depth, C = dist.C, originalDist = dist.data, chanA = Array.from(chan);
   let content = mask, safe = mask < 0 ? 0 : mask, job = null, seq = 0, wk = null, broken = false, sent = 0, spare = null, hideOut = 0; // hideOut: the id of a build with a hidden state posted to this worker and not answered yet: it computes it in ONE blocking pass (seconds on a headset), so for that job (and one queued behind it) no answer within workerFrames frames is not yet a failure
   let hcls = hide ? hide.cls : null, hrgs = hide ? hide.rgs : null, hidx = [], hfeed = [], hsent = 0, hat = 0, hinit = false; // the hide inputs: what the worker has to be sent, how far it is
+  let cutG = null, cutGReady = false, cutGSeq = 0; // at most one already resident column in this worker
   let contentHide = null, wantMask = mask, wgen = 0, scListen = null; // wgen / scListen: PROTOTYPE (selective section) the worker's generation and the cut field's answers (segCutPort)
   // contentHide: the hidden state the finished bytes were built with (null: none, the ordinary field only); wantMask: the mask of the last request
   const setupHide = () => { hidx = []; if (hrgs) hrgs.forEach((r, k) => { if (r && (r.length === n * 2 || r.length === n)) hidx.push(k); }); hfeed = hcls ? [['cls', hcls.data, 1, 0, n * hcls.C], ...hidx.map((k, j) => (hrgs[k].length === n ? ['s' + j, hrgs[k], 1, 0, n] : ['s' + j, hrgs[k], 2, 1, n]))] : []; hsent = 0; hat = 0; hinit = false; }; // an index source: RG bytes (G = the index) or, n731 perf ③, one byte a voxel (the body's cut: vr-part-view.js partBodyHidOf)
@@ -107,7 +122,7 @@ export function createComboRebuild({ dist, chan, dims, data, mask, upload, hide 
   const newJob = (mask, target, bits) => ({ id: ++seq, mask, target, hideOnly: mask >= 0 && mask === content, hide: bits ? copyBits(bits) : null, hideDone: false, alpha: null, buf: null, i: 0, z: 0, w: 0, posted: false });
   // the alpha buffer of a job that is over: the worker's goes back to it (transferred), the main thread's is kept
   const recycle = j => { if (j.buf) spare = j.buf; else if (j.alpha && wk && !broken) { try { wk.postMessage({ t: 'spare', buf: j.alpha.buffer }, [j.alpha.buffer]); } catch { /* dropped */ } } };
-  const fail = () => { broken = true; try { wk?.terminate(); } catch { /* gone */ } wk = null; if (job && !job.alpha) { job.posted = false; job.i = 0; job.hide = null; } }; // the job goes on on the main thread (without the hidden state: the ordinary field)
+  const fail = () => { broken = true; cutG = null; cutGReady = false; try { wk?.terminate(); } catch { /* gone */ } wk = null; if (job && !job.alpha) { job.posted = false; job.i = 0; job.hide = null; } }; // the job goes on on the main thread (without the hidden state: the ordinary field)
   const ensure = () => {
     if (wk || broken) return wk;
     try {
@@ -154,7 +169,7 @@ export function createComboRebuild({ dist, chan, dims, data, mask, upload, hide 
     // may the shader drop the no-jump rule of a hidden sample: no rebuild running (the bytes are final), built for exactly the hidden state `cur` on every shown slot, for a mask that contains `shown` (the slots the shader draws)
     hideValid: (cur, shown) => !job && contentHide !== null && content >= 0 && (shown & ~content) === 0 && hideBitsMatch(contentHide, cur, shown),
     // the hide inputs changed (the child index was rebuilt): the worker's copies and the bytes built from them are dropped
-    setHideSources(cls, rgs) { hcls = cls; hrgs = rgs; setupHide(); contentHide = null; if (job && job.hide) { job.hide = null; job.id = ++seq; if (job.posted && wk) { wk.postMessage({ t: 'cancel' }); job.posted = false; job.alpha = null; job.i = 0; } } /* a new number: the answer of the build already posted is not this job's */ if (wk && !broken) { try { wk.postMessage({ t: 'hinit', n: 0, C: 1, dims: [0, 0, 0], chan: chanA, sources: 0 }); } catch { /* dropped */ } } hinit = false; },
+    setHideSources(cls, rgs) { cutG = null; cutGReady = false; hcls = cls; hrgs = rgs; setupHide(); contentHide = null; if (job && job.hide) { job.hide = null; job.id = ++seq; if (job.posted && wk) { wk.postMessage({ t: 'cancel' }); job.posted = false; job.alpha = null; job.i = 0; } } /* a new number: the answer of the build already posted is not this job's */ if (wk && !broken) { try { wk.postMessage({ t: 'hinit', n: 0, C: 1, dims: [0, 0, 0], chan: chanA, sources: 0 }); } catch { /* dropped */ } } hinit = false; },
     request(m, bits = null) {
       // a hidden state matters only on a shown slot, needs the worker and the index of every item that is hidden (a hidden item whose index is not held would leave its voxels as tissue in the bytes: no state then)
       const staticBits = bits && hfeed.length && !broken && hideBitsAny(bits) && hideBitsOn(bits, m) && bits.every((b, k) => hidx.includes(k) || !hideBitsAny([b])) ? bits : null;
@@ -212,9 +227,29 @@ export function createComboRebuild({ dist, chan, dims, data, mask, upload, hide 
         cutReady: (source, voxels) => !!wk && !broken && source === dist &&
           source.data === originalDist && source.C === C && voxels === n &&
           originalDist.length === n * C && sent === originalDist.length,
-        post: (msg, tr) => { const w = ensure(); if (!w) return false; w.postMessage(msg, tr || []); return true; },
+        // source stays on the main side. A matching accepted worker reply is
+        // the receipt for a complete column, including across module versions.
+        initCutG(source, grid, stride, off, allowCarry) {
+          const w = ensure(); if (!w) return null;
+          const nn = grid[0] * grid[1] * grid[2];
+          const carry = allowCarry && cutGReady && cutG?.source === source && cutG.stride === stride &&
+            cutG.off === off && cutG.gen === wgen && cutG.grid.length === grid.length && cutG.grid.every((d, i) => d === grid[i]);
+          if (!carry) {
+            cutG = { source, stride, off, gen: wgen, grid: Array.from(grid), tag: ++cutGSeq };
+            cutGReady = false;
+          }
+          try { w.postMessage({ t: 'scinit', n: nn, dims: cutG.grid, gTag: cutG.tag, carryG: !!carry }); }
+          catch { cutG = null; cutGReady = false; return null; }
+          return !!carry;
+        },
+        acceptCutG(tag) { if (tag && cutG?.gen === wgen && cutG.tag === tag) cutGReady = true; },
+        post: (msg, tr) => {
+          const w = ensure(); if (!w) return false;
+          if (msg.t === 'scinit') { cutG = null; cutGReady = false; } // no child index, or an old caller
+          w.postMessage(msg, tr || []); return true;
+        },
       };
     },
-    dispose() { job = null; spare = null; broken = true; try { wk?.terminate(); } catch { /* gone */ } wk = null; },
+    dispose() { job = null; spare = null; cutG = null; cutGReady = false; broken = true; try { wk?.terminate(); } catch { /* gone */ } wk = null; },
   };
 }

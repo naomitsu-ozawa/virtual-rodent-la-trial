@@ -52,9 +52,22 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
     ...chans.map(s => ['d' + chan[s], dist.data, dist.C, chan[s], 1 << s])]
     .map(([name, src, stride, off, bit]) => ({ name, src, stride, off, bit, at: 0 }));
   let gen = -1, privateOnly = false, job = null, state = 'idle', result = null, inflight = 0; // inflight: the id of the scbuild posted and not answered yet (the next one waits for its answer)
+  let carriedG = false, retryG = false;
   const fail = () => { state = 'error'; job = null; inflight = 0; };
   const post = (msg, tr) => { if (!port.post(msg, tr)) { fail(); return false; } return true; };
   const complete = f => f.at >= n;
+  const init = () => {
+    for (const f of feed) f.at = 0;
+    if (!kidStride || !port.initCutG) {
+      carriedG = false;
+      return post({ t: 'scinit', n, dims: Array.from(dims) });
+    }
+    const carry = port.initCutG(kidsRg, dims, kidStride, kidOff, !retryG);
+    if (carry === null) { fail(); return false; }
+    carriedG = carry;
+    if (carry) feed.find(f => f.name === 'kids').at = n;
+    return true;
+  };
   // One slab copied out of the immutable interleaved bytes.
   const sendSlab = () => {
     const row = job.feed.find(f => !complete(f));
@@ -74,10 +87,17 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
       if (!m || m.id !== inflight) return;
       inflight = 0; // an older request frees the worker too; poll will post the newest
       if (!job || m.id !== job.id) return;
-      if (m.t === 'scfield') { result = { bytes: new Uint8Array(m.buf), mask: job.mask, workerMs: m.ms, totalMs: now() - job.t0 }; job = null; state = 'ready'; }
+      if (m.t === 'scfield') {
+        port.acceptCutG?.(m.gReady);
+        result = { bytes: new Uint8Array(m.buf), mask: job.mask, workerMs: m.ms, totalMs: now() - job.t0 }; job = null; state = 'ready';
+      }
       else if (m.t === 'scerror') {
         // A fallback can also handle a mixed cached worker/module pair.
-        if (job.resident) { privateOnly = true; job.resident = false; job.posted = false; job.id = ++nextCutJobId; state = 'feeding'; }
+        if (carriedG && m.cutGIncomplete && !retryG) {
+          retryG = true; job.posted = false; job.id = ++nextCutJobId; state = 'feeding';
+          init(); // workers only speculate on reuse; one ordinary full feed on a rejected carry
+        }
+        else if (job.resident) { privateOnly = true; job.resident = false; job.posted = false; job.id = ++nextCutJobId; state = 'feeding'; }
         else fail();
       }
     },
@@ -92,9 +112,9 @@ export function createSegCutField({ cls, dist, chan, slot, kidsRg = null, dims, 
       if (state === 'error' || !job) return null;
       if (!port.ready()) { fail(); return null; } // makes the worker when there is none yet
       if (gen !== port.gen) { // a new worker (the first one, or the combined-texture rebuild replaced a failed one): everything is sent to it again
-        gen = port.gen; if (job.posted) job.id = ++nextCutJobId; for (const f of feed) f.at = 0;
-        job.posted = false; job.resident = false; privateOnly = false; inflight = 0; state = 'feeding';
-        if (!post({ t: 'scinit', n, dims: Array.from(dims) })) return null;
+        gen = port.gen; if (job.posted) job.id = ++nextCutJobId;
+        job.posted = false; job.resident = false; privateOnly = false; retryG = false; inflight = 0; state = 'feeding';
+        if (!init()) return null;
       }
       if (job.posted || inflight) return null; // a build still running on the worker: only the newest request is posted, once it answers
       // When every selected private column is already here, both routes send
