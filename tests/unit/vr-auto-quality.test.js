@@ -265,7 +265,11 @@ describe('marchStep (per-texture ray-march step)', () => {
   });
   it('vr-view.js sets the step per texture in useData (and the half copy carries its own step)', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-    const ud = src.slice(src.indexOf('useData=i=>{'), src.indexOf('refreshEdits();', src.indexOf('useData=i=>{')));
+    const start = src.search(/^\s+useData\s*=\s*(?:i|\([^)]*\))\s*=>\s*\{/m);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const end = src.indexOf('refreshEdits();', start);
+    expect(end).toBeGreaterThan(start);
+    const ud = src.slice(start, end);
     expect(ud).toContain('baseStep=marchStep(vd.halfExt,t.dims)');
     expect(ud).toMatch(/material\.uniforms\.stepSize\.value=stepFor\(/); // stepFor = baseStep x the menu step choice x the rung
     expect(src).toContain('step:marchStep(vd.halfExt,vr.half.dims)'); // the half copy is made in the worker (vr-volume-prep.js), the step is set where it comes back (prepareVrData)

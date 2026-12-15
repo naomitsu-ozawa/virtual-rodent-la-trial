@@ -2,8 +2,7 @@ name: Pages
 
 # Publishes the site from the gh-pages branch:
 # - push to main       -> docs/ deployed to the site root (production)
-# - pull request       -> docs/ deployed to /pr-preview/pr-<N>/ and the URL is
-#                         posted as a PR comment; removed when the PR closes
+# - CI publishes open PR previews after tests; this workflow removes them when the PR closes.
 # This replaces committing docs/preview-NNN/ snapshot folders to main: open a
 # PR and check the preview URL on a real device (iPad/Mac with WebGPU).
 #
@@ -19,7 +18,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, reopened, synchronize, closed]
+    types: [closed]
   workflow_dispatch:
 
 permissions:
@@ -57,29 +56,28 @@ jobs:
           force: false                 # rebase instead of force-push (previews may land concurrently)
 
   preview:
-    name: PR preview
+    name: Remove closed PR preview
     # Previews need a write token, which PRs from forks do not get.
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: pr-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # The practice data (docs/demo) is NOT copied into previews, whatever the PR changes: the preview app reads it
-      # from the main site's /demo/ (docs/sample-config.js flag, set to true in the copy below) and the slices from
-      # this repository's main branch (SLICE_ROOT, as on the main site). docs/ itself is never modified; only the copy is.
-      - name: Prepare preview site
-        if: github.event.action != 'closed'
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Ignore a reopened pull request
+        id: still_closed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          site="$RUNNER_TEMP/preview-site"
-          root="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/docs/"
-          echo "preview reads practice data from the site root and the slices from the main branch (docs/demo is not copied)"
-          mkdir -p "$site"
-          tar -C docs --exclude=./demo -cf - . | tar -C "$site" -xf -
-          sed -i 's/DEMO_FROM_SITE_ROOT=false/DEMO_FROM_SITE_ROOT=true/' "$site/sample-config.js"
-          grep -q 'DEMO_FROM_SITE_ROOT=true' "$site/sample-config.js"
-          sed -i "s|SLICE_ROOT='';|SLICE_ROOT='$root';|" "$site/sample-config.js"
-          grep -qF "SLICE_ROOT='$root';" "$site/sample-config.js"
-          du -sh "$site"
+          current="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.state')"
+          echo "remove=$([[ "$current" == closed ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - uses: rossjrw/pr-preview-action@v1.8.1
+        if: steps.still_closed.outputs.remove == 'true'
         with:
           source-dir: ${{ runner.temp }}/preview-site
           preview-branch: gh-pages

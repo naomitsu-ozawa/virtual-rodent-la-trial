@@ -14,6 +14,55 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  preview:
+    name: Deploy PR preview after CI
+    needs: unit
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: pr-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      # The practice data (docs/demo) is NOT copied into previews, whatever the PR changes: the preview app reads it
+      # from the main site's /demo/ (docs/sample-config.js flag, set to true in the copy below) and the slices from
+      # this repository's main branch (SLICE_ROOT, as on the main site). docs/ itself is never modified; only the copy is.
+      - name: Prepare preview site
+        run: |
+          site="$RUNNER_TEMP/preview-site"
+          root="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/docs/"
+          echo "preview reads practice data from the site root and the slices from the main branch (docs/demo is not copied)"
+          mkdir -p "$site"
+          tar -C docs --exclude=./demo -cf - . | tar -C "$site" -xf -
+          sed -i 's/DEMO_FROM_SITE_ROOT=false/DEMO_FROM_SITE_ROOT=true/' "$site/sample-config.js"
+          grep -q 'DEMO_FROM_SITE_ROOT=true' "$site/sample-config.js"
+          sed -i "s|SLICE_ROOT='';|SLICE_ROOT='$root';|" "$site/sample-config.js"
+          grep -qF "SLICE_ROOT='$root';" "$site/sample-config.js"
+          du -sh "$site"
+      - name: Ignore stale or closed pull requests
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          current="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq 'select(.state == "open") | [.head.sha, .base.sha] | join(" ")')"
+          echo "publish=$([[ "$current" == "$EXPECTED_HEAD $EXPECTED_BASE" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: rossjrw/pr-preview-action@v1.8.1
+        if: steps.fresh.outputs.publish == 'true'
+        with:
+          source-dir: ${{ runner.temp }}/preview-site
+          preview-branch: gh-pages
+          umbrella-dir: pr-preview
+          qr-code: false
+
   unit:
     name: Static checks + unit tests
     runs-on: ubuntu-latest
