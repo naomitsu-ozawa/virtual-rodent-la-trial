@@ -77,7 +77,7 @@ describe('vr-view.js: segment visibility changes rebuild the combined texture of
     expect(a).toBeGreaterThan(0); expect(b).toBeGreaterThan(a);
   });
   it('the offscreen ray variants select the colour space only during compile submission, not while polling', async () => {
-    const helper = src.slice(src.indexOf('async function compileVariantPrograms('), src.indexOf('let gpuPrepared=null;'));
+    const helper = src.slice(src.indexOf('function restoreCompileTarget('), src.indexOf('let gpuPrepared=null;'));
     class Scene { children = []; add(mesh) { this.children.push(mesh); } }
     class BoxGeometry { dispose() {} }
     class Mesh { constructor(_geo, material) { this.material = material; } }
