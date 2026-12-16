@@ -1,0 +1,163 @@
+diff --git a/docs/vr-view.js b/docs/vr-view.js
+--- a/docs/vr-view.js
++++ b/docs/vr-view.js
+@@ -61,7 +61,7 @@
+ import { VIEW_TOGGLE_ID, VIEW_TOGGLE_BUTTON, SECTION_DELETE_ID, createViewToggle, createDoublePress, ringIdsFor } from './vr-view-toggle.js?v=20261215-build9022';
+ import { vrSpacingNote, vrVolumeText } from './vr-spacing-note.js?v=20261215-build9022';
+ import { NORM_LONG, physicalExtentsMm, longestMm, realMagnification, realHolderScale, startHolderScale, tutorialHolderScale, smallForTutorial, TUT_VOLUME_FWD, TUT_VOLUME_DOWN, magnificationText, createScaleTag, clampScale, pinchScale, scaleLimits, oversizeNote, planeFrameLocalScale, planeTagLocalScale, scaleLineText, scalePosOf, posToScale, scaleStep, viewTabScaleLayout } from './vr-real-scale.js?v=20261215-build9022';
+-import { createAutoQuality, autoFloor, STEP_LEVELS, STEP_CHOICES, stepChoiceScale, marchStep } from './vr-auto-quality.js?v=20261215-build9022';
++import { createAutoQuality, autoFloor, STEP_LEVELS, STEP_CHOICES, stepChoiceScale, marchStep } from './vr-auto-quality.js?v=20261215-build9022-sectionwindow1';
+ import { createVrHuLine } from './vr-hu-line.js?v=20261215-build9022';
+ import { huMenuTexts, voxelFromHits } from './vr-hu-line-core.js?v=20261215-build9022';
+ import { setHuLineDeferred } from './hu-line-model.js?v=20261215-build9022';
+@@ -5481,6 +5481,7 @@
+  const maxPendingTimers=13;
+  let autoHz=null,autoEpoch=0,autoTimer=false,offscreenFrame=-1,volFrame=-1,volTime=0,interimFrame=-1,skipTimerFrame=-1;
+  let timerGap=-Infinity; // an incomplete sample remains relevant until older queries drain
++ let autoSectionLoad=0; // the section event workload belonging to this control window
+  const noteTimerGap=frame=>{if(autoTimer)timerGap=Math.max(timerGap,frame)};
+  // Complete timings enter the window in which main becomes available, even
+  // when volume was ready earlier. Invalidate on a control generation change,
+@@ -6062,7 +6063,14 @@
+    const uA=material?.uniforms;
+    const comboInterim=!!comboT?.rb?.busy&&!!uA&&!uA.useDist.value;
+    if(comboInterim)interimFrame=frameNo; // a delayed query is still from the rebuild
+-   const nowA=performance.now();if(nowA>autoAt&&js0>autoAt)autoFrames++;
++   const nowA=performance.now();
++   // Sample only the workload actually drawn: a new section mix cannot
++   // borrow time from the previous mix, even when the prior GPU queries are ready.
++   const sectionLoad=uA&&uA.planeCount.value>0?
++    (((uA.planeCount.value<<MAX_SECTION_PLANES)|uA.planeCut.value)<<4)|
++     (uA.sliceOpacity.value>0?8:0)|(uA.sliceSegOnly.value?4:0)|(uA.capOn.value?2:0)|(segCut.active?1:0):0;
++   if(sectionLoad!==autoSectionLoad){autoSectionLoad=sectionLoad;aq.resetMeasurements();resetAutoWindow(nowA,true)}
++   if(nowA>autoAt&&js0>autoAt)autoFrames++;
+    if(!bench.active&&!anBench.active&&aq.anticipate(holder.scale.x,nowA)){autoEpoch++;volFrame=-1} // a fast zoom-in lowers the resolution at once (vr-auto-quality.js anticipate), before the 0.5 s window measures the slow frames
+    if(autoFrames>0&&nowA-autoAt>=500){
+     const interval=(nowA-autoAt)/autoFrames,budget=1000/frameHz;
+diff --git a/docs/vr-auto-quality.js b/docs/vr-auto-quality.js
+--- a/docs/vr-auto-quality.js
++++ b/docs/vr-auto-quality.js
+@@ -95,6 +95,13 @@
+     get ceiling() { return st.ceil; },
+     get stepIdx() { return st.stepIdx; },
+     get state() { return { f: st.f, stepIdx: st.stepIdx, over: st.over, good: st.good, penalty: st.penalty }; },
++    // A structurally different draw invalidates observed timing and confidence,
++    // not the selected rung, zoom history, or failed-rise policy.
++    resetMeasurements() {
++      st.over = st.good = st.stable = 0;
++      st.lastVol = st.lastRest = st.lastBudget = 0;
++      st.stale = false; st.gAcc = 1;
++    },
+     setFloor(m) { st.min = m; clampState(); },
+     setBaseStep(i) { st.baseStep = i; clampState(); },
+     setCeiling(c) { st.ceil = Math.min(AUTO_MAX, Math.max(0.01, +c || AUTO_MAX)); clampState(); }, // the floor follows the cap (lowest())
+diff --git a/tests/unit/vr-auto-section-window.test.js b/tests/unit/vr-auto-section-window.test.js
+new file mode 100644
+--- /dev/null
++++ b/tests/unit/vr-auto-section-window.test.js
+@@ -0,0 +1,105 @@
++import { describe, expect, it } from 'vitest';
++import { readFileSync } from 'node:fs';
++import { createAutoQuality, STEP_LEVELS } from '../../docs/vr-auto-quality.js';
++import { createScaleGuard } from '../../docs/vr-flicker-guard.js';
++
++const src=readFileSync(new URL('../../docs/vr-view.js',import.meta.url),'utf8');
++const source=(a,b)=>{
++  const start=src.indexOf(a),end=src.indexOf(b,start);
++  expect(start).toBeGreaterThanOrEqual(0);expect(end).toBeGreaterThan(start);
++  return src.slice(start,end);
++};
++const timing=source(' let autoHz=',' const avg=');
++const controller=source('  const auto=!VRES[settings.vres];','  const benchOn=');
++function fixture(hasTimer=false){
++  return new Function('createAutoQuality','createScaleGuard','STEP','hasTimer',`
++    const VRES=[0,1,.7,.5],settings={vres:0,data:1},pending=[],ctrl={},ctrlN={};
++    const sums={vol:0,main:0},counts={vol:0,main:0},drawDiag={submit(){}},maxPendingTimers=13;
++    const MAX_SECTION_PLANES=10,segCut={active:true};
++    const ui={},ja=false,comboT=null,rs={cap:1,cover:500000},holder={scale:{x:.04}},bench={},anBench={};
++    const aq=createAutoQuality(),scaleGuard=createScaleGuard(),stepFor=x=>x;
++    const q=value=>({value});
++    const material={uniforms:{useDist:q(1),distInCls:q(1),segA:q([{w:1},{w:1}]),planeCount:q(1),
++      planeCut:q(0),sliceOpacity:q(1),sliceSegOnly:q(1),capOn:q(1),stepSize:q(0)}};
++    let frameNo=0,now=0,autoAt=0,autoFrames=0,ready=false,cost=0,deleted=0;
++    const performance={now:()=>now};
++    const timerExt=hasTimer?{TIME_ELAPSED_EXT:1,GPU_DISJOINT_EXT:2}:null;
++    const gl={QUERY_RESULT_AVAILABLE:3,QUERY_RESULT:4,createQuery:()=>({cost}),
++      getQueryParameter:(q,k)=>k===3?ready:q.cost*1e6,getParameter:()=>false,
++      beginQuery(){},endQuery(){},deleteQuery(){deleted++}};
++    ${timing}
++    return (js0,{planes=1,rate:frameHz=72,manual=false,release=false,draw=[]}={})=>{
++      settings.vres=manual?1:0;now=js0;syncAutoTiming(frameHz,js0);
++      ready=release;if(timerExt)pollTimers();
++      now=js0+1;frameNo++;material.uniforms.planeCount.value=planes;
++      ${controller}
++      for(const [kind,ms] of draw){cost=ms;timed(kind,()=>{})}
++      return {t:js0,epoch:autoEpoch,windowStart:autoAt,frames:autoFrames,level:aq.f,
++        drawn:manual?1:scaleGuard.step(aq.f,now),state:aq.state,ctrl:{...ctrl},ctrlN:{...ctrlN},
++        deleted,queued:pending.map(x=>[x.epoch,x.frame,x.kind])};
++    };
++  `)(createAutoQuality,createScaleGuard,STEP_LEVELS,hasTimer);
++}
++const fast=1000/72, slow=fast/(.88**2);
++// Reach real post-overload recovery using the shipped thresholds and wait
++// through its normal retry cooldown; no mock ladder or hidden state injection.
++function autoRecovery(){
++  const frame=fixture(),ts=[0];let t=0,x=frame(t);
++  while(x.level===1&&t<2000){t+=slow;ts.push(t);x=frame(t)}
++  expect(x.level).toBeCloseTo(.88,10);
++  let before=x;
++  while(x.level<1&&t<80000){before=x;t+=fast;ts.push(t);x=frame(t)}
++  expect(before.drawn).toBeLessThan(1);expect(x.drawn).toBe(1);
++  return {ts,before};
++}
++describe('Auto times draws under the actual section workload',()=>{
++  it('does not spend the old light window on a second section; stable timed frames can recover',()=>{
++    const {ts,before}=autoRecovery(),frame=fixture();
++    for(const t of ts.slice(0,-1))frame(t);
++    const t=ts.at(-1),changed=frame(t,{planes:2});
++    expect(changed.drawn).toBeCloseTo(before.drawn,10);
++    expect(changed.frames).toBe(0);expect(changed.state.good).toBe(0);
++    const within=frame(t+fast,{planes:2});
++    expect(within.epoch).toBe(changed.epoch);expect(within.drawn).toBeCloseTo(before.drawn,10);
++    let stable=within;
++    for(let k=2;k<=360;k++)stable=frame(t+k*fast,{planes:2});
++    expect(stable.drawn).toBe(1);
++  });
++  it('does not spend the old slow two-section window immediately after removal',()=>{
++    const frame=fixture();let t=0,x=frame(t,{planes:2});
++    while(x.level===1&&t<2000){
++      const prior=x;t+=slow;
++      if(t+1-prior.windowStart>=500&&prior.state.over===1){x=frame(t,{planes:1});break}
++      x=frame(t,{planes:2});
++    }
++    expect(t).toBeLessThan(2000);expect(x.frames).toBe(0);expect(x.state.over).toBe(0);
++    expect(x.drawn).toBe(1);
++    expect(frame(t+2*fast,{planes:1}).epoch).toBe(x.epoch);
++  });
++  it('tags both passes with the new generation and rejects delayed old GPU pairs',()=>{
++    for(const readyOnChange of [false,true]){
++      const frame=fixture(true),draw=[['vol',2],['main',3]];
++      const a=frame(0,{planes:1,draw});
++      const stable=frame(10,{planes:1,draw});
++      expect(stable.epoch).toBe(a.epoch);
++      const b=frame(20,{planes:2,draw,release:readyOnChange});
++      expect(b.epoch).toBe(a.epoch+1);
++      expect(b.queued.map(x=>x[0])).toEqual(readyOnChange?[b.epoch,b.epoch]:[a.epoch,a.epoch,a.epoch,a.epoch,b.epoch,b.epoch]);
++      expect(b.ctrlN).toEqual({vol:0,main:0});
++      const read=frame(30,{planes:2,release:true});
++      expect(read.queued).toEqual([]);expect(read.deleted).toBe(6);
++      expect(read.ctrl).toEqual({vol:2,main:3,direct:0,lowMain:3});
++      expect(read.ctrlN).toEqual({vol:1,main:1});
++    }
++  });
++  it('leaves manual draws untouched and retains normal refresh-rate change invalidation',()=>{
++    const frame=fixture(true),draw=[['main',3]];
++    const a=frame(0,{planes:1,manual:true,draw});
++    const b=frame(600,{planes:2,manual:true,draw,release:true});
++    expect(b.epoch).toBe(a.epoch);expect(b.drawn).toBe(1);expect(b.level).toBe(1);
++    const auto=frame(620,{planes:2,draw,release:true});
++    const rate=frame(640,{planes:2,rate:90,draw,release:true});
++    expect(rate.epoch).toBe(auto.epoch+1);expect(rate.windowStart).toBe(640);
++    expect(rate.drawn).toBe(auto.drawn);
++  });
++});

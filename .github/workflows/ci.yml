@@ -46,7 +46,10 @@ jobs:
           grep -q 'DEMO_FROM_SITE_ROOT=true' "$site/sample-config.js"
           sed -i "s|SLICE_ROOT='';|SLICE_ROOT='$root';|" "$site/sample-config.js"
           grep -qF "SLICE_ROOT='$root';" "$site/sample-config.js"
-          if [[ "$PR_NUMBER" == 60 ]]; then node tools/pr60-gap-index-1/prepare.mjs --emit "$site"; fi
+          if [[ "$PR_NUMBER" == 60 ]]; then
+            node tools/pr60-gap-index-1/prepare.mjs --emit "$site"
+            node tools/pr60-auto-section-window-1/prepare.mjs --emit "$site"
+          fi
           du -sh "$site"
       - name: Ignore stale or closed pull requests
         id: fresh
@@ -82,6 +85,7 @@ jobs:
           node tools/pr60-gap-index-1/prepare.mjs --check
           node --check tools/pr60-gap-index-1/vr-view-compare-gap-index-1.js
           node --check tools/pr60-gap-index-1/vr-gap-index-compare-gap-index-1.js
+          node tools/pr60-auto-section-window-1/prepare.mjs --test
       - name: Lint (undefined references, duplicate declarations)
         run: npm run lint
       - run: npm test
