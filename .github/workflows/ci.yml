@@ -50,6 +50,7 @@ jobs:
             node tools/pr60-gap-index-1/prepare.mjs --emit "$site"
             node tools/pr60-auto-section-window-1/prepare.mjs --emit "$site"
             node tools/pr60-exit-tail-1/prepare.mjs --emit "$site"
+            node tools/pr60-fixed-gpu-timer-1/prepare.mjs --emit "$site"
           fi
           du -sh "$site"
       - name: Ignore stale or closed pull requests
@@ -88,6 +89,7 @@ jobs:
           node --check tools/pr60-gap-index-1/vr-gap-index-compare-gap-index-1.js
           node tools/pr60-auto-section-window-1/prepare.mjs --test
           node tools/pr60-exit-tail-1/prepare.mjs --check
+          node tools/pr60-fixed-gpu-timer-1/prepare.mjs --check
       - name: Lint (undefined references, duplicate declarations)
         run: npm run lint
       - run: npm test
