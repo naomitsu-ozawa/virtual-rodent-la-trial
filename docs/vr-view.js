@@ -3375,7 +3375,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  const partOfTarget=(kind,k)=>{for(const q of parts){const t=q.target;if(q.on&&q.mesh.parent&&t.kind===kind&&(kind==='child'?t.key===k:t.rid===k))return q}return null};
  // n734: the baked cut (the `part` block below): partBakeOn = the body is drawn by the ordinary program on the baked bytes, partBakeTex = {tex, cls4} it reads (or null), partBakeFrame = once per frame (guard, build, switch),
  // partBakeDrop = the baked bytes are not valid any more (the body reads the original again at once), partBakeRegion / partBakeChild = the GPU's copy of the tables while the bake is on, partClsSync = the parts read the ORIGINAL classification, partBodyDraws = partBodySet without the bake
- let partBakeOn=()=>false,partBakeCan=()=>false,partHideLoose=()=>false,partBakeTex=()=>null,partBakeFrame=()=>{},partBakeDrop=()=>{},partBakeRegion=()=>{},partBakeChild=()=>{},partClsSync=()=>{},partBodyDraws=()=>null;
+ let partBakeOn=()=>false,partBakeMade=()=>false,partBakeCan=()=>false,partHideLoose=()=>false,partBakeTex=()=>null,partBakeFrame=()=>{},partBakeDrop=()=>{},partBakeRegion=()=>{},partBakeChild=()=>{},partClsSync=()=>{},partBodyDraws=()=>null;
  // stage 3 (the laser / points / distances / name cards of the partner): the functions of the pair block below, called from the controller loop and the frame; no-ops while there is no partner
  const NO_CARDS=new Map(),px={hit:()=>null,sec:()=>null,sectionTissue:()=>false,pins:()=>{},primaryOf:()=>null,card:()=>null,toggle:()=>false,unpin:()=>false,drag:()=>false,reset:()=>false,cards:()=>NO_CARDS};
  // the data of the session can be REPLACED (swapData, in the try block at the end): everything bound to the data is a variable (P: the prepared CPU data, vd: its full grid, full / half: the
@@ -6963,12 +6963,12 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    if(total&&!why){
     for(const h of hs)h.on=h.ded.length>0;
     if(body.on){
-     const vk=variantKey(),r=partRes,bound=!!r?.bakeBound;
+     const vk=variantKey(),bound=partBakeOn();
      // route b of the body: the twin programs of the baked classification, once compiled (never linked on the spot: scEnsureE); else the body keeps (or goes back to) the VRL_PART programs, which carry the same cut
-     const e=scEnsure(vk,!!r?.bake||bound),twinOk=!e.failed&&e.compiled.has(vk);
+     const e=scEnsure(vk,partBakeMade()||bound),twinOk=!e.failed&&e.compiled.has(vk);
      if(bound&&!twinOk){partBakeRelease();hold=true} // the baked ordinary program has no dedicated section in it: the bake is not read by the body until the twin is there
      else if(!bound&&!twinOk)hold=true; // (a bake made meanwhile is not bound then)
-     if(partRes?.bakeBound){if(twinOk){twin=true;scS.ready=e}}
+     if(partBakeOn()){if(twinOk){twin=true;scS.ready=e}}
      else if(!partBodyDraws(vk))pending=true; // neither route has a program that carries the section yet (the PART programs of the body are still being made)
     }
    }
@@ -7409,6 +7409,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    let bakeApplying=0,bakeGen=0; // partApply calls in flight (no bake starts meanwhile); the number of the bake wanted (a stale answer is dropped)
    const bakeBoxR=new THREE.Box3(),bakeAt=new THREE.Vector3();
    partBakeOn=()=>!!partRes?.bakeBound;
+   partBakeMade=()=>!!partRes?.bake; // segCutPartsTick: a bake of the body is made (bound or not)
    partBakeRelease=()=>{if(partRes?.bakeBound)bakeSet(false)}; // segCutPartsTick: the body goes back to the VRL_PART programs in this one step (the bake stays made)
    partBakeTex=()=>partRes?.bakeBound&&partRes.boundB?{tex:partRes.boundB.tex,cls4:partRes.boundB.cls4Tex,skip:bakeSkipOf(partRes.boundB)}:null; // boundB: the bake the body reads NOW (F: the one of the set before while the next is made)
    const bakeSkipOf=b=>{const bits=b.keep?.skip,t=comboT;if(!bits||!t)return null;return b.skipTex||(b.skipTex=makeSkipTexture(bits,skipGrid(t.dims)))}; // the creep-skip bits of the baked bytes (the worker's, bakeStart: skipBase), as a texture once

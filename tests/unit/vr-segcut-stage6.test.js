@@ -132,14 +132,14 @@ describe('3: the host: every holder has its own dedicated-section uniforms, each
     has(src, 'segCut.twin=segCut.active; // no part: the twin draws the body whenever the dedicated state is applied');
     has(src, 'if(bound&&!twinOk){partBakeRelease();hold=true}');
     has(src, 'else if(!bound&&!twinOk)hold=true;');
-    has(src, 'if(partRes?.bakeBound){if(twinOk){twin=true;scS.ready=e}}');
+    has(src, 'if(partBakeOn()){if(twinOk){twin=true;scS.ready=e}}');
     has(src, 'else if(!partBodyDraws(vk))pending=true;');
     has(src, 'for(const i of h.ded){u.planeCut.value&=~(1<<i);u.cutPlanes.value[i].set(1,0,0,PLANE_PARK_W)}');
     has(src, 'if(segCut.holdBake)return;');
     has(src, 'partBakeRelease=()=>{if(partRes?.bakeBound)bakeSet(false)};');
     // never linked on the spot while a part is out: only where the link is async, or warmed by the page
     has(src, '&&(!parts.length||parallelCompile(renderer))){');
-    has(src, 'const e=scEnsure(vk,!!r?.bake||bound),twinOk=!e.failed&&e.compiled.has(vk);');
+    has(src, 'const e=scEnsure(vk,partBakeMade()||bound),twinOk=!e.failed&&e.compiled.has(vk);');
   });
   it('a part: its part programs carry the section; an ordinary program on its bake only in the dedicated-section form, in the defines of the flavours of partNm with VRL_SEGCUT last, compiled only where the link is async', () => {
     has(src, 'const sd=q.segOn?partSCDraw(q,kns):null,nbs=!q.segOn&&nOkS&&q.nmats&&!!pbBoundOf(q),nxs=q.segOn?null:partNDraw(q,kns);');
