@@ -101,16 +101,16 @@ describe('the picks go through the hidden part and stop at the neighbour (synthe
 describe('the VR / PC WebGL shader (a)-(c): only on a ray that passed a hidden part', () => {
   const v = src('vr-view.js');
   it('(a) no distance-field jump from a hidden sample, in every loop (two tight copies, the combined and the distance path of the general loop)', () => {
-    expect(v.match(/#ifdef VRL_HIDE\n#ifdef VRL_OPAQUE\n {3}if\(prevHid&&!hideFieldOk\(\)\)dd=0\.0;[^\n]*\n#else\n {3}if\(\(prevHid&&!hideFieldOk\(\)\)\|\|\(lastIndex>=0&&hideAnyOn\(\)\)\)dd=0\.0;[^\n]*\n#endif\n/g)).toHaveLength(3); // unless the combined alpha is the field of the visible content (hideVMode, vr-hide-field.js); the distance path below keeps the plain rule
+    expect(v.match(/#ifdef VRL_HIDE\n#ifdef VRL_OPAQUE\n {3}if\(prevHid&&!hideFieldOk\(\)\)dd=0\.0;[^\n]*\n#else\n {3}if\(\(prevHid&&!hideFieldOk\(\)\)\|\|\(lastIndex>=0&&hideAnyOn\(\)\)\)dd=0\.0;[^\n]*\n#endif\n/g)).toHaveLength(4); // unless the combined alpha is the field of the visible content (hideVMode, vr-hide-field.js); the distance path below keeps the plain rule; the fourth copy is the dedicated-section loop that draws the CT after the march (termCt, the same hide lines as the first tight loop)
     expect(v).toMatch(/#ifdef VRL_HIDE\n#ifdef VRL_OPAQUE\n {4}if\(prevHid\)dd=0\.0;[^\n]*\n#else\n {4}if\(prevHid\|\|\(lastIndex>=0&&hideAnyOn\(\)\)\)dd=0\.0;[^\n]*\n#endif\n/);
     // review 1: on a see-through path, inside the segment the ray is in (lastIndex >= 0), no jump either while something is hidden (a jump could cross a thin hidden part); the opaque path as before
     // and none from the FIRST sample when it lies in a hidden part (a hidden cap point, the eye inside the box): tested ONCE per ray before the loops (prevHid), only while something is hidden
     expect(v).not.toContain('t<=t0)');
     expect(v).toContain(' bool prevHid=false;\n'); expect(v).toContain('if(hideAnyOn()){vec3 tcS=tcO+tcD*t;int si=segmentIndexAt(tcS);if(si>=0&&hideAt(tcS,si))prevHid=true;}');
     expect(v.indexOf('if(hideAnyOn()){vec3 tcS=')).toBeLessThan(v.indexOf('for(int iter=0;iter<4096;iter++)'));
-    expect(v.match(/prevHid=hidNow;/g)).toHaveLength(3); // set at the end of every sample of the three loops
-    expect(v.match(/hidNow=passH;/g)).toHaveLength(3);
-    expect(v.match(/prevValid=true;prevSkip=true;lastIndex=-1;prevHid=false;/g)).toHaveLength(2); // a skipped (empty) sample clears it
+    expect(v.match(/prevHid=hidNow;/g)).toHaveLength(4); // set at the end of every sample of the four loop copies (the three loops, and the dedicated-section copy that draws the CT after the march)
+    expect(v.match(/hidNow=passH;/g)).toHaveLength(4); // the same four loop copies
+    expect(v.match(/prevValid=true;prevSkip=true;lastIndex=-1;prevHid=false;/g)).toHaveLength(3); // a skipped (empty) sample clears it: the two tight loops and the dedicated-section copy that draws the CT after the march (the general loop has no creep skip)
   });
   it('(b) the hit search: inside = in the segment and NOT in a hidden part (hideAt), at all four search sites (also a hit not after a hidden part; no secant search while something is hidden); no 8-voxel cell read (hideCellAt / hideSkinAt)', () => {
     expect(v.match(/if\(inside&&hideAnyOn\(\)&&hideAt\(tcO\+tcD\*mid,idx\)\)inside=false;/g)).toHaveLength(3); // the two see-through copies and the one after the loops
@@ -124,7 +124,7 @@ describe('the VR / PC WebGL shader (a)-(c): only on a ray that passed a hidden p
     expect(v.match(/if\(!simple&&iso&&!hideAnyOn\(\)\)\{float f0=prevF;/g)).toHaveLength(3);
     expect(v).toContain('else if(hitIso&&!hideAnyOn()){');
     expect(v).toContain('else if(hitIso&&!hitHid&&!hideAnyOn()){');
-    expect(v.match(/hitHid=prevHid;/g)).toHaveLength(4); // the deferred hit carries it (opaque and translucent, two copies each)
+    expect(v.match(/hitHid=prevHid;/g)).toHaveLength(5); // the deferred hit carries it (opaque and translucent, two copies each, and the opaque dedicated-section copy that draws the CT after the march)
   });
   it('(c) the normal of that hit is the hidden part\'s border (hideGrad over one voxel of the index grid), lit as a face (not flipped)', () => {
     expect(v.match(/vec3 hn=prevHid&&!simple&&!face\?hideGrad\(tc,idx\):vec3\(0\.0\);bool hcut=dot\(hn,hn\)>0\.0;/g)).toHaveLength(3);
@@ -141,7 +141,7 @@ describe('the VR / PC WebGL shader (a)-(c): only on a ray that passed a hidden p
     // where the colour index's item is the HIDDEN one (grown / dilated / nearest on a reduced grid) the voxel takes the colour / material of the hide index's own item
     expect(v).toContain('if(regionAnyHidden!=0&&((int(e.a+0.5)>>(8+s))&1)==1){int j=int(texture(regionTex,clamp(texCoord(p),vec3(0.0),vec3(0.999999))).g*255.0+0.5);if(j<1||j==i)return base;e=texelFetch(regionLut,ivec2(j,0),0);}');
     expect(v).toContain('if(((int(e.a+0.5)>>s)&1)==0&&((int(texelFetch(childLut,ivec2(i,1),0).a+0.5)>>s)&1)==1){int j=childHideIdAt(texCoord(p));if(j<1||j==i)return base;e=texelFetch(childLut,ivec2(j,0),0);}');
-    expect(v.match(/passH=childHiddenAt\((tcO\+tcD\*t|tc0),idx\);if\(!passH&&\(\(int\(chE\.a\+0\.5\)>>idx\)&1\)==1\)\{chI=childHideIdAt\(/g)).toHaveLength(3);
+    expect(v.match(/passH=childHiddenAt\((tcO\+tcD\*t|tc0),idx\);if\(!passH&&\(\(int\(chE\.a\+0\.5\)>>idx\)&1\)==1\)\{chI=childHideIdAt\(/g)).toHaveLength(4); // the four loop copies (the dedicated-section copy that draws the CT after the march included)
     expect(src('webgl-volume.js')).toContain('i=j==i?0:j;}');
   });
   it('the textures are RG8 everywhere they are made (the session, the coarse switch, the child rebuild, the partner, the PC WebGL page), from the ONE RG array that is kept (no ids / hide beside it)', () => {
@@ -269,7 +269,7 @@ describe('the shader follow-up (see-through hidden part, the child look, the gat
     expect(v).toContain('else if(idx>=0&&hideAnyOn()&&hideAt(tc0,idx)){lastIndex=-1;hidNow=true;}');
     expect(v).toContain('brickEnd>t+step&&!hideAnyOn()){'); // the general loop's uniform-brick skip is off while something is hidden
     expect(v).toContain('bool hideAnyOn(){'); expect(v).toContain('uniform int childAnyHidden;');
-    expect(v).toContain("material.uniforms.childAnyHidden.value=any}"); expect(v).toContain('u2.childAnyHidden.value=0;');
+    expect(v).toMatch(/if\s*\(material\)\s*material\.uniforms\.childAnyHidden\.value\s*=\s*any\s*[;}]/); expect(v).toContain('u2.childAnyHidden.value=0;');
     expect(src('webgl-volume.js')).toContain('u.childAnyHidden.value = any;');
   });
   it('the cut face and the slice take the child look of the child the colour takes (R; a hidden one there: G), as childBase', () => {

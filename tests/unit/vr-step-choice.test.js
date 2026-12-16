@@ -36,7 +36,13 @@ describe('vr-view.js wiring', () => {
   });
   it('the 画質 tab has the choice row, applied live without a rebuild and not saved', () => {
     const tab = src.slice(src.indexOf('}else if(ui.tab===3){'), src.indexOf('}else if(ui.tab===5){'));
-    expect(tab).toContain("choice(y0+540,L.stp,STEP_CHOICES.map((c,i)=>({label:c===1?'1.0':String(c),value:i})),stepSel,v=>{stepSel=v;applyQuality()});");
+    const row = tab.match(/choice\(y0\+540,L\.stp,STEP_CHOICES\.map\([^\n]+?,stepSel,v=>\{([^{}]*)\}\);/);
+    expect(row).not.toBeNull();
+    // Exercise the live callback instead of pinning the spelling of its call.
+    const calls = [];
+    const run = new Function('v', 'stepSel', 'applyQuality', row[1] + ';return stepSel;');
+    expect(run(2, 3, (...args) => calls.push(args))).toBe(2);
+    expect(calls).toEqual([[true]]); // render-only update, without changing the data grid
     expect(src).toContain("stp:'刻み'"); expect(src).toContain("stp:'Step'");
     expect(src).toContain('let stepSel=3,'); // a session starts at 1.5 voxels
     expect(STEP_CHOICES[3]).toBe(1.5);
@@ -49,6 +55,6 @@ describe('vr-view.js wiring', () => {
   });
   it('the step is a uniform of the shader and the 4096 iteration cap is unchanged', () => {
     expect(src).toContain('uniform float stepSize;');
-    expect((src.match(/for\(int iter=0;iter<4096;iter\+\+\)/g) || []).length).toBe(3);
+    expect((src.match(/for\(int iter=0;iter<4096;iter\+\+\)/g) || []).length).toBe(4); // the three loops and the dedicated-section copy that draws the CT after the march, all with the same cap
   });
 });

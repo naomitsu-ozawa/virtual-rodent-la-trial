@@ -262,10 +262,21 @@ describe('the data / level buttons (event-mode.js)', () => {
 
 // ---- vr-view.js wiring (a WebXR module, not run in node: its source is checked)
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-const loopStart = src.indexOf('renderer.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
+const loopStart = src.indexOf('renderer.xr.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
 const loop = src.slice(loopStart, loopEnd);
 
 describe('vr-view.js: the data of the session can be replaced (static wiring)', () => {
+  it('registers only the XR loop after session start and clears it at teardown', () => {
+    const ready = src.indexOf('await renderer.xr.setSession(session)');
+    expect(ready).toBeGreaterThan(0);
+    expect(loopStart).toBeGreaterThan(ready);
+    expect(loopEnd).toBeGreaterThan(loopStart);
+    // r186's renderer wrapper restarts Window rAF; its null callback still stops both loops.
+    expect(src.match(/renderer\.(?:xr\.)?setAnimationLoop\s*\(/g)).toHaveLength(2);
+    expect(src.slice(loopEnd)).toContain('renderer.setAnimationLoop(null)');
+    expect(loop).toContain('selfCheck.tick(xrTs)');
+    expect(loop).toContain('xrTiming.tick(xrTs)');
+  });
   it('runs the sequencer with the steps in the order that frees the old data first (the order itself is runDataSwap)', () => {
     expect(src).toContain('r=await runDataSwap(env,setId,gen)');
     expect(src).toContain('unbindData();loadBoard.mesh.visible=true;ownNote(\'unbind\',t)');
@@ -363,10 +374,95 @@ describe('vr-view.js: the data of the session can be replaced (static wiring)', 
     const gpuFn = src.slice(src.indexOf('export async function prepareVrGpu('), src.indexOf('export function disposeGpuPrepared()'));
     expect(gpuFn).toContain('if(shouldPrecompileSets(renderer,settings)){'); expect(gpuFn).toContain('assets.compiledAll=true;');
     expect(gpuFn).toContain('const set=k===own?vars:materialVariants(makeVolumeBase(definesOfKey(k),u))'); // the set keys '-' / 'R' / 'C' / 'RC' (setKeyOf)
-    expect(src).toContain('compiled:new Set(allCompiled?[...VARIANT_KEYS,...VARIANT_KEYS4]:[])');
+    expect(gpuFn).toContain('warmVolume.set(own,[...keys])');
+    expect(gpuFn).toContain('warmVolume.set(k,[...(warmVolume.get(k)||[]),...ks])');
+    expect(src).toContain('sessionWarmVolume=gpu?.key===P.key?gpu.warmVolume:null');
+    expect(src).toContain('compiled:new Set(sessionWarmVolume?.get(k)||[])');
+    expect(src).not.toContain('compiled:new Set(allCompiled?');
     expect(src).toContain('gpuWarm=gpu?[...gpu.warm,...(gpu.warmMore||[])]:[]'); expect(src).toContain('(g.warmMore||[]).forEach(m=>m.dispose())');
     // prepareVrGpu compiles through the same helper
     expect(src).toContain('const mats=await compileVariantPrograms(renderer,keys.map(k=>vars[k]),keys.map(k=>rayMaterialOf(vars[k])),');
+  });
+  it('warm-up records only its formats and variant keys; new C/RC links complete before a sample is bound', async () => {
+    // Invoke actual small wiring blocks with a mock renderer. This is not
+    // GL or WebXR: the compile promise models the completion boundary.
+    const block = (a, b) => {
+      const start = src.indexOf(a), end = src.indexOf(b, start + a.length);
+      expect(start, a).toBeGreaterThanOrEqual(0); expect(end, b).toBeGreaterThan(start);
+      return src.slice(start, end);
+    };
+    class Material {
+      constructor(props) { Object.assign(this, props); }
+      clone() { return new Material(this); }
+    }
+    const definitions = block('const volumeDefines=', 'const rayMaterialOf=');
+    const plain = ['full', 'combined', 'noEvents'], expanded = [...plain, ...plain.map(k => k + '4')];
+    const dataset = (key, four = false) => ({
+      key, cls: { chan: four ? [0, 1, 2, 3] : [0, 1, 2, -1] },
+      region: key.includes('R') ? { data: [1] } : null, child: key.includes('C') ? { list: [1] } : null,
+    });
+    const makeHarness = Function('Material', 'sourceData', 'parallel', 'compile',
+      `const P=sourceData, THREE={ShaderMaterial:Material}, VR_MEDIUMP=false, renderer={}, settings={}, u={}, unifs=u, msets=new Map(), assets={}, running=true,
+             vertexShader='',fragmentShader='',compositeVertex='',compositeFragment='',vd={halfExt:[]},compositeUniforms=()=>({}),dummy={dispose(){}};
+       ${definitions}
+       const four=P.cls.chan.includes(3);
+       const makeVolumeBase=defines=>new Material({defines});
+       const rayMaterialOf=material=>material.clone(), rayVariantsOf=variants=>Object.fromEntries(Object.entries(variants).map(([k,v])=>[k,rayMaterialOf(v)]));
+       const shouldPrecompileSets=()=>!parallel, parallelCompile=()=>parallel, hideFreeCompile=async()=>{};
+       const compileVariantPrograms=(_renderer,direct,rays)=>compile(direct,rays);
+       return (async()=>{
+         ${block('const own=setKeyOf(P),warmVolume=', '// n731 perf: the VRL_NOHIDE copy')}
+         }
+         const sessionWarmVolume=assets.warmVolume;
+         ${block('const getSet=Pn=>', 'const adoptSet=st=>')}
+         ${block('const compileSet=async', '// child segments added')}
+         return { getSet, warmVolume, compileData: async Pn=>{const st=getSet(Pn);await compileSet(Pn,st)} };
+       })();`);
+    const tags = m => {
+      const d = m.defines, format = (d.VRL_REGIONS === '' ? 'R' : '') + (d.VRL_CHILDREN === '' ? 'C' : '') || '-';
+      const variant = (d.VRL_NO_GENERAL === '' ? (d.VRL_NO_EVENTS === '' ? 'noEvents' : 'combined') : 'full') + (d.VRL_CLS4 === '' ? '4' : '');
+      return [format, variant];
+    };
+    const compiled = [];
+    let finish, started, gate;
+    const record = async (direct, rays) => {
+      expect(rays.map(tags)).toEqual(direct.map(tags));
+      compiled.push(...direct.map(tags));
+      if (gate) { started(); await gate; }
+      return [...direct, ...rays];
+    };
+    const warmed = await makeHarness(Material, dataset('-'), false, record);
+    expect([...warmed.warmVolume]).toEqual([['-', expanded], ['R', expanded]]);
+    compiled.length = 0;
+    await warmed.compileData(dataset('R', true));
+    expect(compiled).toEqual([]); // an actual independently warmed format is reused
+    for (const [format, four] of [['C', false], ['RC', true]]) {
+      const wanted = dataset(format, four), vkeys = four ? expanded : plain;
+      expect(warmed.getSet(wanted).compiled.size).toBe(0);
+      const arrived = new Promise(resolve => { started = resolve; });
+      gate = new Promise(resolve => { finish = resolve; });
+      const { env, log } = makeEnv({ compile: () => warmed.compileData(wanted) });
+      const swap = runDataSwap(env, 's', 1);
+      await arrived;
+      expect(compiled.splice(0)).toEqual(vkeys.map(k => [format, k]));
+      expect(log).toContain('compile');
+      expect(log).not.toContain('uploadCoarse');
+      expect(log).not.toContain('bind');
+      expect(warmed.getSet(wanted).compiled.size).toBe(0);
+      finish();
+      expect(await swap).toEqual({ status: 'done' });
+      expect([...warmed.getSet(wanted).compiled]).toEqual(vkeys);
+      expect(log.indexOf('compile')).toBeLessThan(log.indexOf('bind'));
+      expect(log.indexOf('uploadCoarse')).toBeLessThan(log.indexOf('bind'));
+      gate = null;
+      await warmed.compileData(wanted);
+      expect(compiled).toEqual([]); // once ready, no duplicate compilation
+    }
+    const parallel = await makeHarness(Material, dataset('C'), true, record);
+    expect([...parallel.warmVolume]).toEqual([['C', plain]]);
+    compiled.length = 0;
+    await parallel.compileData(dataset('C', true));
+    expect(compiled).toEqual(expanded.slice(plain.length).map(k => ['C', k]));
   });
   it('the new data is bound by install(): state that follows the data, uniforms, the mesh back in the holder, the start place (正面 / 倍率) by placePending', () => {
     const ins = src.slice(src.indexOf('const install=(Pn,assets,first)=>{'), src.indexOf('const unbindData=()=>{'));
