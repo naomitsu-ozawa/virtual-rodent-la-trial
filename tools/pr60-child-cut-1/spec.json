@@ -4,7 +4,7 @@
   "summary": "子セグメントを保つ2断面の一部で、不要なデータを読み飛ばします。起動進捗と通常の画質は維持します。",
   "viewer": {
     "base": "d9ccdcc4acdb55633510315d66023df0306fdfd1",
-    "candidate": "fc94e939d15dfbe2658bec8c7b00f9178dc1d0f6",
+    "candidate": "60caff734fe5a82599bf833d6399bd910452e396",
     "replacements": [
       [
         "// child c's voxel at pos (model space) is on the cut side of a plane that targets c",
@@ -349,6 +349,10 @@
         "   if(segCut.active!==scS.wasActive)",
         "   if(!cellsWanted&&scS.skip?.cells)dropCellUpload(scS.skip);\n   if(segCut.active!==scS.wasActive)",
         1
+      ],
+      [
+        " const regionOfHit=id=>{const e=id?regionList[id-1]:null;return e?regionByRid(e.rid):null};\n",
+        ""
       ]
     ]
   },
