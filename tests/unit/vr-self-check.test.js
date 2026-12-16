@@ -263,7 +263,29 @@ describe('vr-view.js wiring (static)', () => {
     expect(src).toMatch(/renderer\.xr\.setAnimationLoop\(xrTs=>\{\s*if\(frameFault\)return;\s*selfCheck\.tick\(xrTs\)/);
     expect(src).toMatch(/zoom:\(\(\)=>\{let sv=null;/); expect(src).toContain('scaleLimits(lm())'); // the zoom hook (measurement only: it sets and restores holder scale / position)
     expect(src).toContain('selfCheckTexts(ja)'); expect(src).toContain('SC.button'); expect(src).toContain('ui.tab===8');
-    expect(src).toMatch(/renderer\.setAnimationLoop\(null\);(if\(probeReq\)\{[^}]*\})?selfCheck\.dispose\(\)/); // a pending probe resolves first
+    // Run the actual teardown statements rather than requiring fixed adjacency between cleanup calls.
+    const cleanupStart = src.indexOf('const cleanup=()=>{');
+    const cleanupEnd = src.indexOf("session.addEventListener('end'", cleanupStart);
+    expect(cleanupStart).toBeGreaterThanOrEqual(0); expect(cleanupEnd).toBeGreaterThan(cleanupStart);
+    const cleanup = src.slice(cleanupStart, cleanupEnd);
+    const start = cleanup.indexOf('partDispose();'), end = cleanup.indexOf('segCutDispose();', start);
+    expect(start).toBeGreaterThanOrEqual(0); expect(end).toBeGreaterThan(start);
+    const finish = new Function('partDispose', 'renderer', 'document', 'session', 'cancelHiddenDetailsProbe', 'cancelDetailsProbe', 'probeReq', 'selfCheck', 'console',
+      cleanup.slice(start, end) + '\nreturn probeReq;');
+    for (const [pending, cancelThrows] of [[true, false], [false, false], [true, true]]) {
+      const calls = [], visibility = () => {}, failure = new Error('Details cleanup failed');
+      const listener = label => ({ removeEventListener: (name, cb) => {
+        expect(name).toBe('visibilitychange'); expect(cb).toBe(visibility); calls.push(label);
+      } });
+      const request = pending ? { res: value => { expect(value).toBeNull(); calls.push('resolve self-check probe'); } } : null;
+      expect(finish(() => calls.push('part cleanup'), { setAnimationLoop: cb => { expect(cb).toBeNull(); calls.push('stop XR loop'); } },
+        listener('unlisten document'), listener('unlisten session'), visibility,
+        () => { calls.push('cancel Details'); if (cancelThrows) throw failure; },
+        request, { dispose: () => calls.push('dispose self-check') },
+        { warn: (_label, err) => { expect(err).toBe(failure); calls.push('warn'); } })).toBeNull();
+      expect(calls).toEqual(['part cleanup', 'stop XR loop', 'unlisten document', 'unlisten session', 'cancel Details',
+        ...(cancelThrows ? ['warn'] : []), ...(pending ? ['resolve self-check probe'] : []), 'dispose self-check']);
+    }
   });
 });
 
