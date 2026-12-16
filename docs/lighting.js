@@ -61,10 +61,18 @@ export const CUT_GLOSS = 0.5;
 // and a gain on its colour: the lit cut face alone was ~10 % darker than the flat one it replaces (measured on the same view, mean of the cut face), the gain brings the mean back; CT shading stays in col
 export const CUT_GAIN = 1.1;
 // JS twin of vrlRealCut(): the lit colour [r, g, b] of a cut-face colour col; n = the plane normal (turned to the viewer), viewDir, off as in shadePoint (off = the light offset, same space as n)
-export function cutTone(col, n, viewDir, off, depth) {
+// In VR/AR only, soften the normal's signed scale within ~3° of grazing.
+export const CUT_GRAZE_COS = 0.05;
+export function cutTone(col, n, viewDir, off, depth, smoothGrazing = false) {
   const P = CUT_REAL, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-  const nf = dot(n, viewDir) < 0 ? [-n[0], -n[1], -n[2]] : n;
+  const facing = dot(n, viewDir);
+  let nf = facing < 0 ? [-n[0], -n[1], -n[2]] : n;
+  if (smoothGrazing && Math.abs(facing) < CUT_GRAZE_COS) {
+    const t = (facing + CUT_GRAZE_COS) / (2 * CUT_GRAZE_COS);
+    const k = 2 * t * t * (3 - 2 * t) - 1;
+    nf = n.map(c => c * k); // deliberately approaches zero: no discontinuous flip or normalization at grazing
+  }
   const l = norm([viewDir[0] + off[0], viewDir[1] + off[1], viewDir[2] + off[2]]), h = norm([l[0] + viewDir[0], l[1] + viewDir[1], l[2] + viewDir[2]]);
   const nl = dot(nf, l), up = dot(nf, norm(off)) * 0.5 + 0.5, lp = Math.log2(Math.max(dot(nf, h), 1e-4));
   const sp = (P.spec1 * Math.pow(2, lp * P.sh1) + P.spec2 * Math.pow(2, lp * P.sh2)) * CUT_GLOSS, fade = 1 - DEPTH_FADE * depth;
@@ -127,7 +135,14 @@ float vrlDepthD(float t,float dist,float r){return clamp((t-(dist-r))/(2.0*r),0.
 float vrlDepth01(float t,vec3 o,vec3 halfBox){return vrlDepthD(t,length(o),length(halfBox));}
 // the cut face (lighting.js CUT_REAL: the muscle values of, for every segment): n = the plane normal, turned to the viewer, no rim
 vec3 vrlRealCut(vec3 col,vec3 n,vec3 viewDir,vec3 lightOff,float depth01){
+#ifdef VRL_SEGCUT
+ // This variant draws dedicated sections. Ease through the face flip near grazing.
+ float facing=dot(n,viewDir);
+ if(abs(facing)<${f(CUT_GRAZE_COS)})n*=2.0*smoothstep(-${f(CUT_GRAZE_COS)},${f(CUT_GRAZE_COS)},facing)-1.0;
+ else if(facing<0.0)n=-n;
+#else
  if(dot(n,viewDir)<0.0)n=-n;
+#endif
  vec3 l=normalize(viewDir+lightOff);
  vec3 W=${v3('vec3', CUT_REAL.wrap)};
  vec3 d=clamp((vec3(dot(n,l))+W)/(vec3(1.0)+W),0.0,1.0);

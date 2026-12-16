@@ -155,7 +155,7 @@ export function createButtonPress({longMs=500}={}){
 
 // ---- drawing (three.js): a square board with the items as annular sectors (a doughnut cut into N equal slices), facing the head ----
 // THREE is passed in (no import, no DOM at module level). size: board side in metres (0.16). Canvas 512 x 512 px.
-export const WHEEL_BOARD_M=0.16,WHEEL_RADIUS_M=0.055;
+export const WHEEL_BOARD_M=0.16;
 const RING_OUT_PX=236,RING_IN_PX=Math.round(RING_OUT_PX*0.4),GAP_DEG=4,HL_GROW=6,DISC_PX=RING_OUT_PX+14; // outer / inner radius of the sectors, gap between sectors, lit sector grows, the base disc
 const rad=th=>(th-90)*Math.PI/180; // wheel angle (0 = up, clockwise) -> canvas angle
 export function createRingMenu(THREE,{size=WHEEL_BOARD_M}={}){

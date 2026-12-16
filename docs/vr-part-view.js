@@ -6,11 +6,11 @@
 //   - which uniforms the part owns (the rest is the body's by reference: PART_OWN), the target a grip takes (partTargetOf), the part's own box (partBoundsOf), the laser's rule on the CPU (partKeepVoxelOf),
 //   - several parts at once: every part has its own box, uniforms and pose; the tables are patched for all of them (patchRegionLutMany / patchChildLutMany); a part's proxy box is its own bounding box (partProxyBox) and its laser march
 //     runs only inside it (partRayRange), the texts. The way in is the long-press ring (region-ring.js 切り出す / 戻す); the grip stays the body's grab and takes a part only where the laser meets one.
-import { regionLutAlpha } from './region-visibility.js?v=20261212-build873';
-import { boxFromRange } from './vr-content-box.js?v=20261212-build873';
-import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261212-build873';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261212-build873';
-import { SKIP_INSIDE_BYTE, SKIP_MAX_DD, SKIP_BLOCK, skipGrid, skipChannels, createSkipBuild, buildSkipOccupancy } from './vr-skip-occupancy.js?v=20261212-build873';
+import { regionLutAlpha } from './region-visibility.js?v=20261216-build880';
+import { boxFromRange } from './vr-content-box.js?v=20261216-build880';
+import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261216-build880';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261216-build880';
+import { SKIP_INSIDE_BYTE, SKIP_MAX_DD, SKIP_BLOCK, skipGrid, skipChannels, createSkipBuild, buildSkipOccupancy } from './vr-skip-occupancy.js?v=20261216-build880';
 
 // ---- the shader block. Spliced into the volume fragment shader once (vr-view.js ${PART_GLSL}, after the hidden-shape block A and BEFORE the an earlier change hide helpers hideAnyOn / hideAt / hideGrad, so that they read the re-pointed functions too), so that no existing line of the shader has to change. Without VRL_PART (every program but the
 // part's) the preprocessor drops all of it: the body's programs are the ones they were. With VRL_PART the two functions the marching loops ask "is this voxel a hidden shape?" (regionHiddenAt / childHiddenAt) are
@@ -20,7 +20,7 @@ import { SKIP_INSIDE_BYTE, SKIP_MAX_DD, SKIP_BLOCK, skipGrid, skipChannels, crea
 // regionPartCellAt / childPartCellAt, gone: the body drops that skin by hideCellAt, the part draws it from the field), so no 8-voxel loop is inlined at the hidden-test call sites. The body draws with these
 // programs (partKind 0) only while a part is out: a cut-out target (its table entry marked PART_CUT_*_BIT) is hidden where the field is >= 0.5, and the field also hides the bit of a neighbour's voxel the
 // smooth cut runs through. hideGrad (vr-view.js) takes the field's gradient at such a cut (VRL_PART only).
-// partKind 1 = an analysis result (regionTex id), 2 = a child segment (childTex id), 0 = the body; partMask = the slots (bit s) of the part's own segments (a result / child is the shape of ITS segments' tissue only).
+// partKind 1 = an analysis result (regionTex id), 2 = a child segment (childTex id), 0 = the body.
 export const PART_GLSL = `
 // ==== DETACHED PART: compiled only with VRL_PART (the parts' boxes, and the body while a part is out; never otherwise) ====
 #ifdef VRL_PART
@@ -28,8 +28,6 @@ export const PART_GLSL = `
 #define VRL_PART_HIDE
 #endif
 uniform int partKind; // 0 = the body while parts are out, 1 = a result's part, 2 = a child segment's part
-uniform int partId;
-uniform int partMask;
 // the field of the cut (vr-part-view.js partFieldOf, read LINEAR, 0.5 = the cut; outside its box 0; partFieldSet): slot s is cut where min over the channels of partFieldA[s] * texel + partFieldB[s] is >= 0.5 (one read, the
 // channels by products, no branch). The body: one channel per group of slots the same parts have (a = 1 on slot s's, b = 1 on the others; a = b = 0: no part has slot s, never cut). A part, on its own box: the same field
 // on its slots (a part alone: its own field; parts that touch: their joint field J, the body's bytes, so the body and the parts meet on the same numbers) and its share of it where it touches other parts (the seams:
@@ -97,7 +95,7 @@ export const PART_CALL_SITES = Object.freeze(['passH=childHiddenAt(tcO+tcD*t,idx
 //   regionLut / childLut: the part's own copies of the tables (the target NOT hidden: the body's has it hidden); regionAnyHidden: the part's own.
 export const PART_OWN = Object.freeze(['boxC', 'boxH', 'boxEntry', 'cutPlanes', 'planeCount', 'planeCut', 'regionLut', 'regionAnyHidden', 'childLut', 'clsTex', 'cls4Tex']);
 // the part's uniform names that volumeUniforms does NOT have (made only for the part's materials)
-export const PART_EXTRA = Object.freeze(['partKind', 'partId', 'partMask', 'partField', 'partFieldScale', 'partFieldOff', 'partFieldA', 'partFieldB', 'partOcc']);
+export const PART_EXTRA = Object.freeze(['partKind', 'partField', 'partFieldScale', 'partFieldOff', 'partFieldA', 'partFieldB', 'partOcc']);
 // the part's uniforms: the body's (every key by reference) with `own` ({name: {value}}) put over them
 export function partUniforms(primary, own) { return { ...primary, ...own }; }
 
@@ -1362,7 +1360,7 @@ export function partBakeSlots(body, chan, mask = 15) {
 // every slot with a field: where f_s >= 0.5 the byte is <= 127 (the trilinear class is below 0.5 there: not tissue); where f_s < 0.5 the byte only drops when the field is nearer to 0.5 than the byte is (a slope that crosses 127.5 where the field
 // crosses 0.5, on the same grid exactly). Self-contained. -> {lowered: how many voxel bytes got lower, slots: the slots baked}
 export function partBakeCls({ rgba, c4, box, cdims, idims, chan, body, mask }) {
-  const [bw, bh, bd] = box.size, [bx, by, bz] = box.lo, C = body.C || 1, [fw, fh, fd] = body.size, data = body.data;
+  const [bw, bh, bd] = box.size, C = body.C || 1, [fw, fh] = body.size, data = body.data;
   const act = [];
   for (let s = 0; s < 4; s++) {
     if (!(chan[s] >= 0) || !(((mask == null ? 15 : mask) >> s) & 1)) continue;
@@ -1416,7 +1414,7 @@ export function partBakeCls({ rgba, c4, box, cdims, idims, chan, body, mask }) {
 // the shader hides it). The byte crosses 127.5 where the field crosses 0.5 (the same slope as partBakeCls, mirrored), so the trilinear class is the cut the VRL_PART part draws. rgba / c4 = the box's bytes of the combined texture (partBakeCrop), changed IN PLACE;
 // the alpha is made by partBakeAlpha (fresh). Only the slots of `mask` with a stored channel (chan 3 needs c4). Self-contained. -> {lowered, slots}
 export function partBakeOwn({ rgba, c4, box, cdims, idims, chan, body, mask }) {
-  const [bw, bh, bd] = box.size, C = body.C || 1, [fw, fh, fd] = body.size, data = body.data, act = [];
+  const [bw, bh, bd] = box.size, C = body.C || 1, [fw, fh] = body.size, data = body.data, act = [];
   let slots = 0, lowered = 0;
   for (let s = 0; s < 4; s++) {
     if (!(chan[s] >= 0) || !(((mask == null ? 15 : mask) >> s) & 1)) continue;

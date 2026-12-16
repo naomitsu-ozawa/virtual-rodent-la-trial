@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 // vr-view.js is a WebXR file (not run in node), so its frame-loop wiring is checked on its source
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-const loopStart = src.indexOf('renderer.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
+const loopStart = src.indexOf('renderer.xr.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
 const loop = src.slice(loopStart, loopEnd);
 const secondTick = loop.slice(loop.indexOf('if(now-fpsAt>=1000){'));
 
@@ -77,7 +77,11 @@ describe('vr-view.js: segment visibility changes rebuild the combined texture of
     expect(a).toBeGreaterThan(0); expect(b).toBeGreaterThan(a);
   });
   it('the offscreen ray variants are compiled before the session with a render target bound (its colour space is in the program key)', () => {
-    expect(src).toContain('renderer.setRenderTarget(rt);try{await renderer.compileAsync(sr,cam)}finally{renderer.setRenderTarget(prevT);rt.dispose()}');
+    expect(src).toContain('try{renderer.setRenderTarget(rt);ready=renderer.compileAsync(sr,cam)}');
+    expect(src).toContain('finally{restoreCompileTarget(renderer,prevT,prevFace,prevMip)}');
+    expect(src).toContain('await ready;');
+    expect(src).toContain('finally{rt.dispose()}');
+    expect(src.indexOf('finally{restoreCompileTarget(renderer,prevT,prevFace,prevMip)}')).toBeLessThan(src.indexOf('await ready;'));
     expect(src).toContain('for(const m of mats.slice(keys.length,2*keys.length))');
   });
   it('the rebuild advances once per frame, before the render; the session end stops it; the benchmark waits for it', () => {

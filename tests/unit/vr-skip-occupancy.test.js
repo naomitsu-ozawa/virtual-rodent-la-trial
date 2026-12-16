@@ -72,6 +72,21 @@ describe('vr-skip-occupancy', () => {
   expect(bitOf(bits, dims, 3, 0, 0)).toBe(1);
   expect(buildSkipOccupancy({ ...args, distance: distance.subarray(1) }).every(v => v === 0)).toBe(true);
  });
+ it('a voxel with a child index (G > 0) clears the bits of the cells it touches; one byte or RG bytes; too few bytes clear everything', () => {
+  const dims = [12, 12, 12], n = 12 * 12 * 12, chan = [0, 1, 2, 3], mask = 0b0010;
+  const data = new Uint8Array(n * 4), cls4 = new Uint8Array(n), distance = new Uint8Array(n);
+  for (let i = 0; i < n; i++) data[i * 4 + 3] = 255; // the other slots are empty (cut side: the distance field decides)
+  const at = (x, y, z) => (z * 12 + y) * 12 + x, kid1 = new Uint8Array(n), kid2 = new Uint8Array(n * 2);
+  kid1[at(5, 6, 7)] = 2; kid2[at(5, 6, 7) * 2 + 1] = 2; kid2[at(1, 1, 1) * 2] = 9; // R of the RG layout is not the child byte
+  const base = buildSkipOccupancy({ data, cls4, distance, dims, chan, mask }), withKid = buildSkipOccupancy({ data, cls4, distance, dims, chan, mask, kids: kid1 });
+  const rg = buildSkipOccupancy({ data, cls4, distance, dims, chan, mask, kids: kid2 });
+  expect(decode(rg, dims)).toEqual(decode(withKid, dims));
+  const want = new Set(decode(base, dims));
+  for (const dz of [-1, 0]) for (const dy of [-1, 0]) for (const dx of [-1, 0]) want.delete(at(5 + dx, 6 + dy, 7 + dz));
+  expect(decode(withKid, dims)).toEqual(want);
+  expect(want.size).toBeGreaterThan(0); expect(want.size).toBeLessThan(decode(base, dims).size);
+  expect(buildSkipOccupancy({ data, cls4, distance, dims, chan, mask, kids: kid1.subarray(1) }).every(v => v === 0)).toBe(true);
+ });
  it('uses the slot -> channel map (a slot without a channel counts nothing; slot order is not channel order)', () => {
   const dims = [12, 12, 12], { data, cls4 } = makeData(dims, rng(7), 0.99), chan = [2, -1, 0, 1];
   for (const mask of [1, 2, 4, 8, 5, 15]) {
