@@ -6026,14 +6026,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
        target.viewport.set(x,y,Math.ceil(v.z*scale),Math.ceil(v.w*scale));
        // Fractional scales can share a column. Preserve the second eye's automatic clear there.
        const first=cams[0].viewport,shared=i>0&&x<Math.floor(first.x*scale)+Math.ceil(first.z*scale);
-       const insideClear=x>=0&&y>=0&&x+target.viewport.z<=cw&&y+target.viewport.w<=ch;
-       // At a fractional scale adjacent eyes can share a rounded column.
-       // If the first eye submitted no rectangle reaching it, that column
-       // still has the corner preclear: no tighter right-eye draw can expose
-       // left-eye data. Keep the old automatic clears for actual overlap.
-       const cleanShared=shared&&reuse&&solo&&insideClear&&renderer.getPixelRatio()===1&&
-        first.x+first.z===v.x&&first.y===v.y&&first.w===v.w&&firstRight<=x;
-       const eye=solo&&(!shared||cleanShared)&&i<2?rsEyes[i]:null;
+       const eye=solo&&!shared&&i<2?rsEyes[i]:null;
        let n=volumeScissors(drawRects,v,scale,eye,fov&&i<2?rsFov[i]:null,peripheral,rsFov[0][4]);
        if(ctScissor&&n&&(!shared||firstRight<=x)&&!rsEyes[i]?.inside&&v.z>0&&v.w>0&&
         x>=0&&y>=0&&x+Math.ceil(v.z*scale)<=Math.min(target.width,Math.ceil(w*scale)+2)&&
@@ -6058,8 +6051,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
          }
         }
        }
-       if((ctScissor||reuse)&&i===0)for(let j=0;j<n;j+=4)firstRight=Math.max(firstRight,drawRects[j]+drawRects[j+2]);
-       if(reuse&&(!shared||cleanShared)&&insideClear)renderer.autoClear=false;
+       if(reuse&&!shared&&x>=0&&y>=0&&x+target.viewport.z<=cw&&y+target.viewport.w<=ch)renderer.autoClear=false;
        try{
         // Only a pre-cleared solo peripheral view with two active presets.
         // setScissor takes logical pixels while target.scissor takes physical pixels.
@@ -6068,9 +6060,11 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
            rayMesh.material.visible&&rayMesh.layers.test(sub.layers)&&!sub.isArrayCamera&&
            rayMesh.material.defines?.VRL_SEGCUT!==undefined&&lu.planeCount.value===2&&
            lu.segPlane.value[0]>=1&&lu.segPlane.value[0]<=4&&lu.segPlane.value[1]>=1&&lu.segPlane.value[1]<=4){
+         if(ctScissor&&i===0)for(let j=0;j<n;j+=4)firstRight=Math.max(firstRight,drawRects[j]+drawRects[j+2]);
          submitRing(target,sub,n);continue;
         }
         for(let j=0;j<n;j+=4){
+         if(ctScissor&&i===0)firstRight=Math.max(firstRight,drawRects[j]+drawRects[j+2]);
          target.scissor.set(drawRects[j],drawRects[j+1],drawRects[j+2],drawRects[j+3]);
          renderer.setRenderTarget(target);renderer.render(volScene,sub);
         }
