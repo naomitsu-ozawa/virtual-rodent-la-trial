@@ -146,7 +146,7 @@ export function createSettleGate({ now = () => performance.now(), quietMs = 1200
 // The gap between two XR frames (ms) and the longest main-thread task, per window (begin ... end) and for the whole session. tick(now) once per frame.
 // A gap above frozenMs counts as a stall (a frame the headset did not get on time: at 72 Hz one frame is 13.9 ms). observe() starts a PerformanceObserver on
 // 'longtask' (Chromium, so also the Quest browser; absent elsewhere: only the frame gaps are then known). summary() is the text for the device / the console.
-export function createFrameGapMonitor({ frozenMs = 100, longTaskSource = null } = {}) {
+export function createFrameGapMonitor({ frozenMs = 100 } = {}) {
   let last = null, win = null, all = { maxGap: 0, maxTask: 0, frames: 0, stalls: 0 }, obs = null;
   const newWin = label => ({ label, t0: last, maxGap: 0, maxTask: 0, frames: 0, stalls: 0, worstAt: 0 });
   const task = ms => { if (ms > all.maxTask) all.maxTask = ms; if (win && ms > win.maxTask) win.maxTask = ms; };

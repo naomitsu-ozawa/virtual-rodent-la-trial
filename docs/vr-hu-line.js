@@ -18,15 +18,15 @@
 // (live / final / reading / failed / mode / language: vr-hu-line-core.js backgroundKey). The graph is a ribbon of quads and the numbers (length,
 // axis lo / hi, the axis length, mean / min / max) are quads of one small digit atlas, children of the panel mesh; a sample rewrites only their
 // vertex buffers (preallocated, the used part uploaded), and a number field is rewritten only when its text changed.
-import { getHuLine, setHuLine, clearHuLine, onHuLineChange } from './hu-line-model.js?v=20261212-build873';
-import { lineSamples, sampleLine, profileStats } from './line-profile.js?v=20261212-build873';
-import { liveProfile, LIVE_MAX_SAMPLES } from './hu-line-live.js?v=20261212-build873';
-import { getHuMode, onHuModeChange, resolveHuMode } from './effective-hu.js?v=20261212-build873';
-import { readEffectiveSlice, rawHuVolume, peekEffectiveReaders } from './effective-hu-source.js?v=20261212-build873';
-import { sourceFilterStages } from './source-filters.js?v=20261212-build873';
-import { frameYield } from './utils.js?v=20261212-build873';
-import { HAPTIC } from './vr-point.js?v=20261212-build873';
-import { createHuPanelGate, HU_MIN_LENGTH_VOXELS, voxelToLocalInto, voxelDistanceMm, sameGrid, liveFromTexture, readErrorText, PANEL_W, PANEL_H, PANEL_WORLD_W, panelLayout, huRange, plotPoints, panelTexts, huMenuTexts, backgroundKey, ribbonInto, quadIndex, atlasLayout, glyphsInto, GRAPH_MAX_POINTS, GLYPHS } from './vr-hu-line-core.js?v=20261212-build873';
+import { getHuLine, setHuLine, clearHuLine, onHuLineChange } from './hu-line-model.js?v=20261216-build880';
+import { lineSamples, sampleLine, profileStats } from './line-profile.js?v=20261216-build880';
+import { liveProfile, LIVE_MAX_SAMPLES } from './hu-line-live.js?v=20261216-build880';
+import { getHuMode, onHuModeChange, resolveHuMode } from './effective-hu.js?v=20261216-build880';
+import { readEffectiveSlice, rawHuVolume, peekEffectiveReaders } from './effective-hu-source.js?v=20261216-build880';
+import { sourceFilterStages } from './source-filters.js?v=20261216-build880';
+import { frameYield } from './utils.js?v=20261216-build880';
+import { HAPTIC } from './vr-point.js?v=20261216-build880';
+import { createHuPanelGate, HU_MIN_LENGTH_VOXELS, voxelToLocalInto, voxelDistanceMm, sameGrid, liveFromTexture, readErrorText, PANEL_W, PANEL_H, PANEL_WORLD_W, panelLayout, huRange, plotPoints, panelTexts, huMenuTexts, backgroundKey, ribbonInto, quadIndex, atlasLayout, glyphsInto, GRAPH_MAX_POINTS, GLYPHS } from './vr-hu-line-core.js?v=20261216-build880';
 
 // the self-check's HU線 scenario (HU_LINE_SELF_CHECK) is in vr-hu-line-core.js (registered when that module loads); its hooks here are
 // setArmed(on, quiet), isReading(), snapshot() and restoreState(s) (vr-view.js builds selfCheck.env.huLine from them)
@@ -37,7 +37,7 @@ export function createVrHuLine(THREE, env) {
   const gate = createHuPanelGate(), layout = panelLayout(), plotBuf = new Float32Array(2 * 4096);
   let armed = false, g = null, token = 0, tubeDirty = true, scaleCache = 0, fullBusy = false, failed = false, res = null, panelOn = false, disposed = false;
   const a = { i: 0, j: 0, k: 0 }, b = { i: 0, j: 0, k: 0 }, pick = { i: 0, j: 0, k: 0 }; // the shown endpoints (reused), the pick scratch
-  const pa = new THREE.Vector3(), pb = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), tmpS = new THREE.Vector3();
+  const pa = new THREE.Vector3(), pb = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   let shown = false; // the line is currently drawn (model line or the one being dragged)
 
   // ---- the line: a thin tube + two end dots, children of the volume mesh (they move / scale with it), drawn over the volume ----

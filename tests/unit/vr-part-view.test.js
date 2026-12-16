@@ -73,7 +73,7 @@ describe('the shader block', () => {
     expect([...after.matchAll(/regionHiddenAt\(/g)].length).toBe(1);
     const loops = src.slice(src.indexOf('void main(){\n gl_FragDepth=gl_FragCoord.z;'));
     const uses = [...loops.matchAll(/(regionHiddenAt|childHiddenAt)\(/g)].map(m => m[1]);
-    expect(uses.filter(u => u === 'childHiddenAt').length).toBe(3); // the tight loop, the events loop, the general loop
+    expect(uses.filter(u => u === 'childHiddenAt').length).toBe(4); // the tight loop, the events loop, the general loop, and the loop of the form that draws the CT after the march (VRL_TERMINAL_CT, termCt)
     expect(uses.filter(u => u === 'regionHiddenAt').length).toBe(3);
   });
   it('the body\'s program text does not change: only the part\'s materials carry VRL_PART (one define in vr-view.js)', () => {
