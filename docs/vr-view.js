@@ -1402,6 +1402,11 @@ void main(){
     if(ci>=0)childLook(childLookIdAt(texCoord(cp),ci),ci); // and the cut face has the child's opacity / material (an earlier change: of the child the colour takes, childLookIdAt)
 #endif
     if(ci>=0){
+#if defined(VRL_SEGCUT) && !defined(VRL_SINGLE_PLAIN_CUT)
+#define VRL_EVENT_CAP_A faceA
+#else
+#define VRL_EVENT_CAP_A clamp(segA[ci].z,0.03,1.0)
+#endif
      vec3 n=cutPlanes[capPlane].xyz;vec3 viewDir=-dir;
      VRL_MP vec3 lit=vrlRealCut(mix(regionColor(cp,segC[ci].rgb,ci),vec3(1.0),0.22),n,viewDir,vLightOff,vrlDepth01(capAt,o,halfExt));
 #ifdef VRL_SEGCUT
@@ -1412,9 +1417,6 @@ void main(){
 #endif
 #if defined(VRL_SEGCUT) && !defined(VRL_SINGLE_PLAIN_CUT)
      highp float faceA=clamp(segA[ci].z,0.03,1.0);
-#define VRL_EVENT_CAP_A faceA
-#else
-#define VRL_EVENT_CAP_A clamp(segA[ci].z,0.03,1.0)
 #endif
      VRL_MP float contribution=(1.0-acc.a)*VRL_EVENT_CAP_A;acc=vec4(acc.rgb+lit*contribution,acc.a+contribution);depthMark(capAt,contribution);
 #undef VRL_EVENT_CAP_A
