@@ -2378,6 +2378,21 @@ const segCutMaterials=(set,nh,limit,u,plane,shared)=>{
  const vars=materialVariants(makeVolumeBase({...definesOfKey(set),...(nh?{VRL_NOHIDE:''}:{}),VRL_SEGCUT:'',...(limit?{VRL_SEGCUT_LIMIT:limit}:{}),...(shared?{VRL_SHARED_INTERVAL:''}:{})},uniforms));
  return {vars,rays:rayVariantsOf(vars)};
 };
+// Layer textures expire outside the XR animation callback. A compile
+// continuation may still see the target from the manager's last callback.
+function restoreCompileTarget(renderer, target, face, mip){
+ if(target?.isXRRenderTarget){
+  const xr=renderer.xr, frame=xr.getFrame();
+  let outsideManager=!frame;
+  if(frame&&frame.session===xr.getSession()){
+   // VRL uses the manager's own reference space, never a custom one.
+   const space=xr.getReferenceSpace();
+   if(space)try{frame.getViewerPose(space)}catch(e){outsideManager=e?.name==='InvalidStateError'}
+  }
+  if(outsideManager){renderer.setRenderTarget(null);return}
+ }
+ renderer.setRenderTarget(target,face,mip);
+}
 // compiles the direct materials, the
 // offscreen (ray) copies and any extra material, asynchronously (the link runs off the main thread where the browser can); returns the materials (keep them alive: they own the programs)
 async function compileVariantPrograms(renderer,direct,rays,extra=[],alive=()=>true){
@@ -2394,7 +2409,7 @@ async function compileVariantPrograms(renderer,direct,rays,extra=[],alive=()=>tr
    // only polls program readiness; don't leave its framebuffer set meanwhile.
    let ready;
    try{renderer.setRenderTarget(rt);ready=renderer.compileAsync(sr,cam)}
-   finally{renderer.setRenderTarget(prevT,prevFace,prevMip)}
+   finally{restoreCompileTarget(renderer,prevT,prevFace,prevMip)}
    await ready;
   }finally{rt.dispose()}}
  geo.dispose();
