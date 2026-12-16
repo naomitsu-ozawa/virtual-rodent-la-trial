@@ -24,7 +24,7 @@ function signature(P,dims,tag=true){
  const u=Object.fromEntries(Object.entries({editMask:0,editMaskOnly:0,bakeCut:0,limOn:0,diag:0,useCls:1,distInCls:1,ctShade:1,sliceSegOnly:1,sliceOpacity:1,planeCount:2,
   clsTex:t.combo,cls4Tex:t.cls4,segA:P.cls.chan.map(c=>({w:c>=0?1:0})),halfExt:{x:1,y:1,z:1},texDims:vec(dims),clsChan:vec(P.cls.chan)}).map(([key,value])=>[key,{value}]));
  const defs={VRL_NO_GENERAL:'',VRL_OPAQUE:'',...(four?{VRL_CLS4:''}:{})};
- return {t,canDraw:()=>ctShadedSupport(P,t,u,defs,L,{c:[0,0,0],h:[0,0,0]})};
+ return {t,canDraw:(out={c:[0,0,0],h:[0,0,0]})=>ctShadedSupport(P,t,u,defs,L,out)};
 }
 describe('natural idle recovery of accepted cached classifications',()=>{
  test.each([1,2,4])('encloses the known exact support in %d channels',C=>{
@@ -67,5 +67,28 @@ describe('natural idle recovery of accepted cached classifications',()=>{
   const {P,dims}=fixture(),h=fakeIdle();
   expect(recoverCachedClassSupport(P,dims,{...h.opts,queueIdle:undefined})).toBeNull();
   expect(h.pending.size).toBe(0);
+ });
+});
+
+describe('CT scissor during staged distance-alpha rebuild',()=>{
+ test('the busy flag alone does not change the bound of still-exact tagged textures',()=>{
+  const {P,dims}=fixture(),h=fakeIdle();
+  recoverCachedClassSupport(P,dims,h.opts);h.finish();
+  const s=signature(P,dims),idle={c:[0,0,0],h:[0,0,0]},busy={c:[0,0,0],h:[0,0,0]};
+  expect(s.canDraw(idle)).toBe(true);
+  s.t.rb={busy:true};
+  expect(s.canDraw(busy)).toBe(true);
+  expect(busy).toEqual(idle);
+ });
+ test.each(['untagged','combo-version','fourth-version','replaced-bytes','edited'])('still rejects %s while rebuilding',reason=>{
+  const {P,dims}=fixture(),h=fakeIdle();
+  recoverCachedClassSupport(P,dims,h.opts);h.finish();
+  const s=signature(P,dims,reason!=='untagged');
+  s.t.rb={busy:true};
+  if(reason==='combo-version')s.t.combo.version++;
+  else if(reason==='fourth-version')s.t.cls4.version++;
+  else if(reason==='replaced-bytes')s.t.combo.image.data=s.t.combo.image.data.slice();
+  else if(reason==='edited')P.edit.active=1;
+  expect(s.canDraw()).toBe(false);
  });
 });

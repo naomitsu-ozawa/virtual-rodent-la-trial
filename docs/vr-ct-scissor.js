@@ -54,7 +54,7 @@ export function visibleSlicesInTissue(u,defs) {
 // Writes a box in local coordinates used by texCoord(). Class support is
 // unioned only over the exact enabled slots of the current ray shader.
 export function ctShadedSupport(P,t,u,defs,linear,out) {
- if(!P?.cls||!P.dist?.classSupport||!t?.combo||t.rb?.busy||!u||!defs||
+ if(!P?.cls||!P.dist?.classSupport||!t?.combo||!u||!defs||
     !Object.hasOwn(defs,'VRL_NO_GENERAL')||!Object.hasOwn(defs,'VRL_OPAQUE')||
     Object.hasOwn(defs,'VRL_PART')||Object.hasOwn(defs,'VRL_CLSBOX')||Object.hasOwn(defs,'VRL_NO_EVENTS')||
     P.edit?.active||P.edit?.data||P.edit?.maskOnly||
