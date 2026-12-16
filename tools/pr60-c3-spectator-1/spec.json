@@ -1,0 +1,518 @@
+{
+  "id": "c3-spectator-1",
+  "label": "3つ目の組織を残す断面の比較版を開く",
+  "summary": "3つ目の組織を表示しながら2つを切る一部の場面を軽量化。濃淡修正は含みません。",
+  "viewer": {
+    "base": "d9ccdcc4acdb55633510315d66023df0306fdfd1",
+    "candidate": "92ac34751d4e5d02f6d73e19463dfaa741d5cc20",
+    "replacements": [
+      [
+        "// child c's voxel at pos (model space) is on the cut side of a plane that targets c",
+        "#if defined(VRL_OPAQUE) && defined(VRL_NO_GENERAL) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_PART) && !defined(VRL_NO_EVENTS) && defined(VRL_SEGCUT_LIMIT) && SECTION_PLANES == 2\n// Keep child retention, analysis regions and fallback programs unchanged.\n#if !defined(VRL_REGIONS) && !defined(VRL_CHILDREN)\n#define VRL_R8_SPAN\n// The caller already established a non-jumping R8 sample. Later samples\n// must prove the same directly: either the occupancy bit or an ordinary\n// read would advance once. Keep the recursive clock, iteration limit and\n// all events; even the last predecessor of a cap stays on the normal path.\nint r8Span(float hi,float eventT,float endT,int remaining,float step,vec3 tcO,vec3 tcD,\n           inout float t,inout float prev){\n if(t+step>=eventT)return 0;\n prev=t;t+=step;int used=1;\n for(int k=1;k<32;k++){\n  if(k>=remaining||t>=hi||t>endT||t+step>=eventT)break;\n  vec3 coord=tcO+tcD*t;\n  if(texture(segCutField,clamp(coord,vec3(0.0),vec3(0.999999))).r*255.0>=2.7)break;\n  prev=t;t+=step;used++;\n }\n return used;\n}\n#endif\n#endif\n// child c's voxel at pos (model space) is on the cut side of a plane that targets c"
+      ],
+      [
+        " if(sgOn){float ts=1e30;for(int s=0;s<4;s++)if(segShownW(s)>0.5)ts=min(ts,((sgM>>s)&1)==0?-1e30:((segCutKids>>s)&1)==0?sgS[s]:((segKidsAll>>s)&1)==1?min(sgS[s],sgKF):-1e30);if(ts<1e29&&ts>t){t=ts;if(t>endT+1e-6)discard;}}",
+        "#ifdef VRL_R8_SPAN\n // Reuse the initial shown-slot scan to intersect an open interval cut\n // for every parent. A slot with both ends contributes only its prefix.\n // An uncut slot makes the interval empty and already fixes ts at -inf.\n vec2 vacant=vec2(-1e30,1e30);\n if(sgOn){\n  float ts=1e30;\n  for(int s=0;s<4;s++)if(segShownW(s)>0.5){\n   if(((sgM>>s)&1)==0){ts=-1e30;vacant.y=-1e30;break;}\n   float a=sgS[s];\n   ts=min(ts,((segCutKids>>s)&1)==0?a:((segKidsAll>>s)&1)==1?min(a,sgKF):-1e30);\n   if(a>-1e30)vacant.y=min(vacant.y,a);else vacant.x=max(vacant.x,sgE[s]);\n  }\n  if(ts<1e29&&ts>t){t=ts;if(t>endT+1e-6)discard;}\n }\n#else\n if(sgOn){float ts=1e30;for(int s=0;s<4;s++)if(segShownW(s)>0.5)ts=min(ts,((sgM>>s)&1)==0?-1e30:((segCutKids>>s)&1)==0?sgS[s]:((segKidsAll>>s)&1)==1?min(sgS[s],sgKF):-1e30);if(ts<1e29&&ts>t){t=ts;if(t>endT+1e-6)discard;}}\n#endif"
+      ],
+      [
+        " float faceT=faceEnd>=0.0?t:-1.0;",
+        " float faceT=faceEnd>=0.0?t:-1.0;\n#ifdef VRL_R8_SPAN\n vacant.x=max(vacant.x,faceT);\n#endif"
+      ],
+      [
+        "   if(scF){q=texture(clsTex,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)));} // the cut side's sample that does not jump (see above)",
+        "#ifdef VRL_R8_SPAN\n   if(scF){\n    if(t<vacant.y&&t>vacant.x&&acc.a<=ACC_STOP){\n     float eventT=capT>=0.0?capT:1e30;\n     if(sgNT>=0.0)eventT=min(eventT,sgNT);\n     if(HAS_SLICE)eventT=min(eventT,SLICE_HEAD);\n     float hi=t<cutS?min(cutS,vacant.y):vacant.y;\n     int used=r8Span(hi,eventT,endT,4096-iter,step,tcO,tcD,t,previousT);\n     if(used>0){\n      iter+=used-1;iters+=used-1;\n      // Re-read exactly the original outside value only for a later hit.\n      prevValid=true;prevSkip=true;lastIndex=-1;\n      continue;\n     }\n    }\n    q=texture(clsTex,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)));\n   }\n#else\n   if(scF){q=texture(clsTex,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)));} // the cut side's sample that does not jump (see above)\n#endif",
+        2
+      ],
+      [
+        " const boardHits=c=>{",
+        " // Reuse an occluder only within one synchronous pass of one controller.\n // The board result (bhOut) must not expose this scratch state to events.\n const boardProbe={hit:null,o:new THREE.Vector3(),q:new THREE.Vector3(),m:new THREE.Matrix4()};\n const boardHits=(c,probe=null)=>{"
+      ],
+      [
+        "if(o.menu||o.help||o.hist||o.ev){const tv=volumeHit(c)?.distance;if(!boardVisible(o.menu,tv))",
+        "if(o.menu||o.help||o.hist||o.ev){\n   // A hit beyond the nearest depth-tested board cannot change the\n   // winner. Keep ties visible and leave event picks unrestricted.\n   const farT=probe?Math.min(o.menu?.distance??Infinity,o.help?.distance??Infinity,o.hist?.distance??Infinity,o.ev?.distance??Infinity):Infinity;\n   const hit=volumeHit(c,Number.isFinite(farT)&&farT>=0?farT:Infinity),tv=hit?.distance;\n   if(probe&&hit){probe.hit=hit;probe.o.copy(raycaster.ray.origin);probe.q.copy(raycaster.ray.direction);probe.m.copy(mesh.matrixWorld)}\n   if(!boardVisible(o.menu,tv))"
+      ],
+      [
+        " const volumeHit=c=>{if(c)setRay(c);return volumeHitRay()};",
+        " const volumeHit=(c,farT=Infinity)=>{if(c)setRay(c);return volumeHitRay(farT)};\n const volumeAfterBoard=(c,probe)=>{\n  if(!probe.hit||!mesh?.parent||!material)return volumeHit(c);\n  // A held frame can refresh the controller or the body's transform.\n  // A changed ray or body needs a fresh, unrestricted hit.\n  setRay(c);mesh.updateWorldMatrix(true,false);\n  return probe.o.equals(raycaster.ray.origin)&&probe.q.equals(raycaster.ray.direction)&&probe.m.equals(mesh.matrixWorld)?probe.hit:volumeHitRay();\n };"
+      ],
+      [
+        " const volumeHitRay=()=>{",
+        " const volumeHitRay=(farT=Infinity)=>{"
+      ],
+      [
+        "mh=(cs,bits,tMax=Infinity)=>cs.length?marchClassificationHitInfo(",
+        "mh=(cs,bits,tMax=farT)=>cs.length?marchClassificationHitInfo("
+      ],
+      [
+        "const bestT=()=>Number.isFinite(hi?.t)?hi.t:Infinity;",
+        "const bestT=()=>Number.isFinite(hi?.t)?hi.t:farT;"
+      ],
+      [
+        "   const rOff=!handIn.rayOn(c),bd=rOff?noHits:histAxis===c?histAxisBd:boardHits(c),h=bd.menu",
+        "   boardProbe.hit=null;\n   const rOff=!handIn.rayOn(c),bd=rOff?noHits:histAxis===c?histAxisBd:boardHits(c,boardProbe),h=bd.menu"
+      ],
+      [
+        "if(surfaceActive()||labelMode()||anyOk){vh=volumeHit(c);c.userData.vhFrame=frameNo}",
+        "if(surfaceActive()||labelMode()||anyOk){vh=volumeAfterBoard(c,boardProbe);c.userData.vhFrame=frameNo}"
+      ],
+      [
+        "    if(!ok||scS.upTex!==tex||scS.upKey!==k||scS.src!==source)return;\n",
+        "    if(!ok||scS.upTex!==tex||scS.upKey!==k||scS.src!==source)return;\n    // All R8 slabs now live in this session's GPU storage. Never reused as a CPU\n    // source after publication; a pending skip build holds its own bytes reference.\n    if(tex.source?.dataReady===false&&tex.image?.data===bytes)tex.image.data=null;\n"
+      ],
+      [
+        "#ifdef VRL_SINGLE_PLAIN_CUT\nvec4 sliceColorOf",
+        "#if defined(VRL_SEGCUT) && defined(VRL_SEGCUT_LIMIT) && VRL_SEGCUT_LIMIT == 2 && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_NO_EVENTS) && !defined(VRL_CHILDREN) && !defined(VRL_REGIONS) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_PART)\n#define VRL_PAIR_CUT_SLOTS\n#endif\n#if defined(VRL_SINGLE_PLAIN_CUT) || defined(VRL_PAIR_CUT_SLOTS)\nvec4 sliceColorOf"
+      ],
+      [
+        "#ifdef VRL_SINGLE_PLAIN_CUT\n #define FILLSLOT",
+        "#if defined(VRL_SINGLE_PLAIN_CUT) || defined(VRL_PAIR_CUT_SLOTS)\n #define FILLSLOT"
+      ],
+      [
+        "#ifdef VRL_SINGLE_PLAIN_CUT\n#define sliceColor(p,rd,ro) sliceColorOf",
+        "#if defined(VRL_SINGLE_PLAIN_CUT) || defined(VRL_PAIR_CUT_SLOTS)\n#define sliceColor(p,rd,ro) sliceColorOf"
+      ],
+      [
+        " if(sliceTint>0.0){int si=segmentIndexAt(texCoord(p));if(si>=0)return vec4(mix(vec3(g),regionColor(p,segC[si].rgb,si)*ctLumHU(hu,si),sliceTint),a);}",
+        "#ifdef VRL_PAIR_CUT_SLOTS\n if(sliceTint>0.0){int si=knownSlot>=0?knownSlot:segmentIndexAt(texCoord(p));if(si>=0)return vec4(mix(vec3(g),regionColor(p,segC[si].rgb,si)*ctLumHU(hu,si),sliceTint),a);}\n#else\n if(sliceTint>0.0){int si=segmentIndexAt(texCoord(p));if(si>=0)return vec4(mix(vec3(g),regionColor(p,segC[si].rgb,si)*ctLumHU(hu,si),sliceTint),a);}\n#endif"
+      ],
+      [
+        "#ifdef VRL_SINGLE_PLAIN_CUT\n // One host-gated dedicated preset",
+        "#ifdef VRL_PAIR_CUT_SLOTS\n // The host's fixed pair consists of preset sections. The filtered\n // class at one exact crossing is identical for its slice, tint and\n // cap. Retain a slot and validity bits, never move the event clock.\n ivec2 pairSlots=ivec2(-1);\n int pairSlices=0,pairCaps=0;\n for(int i=0;i<2;i++){\n  float at=crossT[i],dl=0.01*step;\n  bool wantSlice=(nSlice>0&&sliceT[0]==at)||(nSlice>1&&sliceT[1]==at);\n  bool wantCap=capT>=0.0&&at>=capT&&at<=endT&&((segEntering&(1<<i))!=0||capPlane==i);\n  if(!wantSlice&&!wantCap)continue;\n  int ci=segmentIndexAt(texCoord(o+dir*at));\n  pairSlots[i]=ci;\n  bool ordinary=(segPlane[0]==0&&crossT[0]==at)||(segPlane[1]==0&&crossT[1]==at);\n  if(ordinary&&wantSlice)pairSlices|=1<<i;\n  if(ci<0)continue;\n  bool before=at-dl<sgS[ci]||at-dl>sgE[ci],after=at+dl<sgS[ci]||at+dl>sgE[ci];\n  if(wantSlice&&before!=after)pairSlices|=1<<i;\n  if(wantCap){\n   if(segCutMask!=0&&sgM==segCutMask&&(!(at-dl<cutS||at-dl>cutE)||at+dl<cutS||at+dl>cutE))continue;\n   if(segPlane[i]==0?at>=sgS[ci]&&at<=sgE[ci]:before&&!after)pairCaps|=1<<i;\n  }\n }\n if((pairSlices|pairCaps)==0){nSlice=0;capT=-1.0;sgNT=-1.0;}\n#endif\n#ifdef VRL_SINGLE_PLAIN_CUT\n // One host-gated dedicated preset"
+      ],
+      [
+        "  }else{\n  for(int iter=0;iter<4096;iter++){\n   if(t>endT||acc.a>ACC_STOP)break;\n   iters++;\n   // CT tied with a cap colours that face;",
+        "  }else{\n#if defined(VRL_PAIR_CUT_SLOTS) && defined(VRL_MEDIUMP)\n  // For two separated preset ENTERs with both caps queued, every\n  // accepted shaded fill has its own cap. A look-ahead fill can reach\n  // fp16(SEG_ALPHA) one step early; still test the cap at its real\n  // crossing. Keep ordinary CT, EXITs and all depth tests unchanged.\n#define VRL_TIED_SHADE\n  float eventStop=ACC_STOP;\n  if(sliceSegOnly>0.5&&ctShade>0.5&&sliceOpacity==1.0&&\n     planeCount==2&&segEntering==3&&!sgK&&(sgM&(sgM-1))!=0&&nSlice==2&&\n     capT>=0.0&&capT==sliceT[0]&&sliceT[1]<=endT&&\n     sliceT[1]>sliceT[0]+0.01*step&&sliceT[1]-0.01*step>=sliceT[0])eventStop=0.9501953125;\n#endif\n  for(int iter=0;iter<4096;iter++){\n#ifdef VRL_TIED_SHADE\n   if(t>endT||acc.a>eventStop)break;\n#else\n   if(t>endT||acc.a>ACC_STOP)break;\n#endif\n   iters++;\n   // CT tied with a cap colours that face;"
+      ],
+      [
+        "    VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);\n#endif\n#else",
+        "#ifdef VRL_PAIR_CUT_SLOTS\n    int pi=crossT[0]==sliceAt?0:1;\n    VRL_MP vec4 sc=(pairSlices&(1<<pi))!=0?sliceColorOf(o+dir*sliceAt,dir,o,pairSlots[pi]):vec4(0.0);\n#else\n    VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);\n#endif\n#endif\n#else"
+      ],
+      [
+        "  VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);\n#else\n  VRL_MP vec4 sc=sliceColor(o+dir*sliceAt,dir,o);\n#endif\n  VRL_MP float contribution=(1.0-acc.a)*sliceOpacity*sc.a;acc=vec4(acc.rgb+sc.rgb*contribution,acc.a+contribution);\n }\n#endif\n if(diag==2)",
+        "#ifdef VRL_PAIR_CUT_SLOTS\n  int pi=crossT[0]==sliceAt?0:1;\n  VRL_MP vec4 sc=(pairSlices&(1<<pi))!=0?sliceColorOf(o+dir*sliceAt,dir,o,pairSlots[pi]):vec4(0.0);\n#else\n  VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);\n#endif\n#else\n  VRL_MP vec4 sc=sliceColor(o+dir*sliceAt,dir,o);\n#endif\n  VRL_MP float contribution=(1.0-acc.a)*sliceOpacity*sc.a;acc=vec4(acc.rgb+sc.rgb*contribution,acc.a+contribution);\n }\n#endif\n if(diag==2)"
+      ],
+      [
+        "    int ci=(capMask&(1<<capPlane))!=0?cutSlot:-1;\n#elif defined(VRL_SEGCUT_LIMIT)",
+        "    int ci=(capMask&(1<<capPlane))!=0?cutSlot:-1;\n#elif defined(VRL_PAIR_CUT_SLOTS)\n    int ci=(pairCaps&(1<<capPlane))!=0?pairSlots[capPlane]:-1;\n#elif defined(VRL_SEGCUT_LIMIT)"
+      ],
+      [
+        "     if(ci>=0&&(segPlane[capPlane]==0?segCutAt(ci,capAt,texCoord(cp),cp):(!segCutAt(ci,capAt-dl,texCoord(cp),o+dir*(capAt-dl))||segCutAt(ci,capAt+dl,texCoord(cp),o+dir*(capAt+dl)))))ci=-1;\n#endif\n#if !defined(VRL_SHARED_INTERVAL) || SECTION_PLANES != 2",
+        "#ifndef VRL_PAIR_CUT_SLOTS\n     if(ci>=0&&(segPlane[capPlane]==0?segCutAt(ci,capAt,texCoord(cp),cp):(!segCutAt(ci,capAt-dl,texCoord(cp),o+dir*(capAt-dl))||segCutAt(ci,capAt+dl,texCoord(cp),o+dir*(capAt+dl)))))ci=-1;\n#endif\n#endif\n#if !defined(VRL_SHARED_INTERVAL) || SECTION_PLANES != 2"
+      ],
+      [
+        "import { combineClassificationDistance, fourthChannelBytes }",
+        "import { combineClassificationDistance, fourthChannelBytes, combinedAlphaRange, morph3, euclideanDistanceBytes }"
+      ],
+      [
+        "import { createComboRebuild }",
+        "import { createComboRebuild, comboWorkerMain }"
+      ],
+      [
+        "import { hideBitsOn, hideBitsSame, hideBitsAny }",
+        "import { hideBitsOn, hideBitsSame, hideBitsAny, hiddenClassBytes, hideFieldMin }"
+      ],
+      [
+        "t.rb=createComboRebuild({dist:P.dist,chan:P.cls.chan,",
+        "t.rb=createComboRebuild({makeWorker:makeCutBudgetWorker,dist:P.dist,chan:P.cls.chan,"
+      ],
+      [
+        "// ONE name rule for a result in every list",
+        "// The retained-child field is built only in the combo worker. Its class pass is\n// finished before the EDT starts (as in hideFieldMin); share three scratch arrays,\n// then transfer the dead P buffer, never the cached EDT or an input column.\nfunction segCutFieldBytes(soft, kids, dists, dims, keep = null) {\n  const n = dims[0] * dims[1] * dims[2];\n  let out, first = 0;\n  if (kids) {\n    let pd = keep && keep.pd && keep.pd.length === n ? keep.pd : null;\n    if (!pd) {\n      if (kids.length !== n || soft?.length !== n) throw Error('incomplete cut inputs');\n      const bits = new Uint8Array(256); bits[0] = 1;\n      const work = { a: new Uint8Array(n), b: new Uint8Array(n), dil: new Uint8Array(n) };\n      const P = hiddenClassBytes({ data: soft, C: 1 }, 0, dims, [{ ids: kids, bits }], 0, new Uint8Array(n),\n        { sh: work.a, dl: work.b, hd: work.dil });\n      // A binary P with no kept voxel has no transition seeds. Its exact distance\n      // field is 255, even if another parent has a nonempty child index.\n      pd = P.includes(1) ? euclideanDistanceBytes(P, dims, work) : work.a.fill(255);\n      if (keep) { keep.pd = pd; P.set(pd); out = P; }\n      else out = pd;\n    } else out = pd.slice();\n  } else if (dists.length) {\n    if (dists[0]?.length !== n) throw Error('incomplete cut distance column');\n    out = dists[first++].slice();\n  } else out = new Uint8Array(n).fill(255);\n  for (let k = first; k < dists.length; k++) {\n    const d = dists[k];\n    if (d?.length !== n) throw Error('incomplete cut distance column');\n    for (let i = 0; i < n; i++) if (d[i] < out[i]) out[i] = d[i];\n  }\n  return out;\n}\nfunction makeCutBudgetWorker() {\n  if (typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;\n  const source = [combinedAlphaRange, morph3, euclideanDistanceBytes, hiddenClassBytes, hideFieldMin, segCutFieldBytes, comboWorkerMain]\n    .map(f => f.toString()).join('\\n') + '\\n(' + comboWorkerMain.name + ')(self);';\n  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));\n  try { return new Worker(url); }\n  finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }\n}\n\n// ONE name rule for a result in every list"
+      ],
+      [
+        "// the preparation of one volume from its inputs (stage 1 of the sample pairs:",
+        "// A page-side loadEntry already has three bounded lanes. Combine their adjacent\n// chunk reads in the existing IndexedDB transaction, without changing allocation,\n// manifests, validation, cache policy or the history of an immersive load.\nfunction readVrEntryCache(cache,key,live,cancelled,signal=null){\n if(!live()||typeof cache.readBatch!=='function')return cache;\n const dead=()=>!!signal?.aborted||cancelled();\n let queued=[],failed=false;\n // Results from an already-open readonly transaction can still arrive\n // after release. Settle its caller now and ignore all later completions.\n const wait=(get,empty)=>new Promise((resolve,reject)=>{\n  if(dead()){resolve(empty);return}\n  let done=false;\n  const finish=(value,error)=>{if(done)return;done=true;signal?.removeEventListener('abort',abort);\n   if(dead())resolve(empty);else if(error)reject(error);else resolve(value)};\n  const abort=()=>finish(empty);\n  signal?.addEventListener('abort',abort,{once:true});\n  Promise.resolve().then(()=>dead()?empty:get()).then(v=>finish(v),e=>finish(empty,e));\n });\n const direct=(k,i)=>wait(()=>cache.read(k,i),undefined);\n const single=({i,resolve,reject})=>direct(key,i).then(resolve,reject);\n const flush=()=>{\n  const batch=queued;queued=[];\n  if(dead()){for(const q of batch)q.resolve(undefined);return}\n  if(failed||!live()||batch.length<2||batch.length>3||batch.some((q,k)=>q.i!==batch[0].i+k)){\n   batch.forEach(single);return;\n  }\n  wait(()=>{\n   // The mode can change between queuing the cache reads and dispatch.\n   if(!live())return false;\n   return cache.readBatch(key,batch[0].i,batch.length);\n  },undefined).then(values=>{\n   if(dead()){for(const q of batch)q.resolve(undefined);return}\n   if(values===false){batch.forEach(single);return}\n   if(!Array.isArray(values)||values.length!==batch.length){failed=true;batch.forEach(single);return}\n   for(let i=0;i<batch.length;i++)batch[i].resolve(values[i]);\n  },()=>{failed=true;batch.forEach(single)}); // old or blocked batch API: retry the same chunks by the usual route\n };\n return{\n  lookup:k=>wait(()=>cache.lookup(k),null),\n  remove:k=>{if(!dead())return cache.remove(k)},\n  read(k,i){\n   if(k!==key||i===0||failed||!live())return direct(k,i);\n   return new Promise((resolve,reject)=>{if(!queued.length)queueMicrotask(flush);queued.push({i,resolve,reject})});\n  }\n };\n}\n\n// the preparation of one volume from its inputs (stage 1 of the sample pairs:"
+      ],
+      [
+        "    const t=performance.now(),e=await loadEntry(vc.cache,key,{isCancelled:()=>prep.disposed,onProgress:(d,tot)=>onProgress({phase:'cache',done:d,total:tot})});cinfo.readMs+=performance.now()-t;return e};",
+        "    alive();\n    const live=()=>pageStartup&&!running&&!ctCacheImmersiveRequests; // not while entering/running XR\n    const abort=live()&&typeof vc.cache.readBatch==='function'&&typeof AbortController==='function'?new AbortController():null;\n    if(abort)pageVrEntryReads.add(abort);\n    const t=performance.now();let entry;\n    try{entry=await loadEntry(abort?readVrEntryCache(vc.cache,key,live,cancelled,abort.signal):vc.cache,key,\n     {isCancelled:cancelled,onProgress:(d,tot)=>{if(!cancelled())onProgress({phase:'cache',done:d,total:tot})}})}\n    finally{if(abort)pageVrEntryReads.delete(abort)}\n    cinfo.readMs+=performance.now()-t;alive();return entry};"
+      ],
+      [
+        "const prep=createVolumePrep();if(track)activePrep=prep;onPrep?.(prep);const alive=()=>{if(prep.disposed)throw new Error('VR preparation cancelled')};",
+        "const pageStartup=track&&!deferBody&&sliceMs===0&&!running&&!ctCacheImmersiveRequests,entryGen=prepareGen;\n  const prep=createVolumePrep();if(track)activePrep=prep;onPrep?.(prep);\n  const cancelled=()=>prep.disposed||(pageStartup&&entryGen!==prepareGen);\n  const alive=()=>{if(cancelled())throw new Error('VR preparation cancelled')};"
+      ],
+      [
+        "}catch(e){if(prep.disposed)throw e;console.warn('VR data cache: key / read failed'",
+        "}catch(e){if(cancelled())throw e;console.warn('VR data cache: key / read failed'"
+      ],
+      [
+        "let gpuPrepared=null;",
+        "let gpuPrepared=null;\nconst pageVrEntryReads=new Set();\nconst cancelPageVrEntryReads=()=>{for(const abort of pageVrEntryReads)abort.abort();pageVrEntryReads.clear()};"
+      ],
+      [
+        " stopCtCacheRecovery();prepareGen++;prepared=null;preparing=null;disposeGpuPrepared();hiddenMgr.release();return true;",
+        " stopCtCacheRecovery();prepareGen++;cancelPageVrEntryReads();prepared=null;preparing=null;disposeGpuPrepared();hiddenMgr.release();return true;"
+      ],
+      [
+        "function abortVrPrepare(){stopCtCacheRecovery();prepareGen++;preparing=null;",
+        "function abortVrPrepare(){stopCtCacheRecovery();prepareGen++;cancelPageVrEntryReads();preparing=null;"
+      ],
+      [
+        "const materialVariants=base=>{const mk=defs=>{const m=base.clone();m.uniforms=base.uniforms;m.defines={...base.defines,...defs};return m};const v={full:base};for(const [k,d] of Object.entries(VARIANT_DEFS)){if(k!=='full')v[k]=mk(d);v[k+'4']=mk({...d,VRL_CLS4:''})}return v};",
+        "// All volume variants already share live uniforms. Three r186's ordinary\n// ShaderMaterial clone deep-copies those uniforms before we discard the copy,\n// cloning texture wrappers and touching their shared TextureSource versions.\nconst NO_VOLUME_UNIFORMS=Object.freeze({});\nconst cloneVolumeMaterial=m=>{\n const native=Object.getPrototypeOf(m)===THREE.ShaderMaterial.prototype&&\n  m.constructor===THREE.ShaderMaterial&&!Object.hasOwn(m,'clone');\n const r=native?new THREE.ShaderMaterial().copy(Object.create(m,{uniforms:{value:NO_VOLUME_UNIFORMS}})):m.clone();\n r.uniforms=m.uniforms;return r;\n};\nconst materialVariants=base=>{const mk=defs=>{const m=cloneVolumeMaterial(base);m.defines={...base.defines,...defs};return m};const v={full:base};for(const [k,d] of Object.entries(VARIANT_DEFS)){if(k!=='full')v[k]=mk(d);v[k+'4']=mk({...d,VRL_CLS4:''})}return v};"
+      ],
+      [
+        "const rayMaterialOf=m=>{const r=m.clone();r.uniforms=m.uniforms;r.defines={...m.defines};r.blending=THREE.NoBlending;r.transparent=false;return r};",
+        "const rayMaterialOf=m=>{const r=cloneVolumeMaterial(m);r.defines={...m.defines};r.blending=THREE.NoBlending;r.transparent=false;return r};"
+      ],
+      [
+        "function makeMenu(W=MENU_W,H=MENU_H,widthM=0.5,res=1){\n const canvas=document.createElement('canvas');canvas.width=Math.round(W*res);canvas.height=Math.round(H*res);\n const ctx=canvas.getContext('2d'),tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;\n const mesh=new THREE.Mesh(new THREE.PlaneGeometry(widthM,widthM*H/W),new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false}));",
+        "function makeMenu(W=MENU_W,H=MENU_H,widthM=0.5,res=1,deferCanvas=false){\n let ctx=null,tex=null;\n const makeCanvas=()=>{\n  const canvas=document.createElement('canvas');canvas.width=Math.round(W*res);canvas.height=Math.round(H*res);\n  ctx=canvas.getContext('2d');tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;\n };\n if(!deferCanvas)makeCanvas();\n const mesh=new THREE.Mesh(new THREE.PlaneGeometry(widthM,widthM*H/W),new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false}));\n const ensureCanvas=()=>{if(!tex){makeCanvas();mesh.material.map=tex;mesh.material.needsUpdate=true}};"
+      ],
+      [
+        " const render=()=>{\n  ctx.setTransform(res,0,0,res,0,0);ctx.clearRect(0,0,W,H);",
+        " const render=()=>{\n  ensureCanvas();\n  ctx.setTransform(res,0,0,res,0,0);ctx.clearRect(0,0,W,H);"
+      ],
+      [
+        "  measure(text,size=30,bold=false){ctx.font=",
+        "  measure(text,size=30,bold=false){ensureCanvas();ctx.font="
+      ],
+      [
+        "  dispose(){tex.dispose();mesh.geometry.dispose();mesh.material.dispose()}};",
+        "  dispose(){tex?.dispose();mesh.geometry.dispose();mesh.material.dispose()}};"
+      ],
+      [
+        " const loadBoard=makeMenu(820,300,0.46,HELP_RES);loadBoard.mesh.visible=false;scene.add(loadBoard.mesh);",
+        " // Keep the progress board in scene order without creating its canvas\n // before a data switch, partner load or part progress needs its texture.\n const loadBoard=makeMenu(820,300,0.46,HELP_RES,true);loadBoard.mesh.visible=false;scene.add(loadBoard.mesh);"
+      ],
+      [
+        "const makeComboTexture=(data,dims)=>",
+        "// The local preparation worker's plain combined bytes can outlive a\n// renderer. Reuse them only for their original prepared owner, grid and\n// mask, and never after giving their alpha to an in-place rebuild.\nconst workerComboReceipt=new WeakMap(),comboWroteAlpha=new WeakSet();\nconst rememberWorkerCombo=(P,savePending)=>{\n const pc=P.combo;\n if(typeof WeakRef!=='function'||!(pc?.data instanceof Uint8Array)||!P.cls||!P.dist)return;\n workerComboReceipt.set(P,{bytes:new WeakRef(pc.data),cls:new WeakRef(P.cls),dist:new WeakRef(P.dist),dims:pc.dims.join(),mask:pc.mask,savePending});\n};\nconst reusableWorkerCombo=(P,dims,mask)=>{\n const pc=P.combo,d=dims.join(),g=(P.half||P.vd).dims,n=dims[0]*dims[1]*dims[2];\n if(pc?.mask!==mask||pc.dims.join()!==d||g.join()!==d||\n    !(pc.data instanceof Uint8Array)||pc.data.length!==n*4||comboWroteAlpha.has(pc.data))return null;\n const r=workerComboReceipt.get(P);\n if(!r||r.savePending||r.bytes.deref()!==pc.data||r.cls.deref()!==P.cls||r.dist.deref()!==P.dist||r.dims!==d||r.mask!==mask)return null;\n return pc;\n};\nconst makeComboTexture=(data,dims)=>"
+      ],
+      [
+        "   const finishP=Pn=>{\n    if(track)vrCacheState.last=cinfo;",
+        "   const finishP=Pn=>{\n    if(track&&cinfo.derived!=='hit')rememberWorkerCombo(Pn,!!(vc&&cinfo.derived==='miss'&&keyD));\n    if(track)vrCacheState.last=cinfo;"
+      ],
+      [
+        "    const data=combineClassificationDistance(P.cls,P.dist,mask,null,{four});",
+        "    const data=reusableWorkerCombo(P,t.dims,mask)?.data||combineClassificationDistance(P.cls,P.dist,mask,null,{four});"
+      ],
+      [
+        "  comboTick=()=>{const t=comboT;if(!t?.rb?.busy)return;const done=t.rb.tick();t.comboMask=t.rb.contentMask;if(done)applyCombo(t)};",
+        "  comboTick=()=>{const t=comboT;if(!t?.rb?.busy)return;\n   const a=t.combo.image.data;if(!t.comboWriteStarted){comboWroteAlpha.add(a);t.comboWriteStarted=true}\n   const done=t.rb.tick();t.comboMask=t.rb.contentMask;if(done)applyCombo(t)};"
+      ],
+      [
+        " vrStoreChain.p=vrStoreChain.p.then(()=>run()).catch(()=>{});\n}",
+        " // Tie reuse to this job's exact captured array, not the shared key's status.\n const comboSave=workerComboReceipt.get(P);\n const waited=comboSave?.savePending&&tasks.some(t=>t.kind==='vr-derived'&&t.arrays.some(([name,a])=>name==='combo'&&a&&comboSave.bytes.deref()===a));\n const tail=vrStoreChain.p.then(()=>run()).catch(()=>{});\n vrStoreChain.p=waited?tail.finally(()=>{comboSave.savePending=false}):tail;\n}"
+      ],
+      [
+        "export function showPreparePanel({language='ja',mode='vr',onStart,onStep=()=>{}}){",
+        "// Position in the current phase only. The CPU/worker stages with a\n// synthetic 0/1 signal (mask, classification, distance, etc.) are indeterminate.\nconst vrLoadNames=ja=>ja?{copy:'3D画面から写す',read:'データ読み込み',cache:'保存済みVR用データを読込',half:'256³を作成',mask:'加工マスク',cls:'判定用データ',dist:'距離場'}:{copy:'Copy from the 3D view',read:'Reading data',cache:'Reading the saved VR data',half:'Building 256³',mask:'Processing mask',cls:'Classification',dist:'Distance field'};\nfunction vrLoadPhase(names,{phase,done,total}){\n const label=names[phase]||names.read;\n if((phase==='read'||phase==='copy'||phase==='cache')&&Number.isFinite(done)&&Number.isFinite(total)&&total>0){\n  const n=Math.min(total,Math.max(0,done));\n  return{text:label+' '+n+' / '+total,done:n,total};\n }\n return{text:label,done:0,total:0};\n}\nexport function showPreparePanel({language='ja',mode='vr',onStart,onStep=()=>{}}){"
+      ],
+      [
+        " panel.innerHTML='<strong style=\"font-size:18px\"></strong><div class=\"ph\" style=\"margin:12px 0 6px;color:#cfe3f0\"></div><div style=\"height:10px;background:#26313b;border-radius:5px;overflow:hidden\"><div class=\"bar\" style=\"height:100%;width:0;background:#2d6cdf\"></div></div><div class=\"tm\" style=\"margin-top:10px;color:#9fb3c3;font-size:13px;white-space:pre-line\"></div><div style=\"display:flex;gap:10px;justify-content:flex-end;margin-top:16px\"><button type=\"button\" class=\"cancel\"></button><button type=\"button\" class=\"start\" disabled></button></div>';",
+        " panel.innerHTML='<strong style=\"font-size:18px\"></strong><div class=\"ph\" style=\"margin:12px 0 6px;color:#cfe3f0\"></div><div class=\"tm\" style=\"margin-top:10px;color:#9fb3c3;font-size:13px;white-space:pre-line\"></div><div style=\"display:flex;gap:10px;justify-content:flex-end;margin-top:16px\"><button type=\"button\" class=\"cancel\"></button><button type=\"button\" class=\"start\" disabled></button></div>';"
+      ],
+      [
+        " const q=c=>panel.querySelector(c),names=ja?{copy:'3D画面から写す',read:'データ読み込み',cache:'保存済みVR用データを読込',half:'256³を作成',mask:'加工マスク',cls:'判定用データ',dist:'距離場'}:{copy:'Copy from the 3D view',read:'Reading data',cache:'Reading the saved VR data',half:'Building 256³',mask:'Processing mask',cls:'Classification',dist:'Distance field'};",
+        " const q=c=>panel.querySelector(c),names=vrLoadNames(ja);"
+      ],
+      [
+        " const report=({phase,done,total})=>{const lab=names[phase]+(phase==='read'||phase==='copy'?' '+done+' / '+total:phase==='cache'&&total?' '+Math.round(done*100/total)+' %':'');onStep({step:'prepare',text:lab});q('.ph').textContent=lab;const i=Math.max(0,order.indexOf(phase==='copy'?'read':phase)),f=(i+((phase==='read'||phase==='copy')&&total?done/total:0))/order.length;q('.bar').style.width=Math.round(f*100)+'%';reportBusyProgress('vr',f,1,q('.ph').textContent)};",
+        " const report=p=>{const {text,done,total}=vrLoadPhase(names,p);onStep({step:'prepare',text});q('.ph').textContent=text;reportBusyProgress('vr',done,total,text)};"
+      ],
+      [
+        "  q('.bar').style.width='100%';\n",
+        ""
+      ],
+      [
+        "reportBusyProgress('vr',1,1,q('.ph').textContent)",
+        "reportBusyProgress('vr',0,0,q('.ph').textContent)"
+      ],
+      [
+        " running={session};setShadeAutoPageHeld(true);vrHold(true);step('in-session');if(ar)emit('ar-start');else emit('vr-start');",
+        " running={session};setShadeAutoPageHeld(true);vrHold(true);\n const bootNames=vrLoadNames(ja),bootTitle=ar?'AR':'VR';\n const initText=ja?'ヘッドセットの表示を準備中':'Preparing the headset view';\n let boot={text:initText,done:0,total:0,at:performance.now(),paintedAt:-Infinity,placed:false,dirty:true,failed:false};\n let bootSent=boot.at,bootStage='';\n // Report only real per-phase counts; keep fast reads off the DOM hot path.\n const bootReport=(info,stage)=>{\n  if(!boot)return;\n  if(boot.text!==info.text||boot.done!==info.done||boot.total!==info.total){\n   Object.assign(boot,info);boot.dirty=true;\n  }\n  const now=performance.now();\n  if(bootStage!==stage||now-bootSent>=125||(info.total>0&&info.done===info.total)){\n   bootStage=stage;bootSent=now;step('progress',info);\n  }\n };\n step('in-session',{text:initText,done:0,total:0});if(ar)emit('ar-start');else emit('vr-start');"
+      ],
+      [
+        "  const li=loadInfo,w=[];if(!li)return w;",
+        "  const li=loadInfo,w=[];\n  if(!li&&boot){\n   w.push({type:'label',x:36,y:62,text:bootTitle+(ja?'の起動':' startup'),bold:true,size:40,color:boot.failed?'#ff8a80':'#fff'});\n   w.push({type:'label',x:36,y:146,text:boot.text,size:32,maxW:748,color:boot.failed?'#ff8a80':'#cfe3f0'});\n   if(boot.total>0&&!boot.failed){const f=boot.done/boot.total;w.push({type:'draw',draw:ctx=>{\n    ctx.fillStyle='#26313b';ctx.beginPath();ctx.roundRect(36,212,748,18,9);ctx.fill();\n    if(f>0){ctx.fillStyle='#63a4ff';ctx.beginPath();ctx.roundRect(36,212,748*f,18,9);ctx.fill()}\n   }})}\n   return w;\n  }\n  if(!li)return w;"
+      ],
+      [
+        " await renderer.xr.setSession(session);",
+        " await renderer.xr.setSession(session);\n bootReport({text:ja?'ボリュームデータを確認中':'Checking the volume data',done:0,total:0},'data');"
+      ],
+      [
+        " let frameFault='';",
+        " let frameFault='';\n // The actual body/composite draw is the witness, not a loading frame,\n // a volume probe or a culled mesh. Preserve a pre-existing object hook.\n let bootMesh=null,bootPrevious=null,bootDrew=false,bootMain=false;\n const bootWatch=function(r,s,c,g,m,grp){\n  bootPrevious?.call(this,r,s,c,g,m,grp);\n  if(bootMain&&s===scene&&!n0.body&&r.properties.get(m).currentProgram?.diagnostics?.runnable!==false&&\n     (!rs.low||r.properties.get(rayMesh.material).currentProgram?.diagnostics?.runnable!==false))bootDrew=true;\n };\n const bootUnwatch=()=>{\n  if(bootMesh?.onAfterRender===bootWatch)bootMesh.onAfterRender=bootPrevious;\n  bootMesh=null;bootPrevious=null;bootDrew=false;\n };"
+      ],
+      [
+        " const renderMain=()=>{",
+        " const renderMain=()=>{\n  const mark=bootMesh!==null;\n  if(mark){bootDrew=false;bootMain=true}"
+      ],
+      [
+        "  catch(e){stopForFrameFault('render-failed',e);throw e}\n };",
+        "  catch(e){stopForFrameFault('render-failed',e);throw e}\n  finally{if(mark)bootMain=false}\n };"
+      ],
+      [
+        "  if(loadInfo){loadBoard.mesh.visible=true;const nl=performance.now();if(nl-loadDrawn>=500){loadDrawn=nl;if(loadInfo.stage==='upload'||loadInfo.stage==='refine'){const left=uploadQueue.bytesLeft;loadInfo.peak=Math.max(loadInfo.peak||0,left);loadInfo.sub=loadInfo.peak?1-left/loadInfo.peak:0}loadBoard.refresh()}loadBoard.flush()}else if(loadBoard.mesh.visible)loadBoard.mesh.visible=false; // the 「読み込み中」 board",
+        "  // Reuse the lazy load board only if startup really takes time. Its\n  // ordinary data-switch / partner / cut owners always take precedence.\n  if(loadInfo){\n   if(boot)boot.placed=false;\n   loadBoard.mesh.visible=true;const nl=performance.now();if(nl-loadDrawn>=500){loadDrawn=nl;if(loadInfo.stage==='upload'||loadInfo.stage==='refine'){const left=uploadQueue.bytesLeft;loadInfo.peak=Math.max(loadInfo.peak||0,left);loadInfo.sub=loadInfo.peak?1-left/loadInfo.peak:0}loadBoard.refresh()}loadBoard.flush();\n  }else if(boot&&(boot.failed||performance.now()-boot.at>=250)){\n   if(!boot.placed){placeLoadNow();boot.placed=true;boot.dirty=true;boot.paintedAt=-Infinity}\n   loadBoard.mesh.visible=true;\n   const now=performance.now();if(boot.dirty&&(boot.failed||now-boot.paintedAt>=150)){\n    boot.paintedAt=now;boot.dirty=false;loadBoard.refresh();loadBoard.flush();\n   }\n  }else if(loadBoard.mesh.visible)loadBoard.mesh.visible=false;"
+      ],
+      [
+        "  try{timed('main',renderMain)}catch(e){if(!frameFault)throw e;return}",
+        "  try{timed('main',renderMain)}catch(e){if(!frameFault)throw e;return}\n  if(bootDrew&&boot&&!boot.failed&&!frameFault&&running?.session===session){\n   bootUnwatch();boot=null;\n   if(!loadInfo)loadBoard.mesh.visible=false;\n   step('first-draw');\n  }"
+      ],
+      [
+        " const cleanup=()=>{renderer.domElement.removeEventListener('webglcontextlost',onRenderContextLost);",
+        " const cleanup=()=>{bootUnwatch();boot=null;renderer.domElement.removeEventListener('webglcontextlost',onRenderContextLost);"
+      ],
+      [
+        "  P=await prepareVrData(({phase,done,total})=>{ui.status=L.preparing+(phase==='read'?done+' / '+total:phase);menu.refresh()});",
+        "  P=await prepareVrData(p=>{const info=vrLoadPhase(bootNames,p);bootReport(info,p.phase);ui.status=info.text;menu.refresh()});"
+      ],
+      [
+        "  if(!(gpu&&gpu.key===P.key&&gpu.full)){ui.status=L.uploading;menu.refresh();await nextFrames(session);if(!running)return}",
+        "  if(!(gpu&&gpu.key===P.key&&gpu.full)){ui.status=L.uploading;bootReport({text:ja?'画像をGPUへ転送中':'Uploading the volume to the GPU',done:0,total:0},'upload');menu.refresh();await nextFrames(session);if(!running)return}"
+      ],
+      [
+        "  ui.status=L.compiling;menu.refresh();await nextFrames(session);if(!running)return; // the first volume frame compiles the shaders; the menu says so first",
+        "  ui.status=L.compiling;bootReport({text:ja?'GPU描画の準備中':'Preparing GPU rendering',done:0,total:0},'compile');menu.refresh();await nextFrames(session);if(!running)return; // the first volume frame compiles the shaders; the menu says so first"
+      ],
+      [
+        "  install(P,{full:(gpuOk&&gpu.full)||makeTextures(vd),half:(gpuOk&&gpu.half)||null,edit:(gpuOk&&gpu.edit)||makeEditTexture(P),region:(gpuOk&&gpu.region)||makeRegionTexture(P),child:(gpuOk&&gpu.child)||makeChildTexture(P)},true);",
+        "  install(P,{full:(gpuOk&&gpu.full)||makeTextures(vd),half:(gpuOk&&gpu.half)||null,edit:(gpuOk&&gpu.edit)||makeEditTexture(P),region:(gpuOk&&gpu.region)||makeRegionTexture(P),child:(gpuOk&&gpu.child)||makeChildTexture(P)},true);\n  // The install completed; its main mesh can now witness a submitted frame.\n  if(boot&&mesh){bootMesh=mesh;bootPrevious=mesh.onAfterRender;mesh.onAfterRender=bootWatch}"
+      ],
+      [
+        "  console.error(e);ui.status=L.failed+String(e.message||e).slice(0,40);menu.refresh();",
+        "  console.error(e);ui.status=L.failed+String(e.message||e).slice(0,40);menu.refresh();\n  if(boot){bootUnwatch();Object.assign(boot,{text:ui.status,done:0,total:0,failed:true,dirty:true});step('startup-error',ui.status)}"
+      ],
+      [
+        "function scheduleVrCacheStore(vc,P,keyD,",
+        "// The live combined texture and the queued disk snapshot can share the\n// same RGBA bytes. A body visibility rebuild only writes the A channel.\nconst comboAlphaWritten=new WeakSet();\nconst tickComboAlpha=t=>{\n const rb=t.rb;let done;\n try{done=rb.tick()}finally{\n  // Both the primary and partner can share a table with the writer.\n  // CPU bytes have changed if the slab is mixed, even on upload failure,\n  // or if a finished rebuild restored the mask in this same call.\n  if(!t.comboSaveMarked&&(done||rb.contentMask<0)){\n   comboAlphaWritten.add(t.combo.image.data);t.comboSaveMarked=true;\n  }\n }\n return done;\n};\nconst captureComboSave=t=>{\n const raw=t.arrays.find(x=>x[0]==='combo')?.[1];\n if(!(raw instanceof Uint8Array))return null;\n const dist=t.arrays.find(x=>x[0]==='distData')?.[1],C=t.meta.cls?.C,chan=t.meta.cls?.chan,mask=t.meta.combo?.mask;\n const good=Number.isInteger(C)&&C>0&&C<=4&&C===t.meta.dist?.C&&\n  chan?.length===4&&Array.from(chan).every(c=>Number.isInteger(c)&&c>=-1&&c<C)&&\n  Number.isInteger(mask)&&mask>=0&&mask<=15&&raw.length%4===0&&\n  dist instanceof Uint8Array&&dist.length===raw.length/4*C;\n const cs=good?Array.from(chan,(c,i)=>mask&(1<<i)?c:-1):null;\n return {raw,dist,C,cs};\n};\n// StoreEntry already clones each slice. Repair only A in that independent\n// chunk and only after a write to the captured array; its RGB was never\n// modified. The archived alpha is the original mask's min distance.\nconst repairComboSave=(cache,packed,snapshot)=>{\n if(!snapshot)return cache;\n const ai=packed.list.findIndex(([name,a])=>name==='combo'&&a===snapshot.raw);\n if(ai<0)return cache;\n return {async begin(...args){\n  const writer=await cache.begin(...args);\n  let first=0;\n  return {\n   write(i,bytes){\n    if(packed.index[i]?.ai===ai){\n     const n=bytes.byteLength/4;\n     if(comboAlphaWritten.has(snapshot.raw)){\n      const {C,cs,dist}=snapshot;\n      if(!cs||!Number.isInteger(n)||(first+n)*C>dist.length)throw Error('incomplete combined cache snapshot');\n      const [a,b,c,d]=cs;let src=first*C;\n      for(let p=3;p<bytes.length;p+=4,src+=C){\n       let m=255,v;\n       if(a>=0){v=dist[src+a];if(v<m)m=v}\n       if(b>=0){v=dist[src+b];if(v<m)m=v}\n       if(c>=0){v=dist[src+c];if(v<m)m=v}\n       if(d>=0){v=dist[src+d];if(v<m)m=v}\n       bytes[p]=m;\n      }\n     }\n     first+=n;\n    }\n    return writer.write(i,bytes);\n   },\n   commit:()=>writer.commit(),\n   abort:()=>writer.abort(),\n  }\n }};\n};\nfunction scheduleVrCacheStore(vc,P,keyD,"
+      ],
+      [
+        " for(const t of tasks)noteStore(t.key,{kind:t.kind,state:'saving',",
+        " const dTask=tasks.find(t=>t.kind==='vr-derived'),comboArchive=dTask?captureComboSave(dTask):null;\n for(const t of tasks)noteStore(t.key,{kind:t.kind,state:'saving',"
+      ],
+      [
+        "     ok=await storeEntry(vc.cache,t.key,info,packed,",
+        "     const target=t===dTask?repairComboSave(vc.cache,packed,comboArchive):vc.cache;\n     ok=await storeEntry(target,t.key,info,packed,"
+      ],
+      [
+        "  comboTick=()=>{const t=comboT;if(!t?.rb?.busy)return;\n   const a=t.combo.image.data;if(!t.comboWriteStarted){comboWroteAlpha.add(a);t.comboWriteStarted=true}\n   const done=t.rb.tick();t.comboMask=t.rb.contentMask;if(done)applyCombo(t)};",
+        "  comboTick=()=>{const t=comboT;if(!t?.rb?.busy)return;\n   const a=t.combo.image.data;if(!t.comboWriteStarted){comboWroteAlpha.add(a);t.comboWriteStarted=true}\n   const done=tickComboAlpha(t);t.comboMask=t.rb.contentMask;if(done)applyCombo(t)};"
+      ],
+      [
+        "   if(t.rb?.busy){const done=t.rb.tick();t.comboMask=t.rb.contentMask;if(done)pairApplyCombo(pt)}",
+        "   if(t.rb?.busy){const done=tickComboAlpha(t);t.comboMask=t.rb.contentMask;if(done)pairApplyCombo(pt)}"
+      ],
+      [
+        "#if defined(VRL_OPAQUE)&&!defined(VRL_CHILDREN)\nuniform int segCutSkip;",
+        "#if defined(VRL_CHILDREN) && defined(VRL_NOHIDE) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_SEGCUT_LIMIT) && !defined(VRL_CLS4) && !defined(VRL_NO_EVENTS) && !defined(VRL_REGIONS) && !defined(VRL_PART) && !defined(VRL_SHARED_INTERVAL)\n#define VRL_C3_CELLS\n#endif\n#if (defined(VRL_OPAQUE)&&!defined(VRL_CHILDREN)) || defined(VRL_C3_CELLS)\nuniform int segCutSkip;",
+        1
+      ],
+      [
+        " int segEntering=0;\n for(int i=0;i<SECTION_PLANES;i++){",
+        " int segEntering=0;\n#ifdef VRL_C3_CELLS\n // Open interval in which every targeted halfspace is cut. The host\n // enables the mask only when these parents include every shown slot.\n vec2 recess=vec2(-1e30,1e30);\n#endif\n for(int i=0;i<SECTION_PLANES;i++){",
+        1
+      ],
+      [
+        "  }else if(side<0.0)a=1e30;\n#ifdef VRL_SHARED_INTERVAL",
+        "  }else if(side<0.0)a=1e30;\n#ifdef VRL_C3_CELLS\n  if(a>-1e30)recess.y=min(recess.y,a);else recess.x=max(recess.x,b);\n#endif\n#ifdef VRL_SHARED_INTERVAL",
+        1
+      ],
+      [
+        " bool sgOn=sgM!=0||sgK;",
+        " bool sgOn=sgM!=0||sgK;\n#ifdef VRL_C3_CELLS\n // A ray cannot remain in (or reenter) one 4^3 block for more than\n // 4 / rate. Allow an extra voxel for arithmetic, then one whole step\n // before the next cap. Extreme coordinates disable this optional test.\n vec3 c3v=abs(texDims*tcD);\n float rate=max(c3v.x,max(c3v.y,c3v.z));\n if(segCutSkip!=0&&rate>1e-8&&endT*rate<16384.0&&all(lessThan(abs(texDims*tcO),vec3(16384.0))))\n  recess.y-=step+5.0/rate;\n else recess.y=-1e30;\n#endif",
+        1
+      ],
+      [
+        "     if(sb!=skBlk){skBlk=sb;skBits=texelFetch(skipTex,sb,0).rg;}",
+        "#ifdef VRL_C3_CELLS\n     if(sb!=skBlk){\n      skBlk=sb;skBits=texelFetch(skipTex,sb,0).rg;\n      if(t>recess.x&&t<recess.y){\n       // One bit certifies a 2^3 group of dual cells: all 27 support\n       // voxels have G = 0 and a cut-field byte <= 2. Expand each\n       // nibble into one stock skip word (2 rows on each of 2 slices).\n       highp uint clearCubes=texelFetch(segCutSkipTex,sb,0).r;\n       highp uvec2 c3m=uvec2(clearCubes,clearCubes>>4u)&15u;\n       c3m=(c3m|(c3m<<6u))&0x303u;\n       c3m=(c3m|(c3m<<1u))&0x505u;\n       skBits|=c3m*0x330033u;\n      }\n     }\n#else\n     if(sb!=skBlk){skBlk=sb;skBits=texelFetch(skipTex,sb,0).rg;}\n#endif",
+        2
+      ],
+      [
+        "  const disposeSegCutSkip=()=>{scS.skip?.texture?.dispose();scS.skip=null};",
+        "  // Optional 1-byte/4^3 proof for the existing hide-free C3 occupancy\n  // reader. Only the two-or-more-target case below starts any work. Use\n  // the other shown slots' immutable distance bytes: their min bounds\n  // segCutField from above, even if the anchor's protected EDT changes.\n  const cellSource=(t,kids)=>kids&&setKey==='C'&&childTex?{\n   child:P.child,tex:childTex,version:childTex.version,dist:P.dist.data,C:P.dist.C,\n   chan:Array.from(P.cls.chan),shape:Array.from(t.dims)\n  }:null;\n  const makeCellJob=(src,mask)=>{\n   const {shape:[w,h,d],dist,C,chan,child:{rg}}=src,wh=w*h,n=wh*d;\n   const active=chan.filter((c,s)=>c>=0&&((mask>>s)&1));\n   if(![w,h,d].every(a=>Number.isInteger(a)&&a>=3&&a<=256)||\n      !(dist instanceof Uint8Array)||!(rg instanceof Uint8Array)||\n      !Number.isInteger(C)||C<2||C>4||dist.length!==n*C||rg.length!==2*n||\n      !active.length||active.length>2||active.some(c=>!Number.isInteger(c)||c>=C))return null;\n   const [a,b=a]=active,grid=skipGrid(src.shape),[nx,ny,nz]=grid;\n   const bits=new Uint8Array(nx*ny*nz);\n   let y=0,z=0,count=0;\n   const ok=i=>!rg[2*i+1]&&(dist[i*C+a]<=2||dist[i*C+b]<=2);\n   return {grid,bits,get count(){return count},tick(){\n    // Yield by wall time and by row count (also on a coarse timer).\n    const t0=performance.now();let rows=0;\n    while(z+2<d){\n     const base=z*wh+y*w,q=((z>>2)*ny+(y>>2))*nx,k=(y&2)+((z&2)<<1);\n     // Each 2^3 group of dual cells needs all 3^3 support voxels.\n     // Incomplete edge groups and uncertain G or distance never qualify.\n     cells:for(let x=0;x+2<w;x+=2){\n      const p=base+x;\n      if(!ok(p+wh+w+1))continue;\n      for(let j=0;j<3;j++)for(let i=0;i<3;i++){\n       const o=p+j*wh+i*w;\n       if(!ok(o)||!ok(o+1)||!ok(o+2))continue cells;\n      }\n      bits[q+(x>>2)]|=1<<(k+((x>>1)&1));count++;\n     }\n     y+=2;if(y+2>=h){y=0;z+=2}\n     if(++rows>=128||performance.now()-t0>=0.20)break;\n    }\n    return z+2>=d;\n   }};\n  };\n  const dropCellUpload=q=>{\n   if(q?.upKey){q.queue.clear();q.queue=null;q.upKey='';q.upTex?.dispose();q.upTex=null}\n  };\n  const cellIdle=q=>{\n   // No new timer queries. Use callbacks and the existing JS/GPU samples;\n   // without a GPU timer, cadence still gates work. Never block drawing.\n   const f=vrSaveGate.frame,budget=1000/(targetRate()||72),dt=f.last-(q.last||0);\n   q.last=f.last;\n   const prev=q.stats||(q.stats={});\n   let gpuMs=0,jsMs=0;\n   for(const k of ['vol','main','js']){\n    const n=counts[k],v=sums[k],dn=n-(prev[k]||0),ms=dn>0?(v-(prev[k+'Ms']||0))/dn:n?v/n:0;\n    prev[k]=n;prev[k+'Ms']=v;\n    if(k==='js')jsMs=ms;else gpuMs+=ms;\n   }\n   if(!f.live||!(dt>0&&dt<=budget*1.20)||!(f.fast>0&&f.fast<=budget*1.10)||\n      jsMs>budget*.65||gpuMs>budget*.90||performance.now()-f.last>budget*.45||\n      pending.length>=maxPendingTimers-1||ui.swapBusy||shotRequested||hist.isOpen||\n      bench.active||anBench.active||selfCheck.active||selfCheck.measuring||\n      dragging||grabbing.size||wheelOwner||pw||menuHeld||helpHeld||evHeld||\n      controllers.some(({userData:c})=>c.drag||c.press||c.lblDrag||c.moving||c.wristScroll||c.bDown||\n       Math.abs(c.source?.gamepad?.axes?.[2]||0)>.15||\n       Math.abs(c.source?.gamepad?.axes?.[3]||0)>.15)){\n    q.after=frameNo+8;return false;\n   }\n   return frameNo>=(q.after||0);\n  };\n  const cellSkip=(q,t,u)=>{\n   if(!q?.cells||q.disabled||q.field!==scS.tex||q.source!==scS.src||scS.texKey!==scS.want)return null;\n   const s=q.cells,g=P?.child,im=childTex?.image;\n   if(s.child!==g||g?.rg!==scS.src.kids||g.list!==childList||s.tex!==childTex||childTex!==u.childTex.value||\n      childTex.version!==s.version||im?.data!==g.rg||im.width!==t.dims[0]||im.height!==t.dims[1]||im.depth!==t.dims[2]||\n      childTex.format!==THREE.RGFormat||childTex.type!==THREE.UnsignedByteType||\n      childTex.minFilter!==THREE.NearestFilter||childTex.magFilter!==THREE.NearestFilter||\n      P.dist?.data!==s.dist||P.dist.C!==s.C||s.dist?.length!==s.C*im.width*im.height*im.depth||\n      g.rg.length!==2*im.width*im.height*im.depth||s.chan.some((c,i)=>P.cls.chan[i]!==c)||\n      s.shape.some((v,i)=>v!==t.dims[i]||v!==g.dims?.[i]||v!==u.texDims.value.getComponent(i))){\n    q.disabled=true;q.build=null;dropCellUpload(q);q.texture?.dispose();q.texture=null;return null;\n   }\n   if(q.texture)return q.texture;\n   if(uploadQueue.pending||t.rb?.busy||!cellIdle(q))return null;\n   try{\n    if(q.upKey){q.queue.tick();return null}\n    if(!q.build){q.build=makeCellJob(s,q.mask);if(!q.build)q.disabled=true;return null}\n    const job=q.build;\n    if(!q.complete){\n     q.complete=job.tick();\n     // The probe reads once per visited 4^3 tile. Avoid the upload and\n     // the fetch when even the whole grid averages <1 group per tile.\n     if(q.complete&&job.count<job.bits.length){q.build=null;q.disabled=true}\n     return null;\n    }\n    q.build=null;q.complete=false;\n    // Allocate empty R8UI storage; the same sliced queue as the field\n    // transfers the data. No read or publication before full completion.\n    // A private queue of the same kind prevents this optional transfer\n    // from delaying or cancelling the field. Copy only on later idle ticks.\n    q.queue=createUploadQueue({bytesPerTick:64<<10,copy:(j,z0,z1)=>{\n     slabBox.min.set(0,0,z0);slabBox.max.set(j.dims[0],j.dims[1],z1);\n     slabAt.set(0,0,z0);renderer.copyTextureToTexture(j.src,j.tex,slabBox,slabAt)\n    }});\n    const k='cutCells';q.upKey=k;\n    const tex=q.upTex=new THREE.Data3DTexture(job.bits,...job.grid);\n    tex.format=THREE.RedIntegerFormat;tex.type=THREE.UnsignedByteType;\n    tex.minFilter=tex.magFilter=THREE.NearestFilter;tex.generateMipmaps=false;tex.unpackAlignment=1;\n    tex.source.dataReady=false;tex.needsUpdate=true;renderer.initTexture(tex);\n    const src=new THREE.Data3DTexture(job.bits,...job.grid);\n    src.format=tex.format;src.type=tex.type;src.unpackAlignment=1;\n    q.queue.add({key:k,dims:job.grid,depth:job.grid[2],bytesPerSlice:job.grid[0]*job.grid[1],tex,src});\n    q.queue.whenDone(k).then(ok=>{\n     if(q.upKey!==k||q.upTex!==tex)return;\n     if(!ok||q!==scS.skip||q.source!==scS.src||q.field!==scS.tex||scS.texKey!==scS.want){dropCellUpload(q);return}\n     q.queue=null;q.upKey='';q.upTex=null;q.texture=tex;\n    },()=>{if(q.upKey===k){q.disabled=true;dropCellUpload(q)}});\n   }catch{q.disabled=true;q.build=null;dropCellUpload(q)}\n   return null;\n  };\n  const disposeSegCutSkip=()=>{dropCellUpload(scS.skip);scS.skip?.texture?.dispose();scS.skip=null};",
+        1
+      ],
+      [
+        "scS.src={cls:P.cls,dist:P.dist,kids,slot,dims:t.dims,rb:t.rb",
+        "scS.src={cls:P.cls,dist:P.dist,kids,slot,dims:t.dims,rb:t.rb,cells:cellSource(t,kids)",
+        1
+      ],
+      [
+        "   if(!kids&&t.combo)scS.skip=",
+        "   if(kids&&source?.cells&&r.mask&&bytes.length===d[0]*d[1]*d[2])scS.skip={field:tex,mask:r.mask,source,cells:source.cells};\n   if(!kids&&t.combo)scS.skip=",
+        1
+      ],
+      [
+        "   const prevStatus=segCut.status;scS.ready=null;let drawLimit=0,targetMask=0,visibleCuts=false;",
+        "   const prevStatus=segCut.status;scS.ready=null;let drawLimit=0,targetMask=0,visibleCuts=false,cellsWanted=false;",
+        1
+      ],
+      [
+        "      u.segCutSkip.value=1;u.segCutSkipTex.value=skip.texture;\n     }",
+        "      u.segCutSkip.value=1;u.segCutSkipTex.value=skip.texture;\n     }else if(kids&&skip?.cells&&slot>=0&&setKey==='C'&&vk==='combined'&&\n      count>=2&&ded.length===count&&ded.every(i=>sp[i]>=1&&sp[i]<=4)&&\n      (vis&(vis-1))!==0&&(vis&~targetMask)===0&&(vis&~(skip.mask|(1<<slot)))===0&&\n      !pair?.on&&!diagAn.noRegion&&!ui.swapBusy&&u.clsTex.value===t.combo&&\n      u.useSkip.value>0&&(settings.skipDiag|0)!==0&&u.childAnyHidden.value===0&&u.regionAnyHidden.value===0&&\n      scS.ready===scS.sets.get(segCutProgramKey('C',true,0,false))){\n      cellsWanted=true;\n      const tex=cellSkip(skip,t,u);\n      if(tex){u.segCutSkip.value=1;u.segCutSkipTex.value=tex}\n     }",
+        1
+      ],
+      [
+        "   if(segCut.active!==scS.wasActive)",
+        "   if(!cellsWanted&&scS.skip?.cells)dropCellUpload(scS.skip);\n   if(segCut.active!==scS.wasActive)",
+        1
+      ],
+      [
+        " const regionOfHit=id=>{const e=id?regionList[id-1]:null;return e?regionByRid(e.rid):null};\n",
+        ""
+      ],
+      [
+        "  const makeCellJob=(src,mask)=>{",
+        "  const makeCellJob=(src,mask,spectator=0,rgb=null)=>{",
+        1
+      ],
+      [
+        "   const ok=i=>!rg[2*i+1]&&(dist[i*C+a]<=2||dist[i*C+b]<=2);\n   return {grid,bits,get count(){return count},tick(){",
+        "   const clear=i=>!rg[2*i+1]&&(dist[i*C+a]<=2||dist[i*C+b]<=2);\n   // The remaining shown slot has no cut. Use its exact RGB channel for a\n   // conservative < 124/255 bound over all interpolation support texels.\n   const observer=spectator?chan[31-Math.clz32(spectator)]:-1;\n   if(spectator&&(!(observer>=0&&observer<3)||!rgb))return null;\n   const maxRows=spectator?64:128;\n   let invalid=false;\n   return {grid,bits,get count(){return invalid?0:count},tick(){\n    // One weak dereference per slice, not per support check. Do not keep\n    // a second old 4-byte/voxel array alive through a scene/asset switch.\n    const colors=rgb?.deref();\n    if(spectator&&(!(colors instanceof Uint8Array)||colors.length!==4*n)){invalid=true;return true}\n    const ok=spectator?i=>clear(i)&&colors[(i<<2)+observer]<124:clear;",
+        1
+      ],
+      [
+        "     if(++rows>=128||performance.now()-t0>=0.20)break;",
+        "     if(++rows>=maxRows||performance.now()-t0>=0.20)break;",
+        1
+      ],
+      [
+        "  const cellSkip=(q,t,u)=>{",
+        "  const cellSkip=(q,t,u,spectator=0)=>{",
+        1
+      ],
+      [
+        "   if(q.texture)return q.texture;\n   if(uploadQueue.pending||t.rb?.busy||!cellIdle(q))return null;\n   try{",
+        "   q.demand=spectator;\n   const stale=(q.spectator||0)!==spectator;\n   let rgb=null;\n   if(spectator){\n    const t3=t.combo,rgba=t3?.image,slot=31-Math.clz32(spectator);\n    rgb=q.rgb;\n    // Source's RGB is immutable (combo rebuild writes alpha only). Every\n    // proof and late transfer is pinned to this renderer's texture/bytes.\n    if(typeof WeakRef!=='function'||!rgba||(rgb&&(rgb.tex.deref()!==t3||\n       rgb.colors.deref()!==rgba.data||rgb.ver!==t3.version))||\n       !(rgba.data instanceof Uint8Array)||rgba.data.length!==4*im.width*im.height*im.depth||\n       rgba.width!==im.width||rgba.height!==im.height||rgba.depth!==im.depth||\n       t3.format!==THREE.RGBAFormat||t3.type!==THREE.UnsignedByteType||\n       t3.minFilter!==THREE.LinearFilter||t3.magFilter!==THREE.LinearFilter||\n       s.chan[slot]<0||s.chan[slot]>=3||u.clsChan.value.getComponent(slot)!==s.chan[slot]){\n     if(!stale)dropCellUpload(q);\n     return null;\n    }\n   }\n   if(!stale&&q.texture)return q.texture;\n   if((q.sparse||0)&(1<<spectator))return null;\n   if(uploadQueue.pending||t.rb?.busy||!cellIdle(q))return null;\n   if(stale){\n    // Keep the old sidecar unbound until an idle frame, then reuse the\n    // same memory allowance. Late completions also check this demand.\n    dropCellUpload(q);q.texture?.dispose();q.texture=null;\n    q.build=null;q.complete=false;q.spectator=spectator;\n    return null;\n   }\n   try{",
+        1
+      ],
+      [
+        "    if(!q.build){q.build=makeCellJob(s,q.mask);if(!q.build)q.disabled=true;return null}",
+        "    if(!q.build){\n     if(spectator&&!rgb){const t3=t.combo;rgb=q.rgb={tex:new WeakRef(t3),colors:new WeakRef(t3.image.data),ver:t3.version}}\n     q.build=makeCellJob(s,q.mask,spectator,rgb?.colors);\n     if(!q.build)q.disabled=true;\n     return null;\n    }",
+        1
+      ],
+      [
+        "     if(q.complete&&job.count<job.bits.length){q.build=null;q.disabled=true}",
+        "     if(q.complete&&job.count<job.bits.length){q.build=null;q.complete=false;q.sparse=(q.sparse||0)|(1<<spectator)}",
+        1
+      ],
+      [
+        "     if(!ok||q!==scS.skip||q.source!==scS.src||q.field!==scS.tex||scS.texKey!==scS.want){dropCellUpload(q);return}",
+        "     if(!ok||q!==scS.skip||q.demand!==spectator||q.source!==scS.src||q.field!==scS.tex||scS.texKey!==scS.want||\n        (spectator&&(rgb.tex.deref()!==t.combo||rgb.colors.deref()!==t.combo?.image?.data||\n         rgb.ver!==t.combo?.version))){dropCellUpload(q);return}",
+        1
+      ],
+      [
+        "      (vis&(vis-1))!==0&&(vis&~targetMask)===0&&(vis&~(skip.mask|(1<<slot)))===0&&",
+        "      (vis&(vis-1))!==0&&(vis&~(skip.mask|(1<<slot)))===0&&",
+        1
+      ],
+      [
+        "      cellsWanted=true;\n      const tex=cellSkip(skip,t,u);\n      if(tex){u.segCutSkip.value=1;u.segCutSkipTex.value=tex}",
+        "      const spectator=vis&~targetMask,aim=vis&targetMask;\n      if(!spectator||((spectator&(spectator-1))===0&&(aim&(aim-1))!==0)){\n       cellsWanted=true;\n       const tex=cellSkip(skip,t,u,spectator);\n       if(tex){u.segCutSkip.value=1;u.segCutSkipTex.value=tex}\n      }",
+        1
+      ]
+    ]
+  },
+  "app": {
+    "base": "b4d023cea6d10134342cc7ee56cb8e81f34ea8fb",
+    "candidate": "8d486ef01dc3f368ac2aa5aeeef89309f50ac22f",
+    "replacements": [
+      [
+        "{const vrModule=()=>import('./vr-view.js?v=20261215-build9022-gpufixes1');",
+        "{let vrLoaded=null;const vrModule=()=>vrLoaded?Promise.resolve(vrLoaded):import('./vr-view.js?v=20261215-build9022-gpufixes1').then(m=>(vrLoaded=m));"
+      ],
+      [
+        "const xrShow=(kind,btn)=>navigator.xr?.isSessionSupported?navigator.xr.isSessionSupported(kind).then(ok=>{if(ok)btn.hidden=false},()=>{}):Promise.resolve();Promise.all([xrShow('immersive-vr',vrViewBtn),xrShow('immersive-ar',arViewBtn)]).then(()=>{globalThis.__vrlXrChecked=true}); // true once both support checks have answered (whether the AR button exists is only known then: the tutorial's guidance waits for it)",
+        "const xrShow=(kind,btn)=>navigator.xr?.isSessionSupported?navigator.xr.isSessionSupported(kind).then(ok=>{if(ok)btn.hidden=false},()=>{}):Promise.resolve();\nglobalThis.__vrlXrChecks=Promise.all([xrShow('immersive-vr',vrViewBtn),xrShow('immersive-ar',arViewBtn)]).then(()=>{globalThis.__vrlXrChecked=true}); // true once both support checks have answered (whether the AR button exists is only known then: the tutorial's guidance waits for it)"
+      ],
+      [
+        "const xrStart=mode=>async()=>{if(xrFb.step)return;const button=mode==='ar'?arViewBtn:vrViewBtn;xrFb.set('loading',{button,mode});",
+        "const xrStart=mode=>async()=>{if(xrFb.step)return;const button=mode==='ar'?arViewBtn:vrViewBtn;if(!vrLoaded)xrFb.set('loading',{button,mode});"
+      ],
+      [
+        " try{const m=await vrModule(),go=async()=>{xrFb.set('starting',{button,mode});let inSession=false;",
+        " try{const m=vrLoaded||await vrModule(),go=async()=>{xrFb.set('starting',{button,mode});let inSession=false;"
+      ],
+      [
+        " try{const m=vrLoaded||await vrModule(),go=async()=>{xrFb.set('starting',{button,mode});let inSession=false;",
+        " try{const m=vrLoaded||await vrModule(),go=async()=>{xrFb.set('starting',{button,mode,text:currentLanguage==='ja'?'ヘッドセットの応答待ち':'Waiting for the headset'});let inSession=false,ended=false;"
+      ],
+      [
+        "    if(s==='in-session'){inSession=true;xrFb.set('running',{button,mode})}",
+        "    if(ended)return;\n    if(s==='in-session'){inSession=true;xrFb.set('progress',{button,mode,...fault})}\n    else if(s==='progress'&&inSession)xrFb.set('progress',{button,mode,...fault});\n    else if(s==='first-draw'&&inSession)xrFb.set('running',{button,mode});\n    else if(s==='startup-error'&&inSession)xrFb.set('failed',{button,mode,text:fault});"
+      ],
+      [
+        "    else if(s==='ended'){\n     xrFb.clear();",
+        "    else if(s==='ended'){\n     ended=true;xrFb.clear();"
+      ],
+      [
+        "   catch(e){xrFail(e);return}\n   if(!inSession)xrFb.clear()};",
+        "   catch(e){if(!ended)xrFail(e);return}\n   if(!ended&&!inSession)xrFb.clear()};"
+      ]
+    ]
+  },
+  "launcher": {
+    "base": "209a6efa48b98b1b00ab6a0a71eea479bc3614e7",
+    "candidate": "93ff86ea51ec4ba88926b0cfd9413bd486cdfc17",
+    "replacements": [
+      [
+        "    for (let t = 0; g.__vrlXrChecked !== true && t < XR_CHECK_MS; t += 200) await wait(200);\n    if (!xrAvailable()) return false;",
+        "    if (!(await xrOk())) return false;"
+      ],
+      [
+        "  const xrOk = async () => { for (let t = 0; g.__vrlXrChecked !== true && t < XR_CHECK_MS; t += 200) await wait(200); return xrAvailable(); }; // a browser without VR / AR never prepares VR data: its cards are never 「キャッシュ済み」",
+        "  const xrOk = async () => {\n    if (g.__vrlXrChecked !== true) {\n      if (g.__vrlXrChecks) {\n        let id;\n        try { await Promise.race([g.__vrlXrChecks, new Promise(r => { id = setTimeout(r, XR_CHECK_MS); })]); }\n        finally { clearTimeout(id); }\n      }\n      else for (let t = 0; g.__vrlXrChecked !== true && t < XR_CHECK_MS; t += 200) await wait(200);\n    }\n    return xrAvailable();\n  }; // a browser without VR / AR never prepares VR data"
+      ]
+    ]
+  },
+  "feedback": {
+    "base": "b835a8b8d230c24a361f4ea1f7ca7a6903a28f5f",
+    "candidate": "90a6e2159daa05cb35f3e3d22ad59dbf09d3849c",
+    "replacements": [
+      [
+        "// the busy state of the VR / AR\n// buttons and a line of text on the page for the current step, from the press until the headset shows the\n// view - cleared on failure, close of the prepare panel and the end of the session. Pure DOM, no imports.\n// steps: loading (module) / prepare (data, text = the phase) / starting (session requested) / running\nconst fmt=(t,v)=>t.replace(/\\{(\\w+)\\}/g,(_,k)=>v[k]??'');\nconst MSG={loading:'vrStepLoading',starting:'vrStepStarting',running:'vrStepRunning'},BTN={loading:'vrBtnBusy',prepare:'vrBtnBusy',starting:'vrBtnStarting',running:'vrBtnRunning'};\nexport function createXrFeedback({buttons,footer,tr}){\n let step='',saved=null,pressed=null,mine='';\n const all=buttons.filter(Boolean);\n // while busy the label is ours (data-i18n removed so a language switch does not overwrite it); afterwards it is the button's own again\n const label=(b,key)=>{if(key){b.removeAttribute('data-i18n');b.textContent=tr(key)}else{if(b.dataset.xrI18n){b.setAttribute('data-i18n',b.dataset.xrI18n);b.textContent=tr(b.dataset.xrI18n)}}};\n const line=text=>{if(!footer)return;if(saved===null)saved=footer.textContent;footer.textContent=mine=text};\n function set(next,{button,mode='vr',text=''}={}){\n  if(button)pressed=button;\n  step=next;const m=mode==='ar'?'AR':'VR';\n  for(const b of all){if(b.dataset.xrI18n===undefined)b.dataset.xrI18n=b.getAttribute('data-i18n')||'';b.disabled=true;b.setAttribute('aria-busy','true')}\n  if(pressed)label(pressed,BTN[next]);\n  line(next==='prepare'?fmt(tr('vrStepPrepare'),{m,t:text}):fmt(tr(MSG[next]),{m}));\n }\n function clear(){\n  if(!step)return;step='';\n  for(const b of all){b.disabled=false;b.removeAttribute('aria-busy');label(b,null)}\n  pressed=null;\n  // a message of something else written meanwhile (a failure, say) stays\n  if(footer&&saved!==null&&footer.textContent===mine)footer.textContent=saved;\n  saved=null;mine='';\n }\n return{set,clear,get step(){return step}};\n}\n",
+        "// Startup feedback does not block the page. The normal prepare dialog\n// owns CPU/GPU prep; this small card spans permission/first body draw.\nconst fmt=(t,v)=>t.replace(/\\{(\\w+)\\}/g,(_,k)=>v[k]??'');\nconst MSG={loading:'vrStepLoading',starting:'vrStepStarting',running:'vrStepRunning'},BTN={loading:'vrBtnBusy',prepare:'vrBtnBusy',starting:'vrBtnStarting',progress:'vrBtnStarting',failed:'vrBtnStarting',running:'vrBtnRunning'};\nexport function createXrFeedback({buttons,footer,tr,doc=globalThis.document}){\n let step='',saved=null,pressed=null,mine='',card=null,caption=null,meter=null;\n const all=buttons.filter(Boolean);\n const label=(b,key)=>{if(key){b.removeAttribute('data-i18n');b.textContent=tr(key)}else{if(b.dataset.xrI18n){b.setAttribute('data-i18n',b.dataset.xrI18n);b.textContent=tr(b.dataset.xrI18n)}}};\n const line=text=>{if(!footer)return;if(saved===null)saved=footer.textContent;footer.textContent=mine=text};\n // Do not erase another operation's footer text.\n const clearLine=()=>{if(footer&&saved!==null&&footer.textContent===mine)footer.textContent=saved;saved=null;mine=''};\n const hideCard=()=>{card?.remove();card=caption=meter=null};\n function showCard(mode,text,done,total,failed){\n  if(!doc?.body){line(text);return}\n  clearLine(); // Never echo this card in the footer.\n  if(!card){\n   card=doc.createElement('aside');caption=doc.createElement('div');meter=doc.createElement('progress');card.id='vrl-xr-startup';\n   card.setAttribute('role','status');card.setAttribute('aria-live','polite');\n   Object.assign(card.style,{position:'fixed',left:'50%',top:'22%',transform:'translateX(-50%)',width:'min(85vw,390px)',background:'#141c24fa',color:'#fff',border:'1px solid #425769',borderRadius:'12px',padding:'14px 18px',zIndex:'10000',font:'15px system-ui,sans-serif',pointerEvents:'none'});\n   Object.assign(meter.style,{display:'block',width:'100%',height:'12px',marginTop:'8px',accentColor:'#63a4ff'});\n   card.append(caption,meter);doc.body.append(card);\n  }\n  const next=mode+' · '+text;\n  if(caption.textContent!==next){caption.textContent=next;meter.setAttribute('aria-label',next)}\n  meter.style.display=failed?'none':'block';\n  const known=Number.isFinite(total)&&total>0&&Number.isFinite(done);\n  if(known){meter.max=total;meter.value=Math.min(total,Math.max(0,done))}\n  else meter.removeAttribute('value'); // Native, unnumbered indeterminate stage.\n }\n function set(next,{button,mode='vr',text='',done=0,total=0}={}){\n  const newButton=button&&button!==pressed;\n  if(button)pressed=button;\n  if(step!==next||newButton){\n   for(const b of all){if(b.dataset.xrI18n===undefined)b.dataset.xrI18n=b.getAttribute('data-i18n')||'';b.disabled=true;b.setAttribute('aria-busy','true')}\n   if(pressed)label(pressed,BTN[next]);\n  }\n  step=next;const m=mode==='ar'?'AR':'VR';\n  if(next==='loading'||next==='starting'||next==='progress'||next==='failed')showCard(m,text||(MSG[next]?fmt(tr(MSG[next]),{m}):''),done,total,next==='failed');\n  else{hideCard();line(next==='prepare'?fmt(tr('vrStepPrepare'),{m,t:text}):fmt(tr(MSG[next]),{m}))}\n }\n function clear(){\n  if(!step)return;step='';hideCard();\n  for(const b of all){b.disabled=false;b.removeAttribute('aria-busy');label(b,null)}\n  pressed=null;clearLine();\n }\n return{set,clear,get step(){return step}};\n}\n"
+      ]
+    ]
+  },
+  "capabilityHint": false,
+  "previousSite": {
+    "compare-gap-index-1.html": "f033a0c84dc5f308e2d4e0ee6d50955a5ac48181",
+    "app-compare-gap-index-1.js": "811f665032e5045449bec8df8badd0aab6cde4be",
+    "vr-view-compare-gap-index-1.js": "e2c4cd457b650d2223b959b6017193dc6235cf1a",
+    "vr-gap-index-compare-gap-index-1.js": "2d5da7bc9c7786319c7e17d05c847df605504d4b",
+    "compare-auto-section-window-1.html": "fd6885f73d014c82cdc6f156a3bfce0be404c44b",
+    "app-compare-auto-section-window-1.js": "4ed15b31465592ad5a10a21ec1363aa9aff67a32",
+    "vr-view-compare-auto-section-window-1.js": "0ee987f3fe9ff2495544afd4245f8aba3f7afe18",
+    "vr-auto-quality-compare-auto-section-window-1.js": "f8bed09646715930c9cd52012a2492c5004be06a",
+    "compare-exit-tail-1.html": "b6b90e6fdf62a268c0166aaed74b4a276cfcd0db",
+    "app-compare-exit-tail-1.js": "f376f248e5759c338c62791488fdf911bc197f38",
+    "vr-view-compare-exit-tail-1.js": "2fa98d25286dfaec2637a99c4b90e7141047502f",
+    "compare-fixed-gpu-timer-1.html": "c389e5372813650811e01fd9bbe3aa6f7081d352",
+    "app-compare-fixed-gpu-timer-1.js": "dab8b8bc301773f5f8c3f941e1c6082e9bca6155",
+    "vr-view-compare-fixed-gpu-timer-1.js": "078d2139a420d26f48e62112357161d4417f33cb",
+    "vr-part-log-compare-fixed-gpu-timer-1.js": "fe7b486c8278210df8103e114ef0ed3a5fc313b2",
+    "compare-section-span-1.html": "67cddbbc68e957b830cac62509fecf0ae36dd06d",
+    "app-compare-section-span-1.js": "c1fffde8587a4a0da3714d3e2deea457db70a740",
+    "vr-view-compare-section-span-1.js": "d478b5bed0158b90bad8b528da94d1beaaca054d",
+    "compare-section-stable-1.html": "3385a58e519cac52c81be9859bff1dc2594489b5",
+    "app-compare-section-stable-1.js": "44d8bac020e89e09ec5421db1d1927b157b8f4c0",
+    "vr-view-compare-section-stable-1.js": "3abbfae4bf490bb4b148d6e21dae41b182379c65",
+    "compare-section-ready-1.html": "502c6a84e059dc32108b64f805273d6a3dc2c2d6",
+    "app-compare-section-ready-1.js": "753c5b21c521c558cfc770235fe7fac7dc790787",
+    "vr-view-compare-section-ready-1.js": "8d0b7276e380c37e54884feebc4d3cab650578c2",
+    "compare-xr-start-1.html": "0a4e6477c9c4617a2f793e74742b92183e050188",
+    "app-compare-xr-start-1.js": "d9c07f373edc779c87f129c18b826cdbbdbed1d5",
+    "vr-view-compare-xr-start-1.js": "725ac69df9ebabcdb3f473ec576902ffb0afc11d",
+    "event-launcher-compare-xr-start-1.js": "93ff86ea51ec4ba88926b0cfd9413bd486cdfc17",
+    "event-mode-ui-compare-xr-start-1.js": "1725c9008c55f2aa9541c662e35dd32878642f81",
+    "compare-xr-progress-1.html": "a50d60ffd26429b70aa9bee8f6066b52ccbff7d7",
+    "app-compare-xr-progress-1.js": "d56c5444be032f41ee63895954d6c8015531887f",
+    "vr-view-compare-xr-progress-1.js": "9232e37fbc37a86b45242b18cd5c3f2d31ed853c",
+    "event-launcher-compare-xr-progress-1.js": "93ff86ea51ec4ba88926b0cfd9413bd486cdfc17",
+    "event-mode-ui-compare-xr-progress-1.js": "0db425786551faad39f189fe5973ecf291050476",
+    "xr-feedback-compare-xr-progress-1.js": "90a6e2159daa05cb35f3e3d22ad59dbf09d3849c",
+    "compare-child-cut-1.html": "b867dcf3ee3999dd5022a021d0cac191b5bab0d8",
+    "app-compare-child-cut-1.js": "2b88e380321e843b1edafc85340e67bde0da7674",
+    "vr-view-compare-child-cut-1.js": "60caff734fe5a82599bf833d6399bd910452e396",
+    "event-launcher-compare-child-cut-1.js": "93ff86ea51ec4ba88926b0cfd9413bd486cdfc17",
+    "event-mode-ui-compare-child-cut-1.js": "1bf22f309c9635e52289ba659eb5b072d4b2d6f8",
+    "xr-feedback-compare-child-cut-1.js": "90a6e2159daa05cb35f3e3d22ad59dbf09d3849c",
+    "compare-c3-contrast-1.html": "2d7b30fba97f66543f60e4dc66b30fba5f178b52",
+    "app-compare-c3-contrast-1.js": "edc7f741dcaffa2267833887272a7bcae06ff8e4",
+    "vr-view-compare-c3-contrast-1.js": "6ccadd73c2ac6423d15f17fc3064f4991140109e"
+  }
+}
