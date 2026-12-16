@@ -34,6 +34,8 @@ jobs:
       # from the main site's /demo/ (docs/sample-config.js flag, set to true in the copy below) and the slices from
       # this repository's main branch (SLICE_ROOT, as on the main site). docs/ itself is never modified; only the copy is.
       - name: Prepare preview site
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           site="$RUNNER_TEMP/preview-site"
           root="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/docs/"
@@ -44,6 +46,7 @@ jobs:
           grep -q 'DEMO_FROM_SITE_ROOT=true' "$site/sample-config.js"
           sed -i "s|SLICE_ROOT='';|SLICE_ROOT='$root';|" "$site/sample-config.js"
           grep -qF "SLICE_ROOT='$root';" "$site/sample-config.js"
+          if [[ "$PR_NUMBER" == 60 ]]; then node tools/pr60-gap-index-1/prepare.mjs --emit "$site"; fi
           du -sh "$site"
       - name: Ignore stale or closed pull requests
         id: fresh
@@ -73,6 +76,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check isolated comparison assets
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 60
+        run: |
+          node tools/pr60-gap-index-1/prepare.mjs --check
+          node --check tools/pr60-gap-index-1/vr-view-compare-gap-index-1.js
+          node --check tools/pr60-gap-index-1/vr-gap-index-compare-gap-index-1.js
       - name: Lint (undefined references, duplicate declarations)
         run: npm run lint
       - run: npm test
