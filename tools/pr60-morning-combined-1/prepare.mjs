@@ -106,5 +106,6 @@ if(mode === '--check') {
   read(join(site,'app.js'),hash(appBase));
   read(join(site,'vr-view.js'),hash(viewBase));
   for (const [name, bytes] of outputs) writeFileSync(join(site,name),bytes,{flag:'wx'});
+  writeFileSync(join(site,'1217.html'),html,{flag:'wx'});
   writeFileSync(join(site,'index.html'),routedHome);
 }
