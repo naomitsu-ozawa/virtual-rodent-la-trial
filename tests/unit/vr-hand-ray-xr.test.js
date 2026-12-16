@@ -74,11 +74,22 @@ function session(mode, { pointing = false } = {}) {
 const deg = (a, b) => a.angleTo(b) * 180 / Math.PI;
 const sameRay = (a, b, mm = 1e-9, dg = 1e-6) => { expect(a.o.distanceTo(b.o)).toBeLessThan(mm); expect(deg(a.d, b.d)).toBeLessThan(dg); };
 
+// This one conjunct is a read of a Three.js flag, not an XR coordinate change.
+// Leave all other scene.matrix access subject to the existing guard.
+const readsOffscreenFlags = /^ {7}scene\.matrixAutoUpdate&&scene\.matrixWorldAutoUpdate(?=&&holder\.matrixAutoUpdate&&holder\.matrixWorldAutoUpdate&&mesh\.matrixAutoUpdate&&mesh\.matrixWorldAutoUpdate\)$)/m;
+const altersXrCoordinates = src => /getOffsetReferenceSpace|setReferenceSpace\(|scene\.(position|quaternion|rotation|scale)\.set|scene\.matrix/.test(src.replace(readsOffscreenFlags, ''));
 describe('the hand laser from a synthetic XRFrame: what is drawn and what is hit-tested, per mode', () => {
+  it('accepts the offscreen flag read but still rejects scene matrix access and XR reference changes', () => {
+    const allowed = '       scene.matrixAutoUpdate&&scene.matrixWorldAutoUpdate&&holder.matrixAutoUpdate&&holder.matrixWorldAutoUpdate&&mesh.matrixAutoUpdate&&mesh.matrixWorldAutoUpdate)';
+    expect(altersXrCoordinates(allowed)).toBe(false);
+    for (const change of ['scene.matrixWorld.identity()', 'scene.matrixAutoUpdate=false', 'scene.matrixWorldAutoUpdate=false', 'scene.position.set(1,0,0)', 'renderer.xr.setReferenceSpace(space)', 'space.getOffsetReferenceSpace(offset)']) {
+      expect(altersXrCoordinates(allowed + '\n' + change), change).toBe(true);
+    }
+  });
   it('the scene has no rig: the controller groups hang on the untransformed scene and three uses the plain local-floor space (no offset reference space), so world = XR reference space', () => {
     expect(viewSrc).toContain('const controllers=[0,1].map(i=>{const c=renderer.xr.getController(i);scene.add(c);');
     expect(viewSrc).toContain("renderer.xr.setReferenceSpaceType('local-floor')");
-    expect(viewSrc).not.toMatch(/getOffsetReferenceSpace|setReferenceSpace\(|scene\.(position|quaternion|rotation|scale)\.set|scene\.matrix/);
+    expect(altersXrCoordinates(viewSrc)).toBe(false);
     expect(viewSrc).toContain('c.add(ray);c.userData.ray=ray;'); // the laser is the group's child: it is drawn from the group's pose
     const s = session('standard'); s.tick(); expect(s.c.parent).toBe(s.scene); expect(s.scene.matrixWorld.equals(new THREE.Matrix4())).toBe(true);
   });
