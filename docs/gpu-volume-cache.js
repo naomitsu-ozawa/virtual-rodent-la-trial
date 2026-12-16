@@ -7,7 +7,7 @@
 //
 // IndexedDB layout: 'entries' {key, bytes, slices, bytesPerSlice, info,
 // complete, created, lastUsed}; 'slices' keyed [key, index] -> Uint8Array.
-import { protectedKeys } from './vr-prep-cache.js?v=20261212-build873';
+import { protectedKeys } from './vr-prep-cache.js?v=20261216-build878';
 const DB_NAME='vrl-gpu-volume-cache',DB_VERSION=1,FORMAT=1;
 
 export async function cacheKey(parts){
@@ -35,6 +35,14 @@ export async function openVolumeCache({indexedDB=globalThis.indexedDB,now=()=>Da
    e.lastUsed=now();store.put(e);await done(tx);return e;
   },
   async read(key,index){const tx=db.transaction('slices');return req(tx.objectStore('slices').get([key,index]))},
+  // The cold VR body reader needs a small consecutive set of known slices.
+  // Queue all requests while the same readonly transaction is still active.
+  async readBatch(key,start,count){
+   if(typeof key!=='string'||!Number.isSafeInteger(start)||start<0||!Number.isInteger(count)||count<1||count>3||!Number.isSafeInteger(start+(count-1)))throw new RangeError('GPU cache read batch');
+   const tx=db.transaction('slices'),s=tx.objectStore('slices');
+   const reads=Array.from({length:count},(_,i)=>req(s.get([key,start+i])));
+   const [slices]=await Promise.all([Promise.all(reads),done(tx)]);return slices;
+  },
   // start (or restart) an entry; it becomes visible to lookup() only after commit()
   async begin(key,{slices,bytesPerSlice,info={}}){
    await remove(key);

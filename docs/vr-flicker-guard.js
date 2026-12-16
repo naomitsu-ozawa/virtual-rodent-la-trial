@@ -71,3 +71,19 @@ export function variantFallback(v) {
   const four = typeof v === 'string' && v.endsWith('4'), base = four ? v.slice(0, -1) : v;
   return (base === 'full' ? 'full' : 'combined') + (four ? '4' : '');
 }
+
+// A brief head movement can cross both area thresholds. Require a sustained
+// benefit before adding the second pass. On a loss, use the full-detail path
+// immediately, including during a freeze. Times are in ms at any refresh rate.
+export function createFoveaGuard() {
+  const guard = createFlapGuard({ fallback: () => false });
+  let since = null;
+  return {
+    step(wanted, now) {
+      if (!wanted) since = null;
+      else if (since === null) since = now;
+      return guard.step(wanted && now - since >= 150, now);
+    },
+    get freezes() { return guard.freezes; }
+  };
+}

@@ -112,9 +112,9 @@ describe('the creep gate: the result of a ray does not change', () => {
   }
   it('the model is tied to the shader: the GLSL gates both opaque marches (no events / events) by `chk`, set from dd after the overrides and before the jump, false at the ray start', () => {
     expect(count(src, 'bool chk=false;')).toBe(1);
-    expect(count(src, 'if(useSkip>0&&chk){')).toBe(2);
+    expect(count(src, 'if(useSkip>0&&chk){')).toBe(3); // the no-events march, the events march, and the dedicated-section copy that draws the CT after the march
     expect(count(src, 'if(useSkip>0){')).toBe(0);
-    expect(count(src, '   chk=dd<2.7;\n   // a jump is never shorter than a normal step\n   if(dd>=2.7){float nextJ=')).toBe(2);
-    expect(count(src, 'chk=')).toBe(3); // the declaration and the two assignments only: no path sets chk true by itself
+    expect(count(src, '   chk=dd<2.7;\n   // a jump is never shorter than a normal step\n   if(dd>=2.7){float nextJ=')).toBe(3); // the same three marches
+    expect(count(src, 'chk=')).toBe(4); // the declaration and the three assignments only (the third march is the dedicated-section copy that draws the CT after the march): no path sets chk true by itself
   });
 });

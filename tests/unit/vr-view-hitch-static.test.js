@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 // vr-view.js is a WebXR file (not run in node), so its frame-loop wiring is checked on its source
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-const loopStart = src.indexOf('renderer.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
+const loopStart = src.indexOf('renderer.xr.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
 const loop = src.slice(loopStart, loopEnd);
 const secondTick = loop.slice(loop.indexOf('if(now-fpsAt>=1000){'));
 
