@@ -65,7 +65,7 @@ describe('the look-up table: a hidden result has no hit (regionLutAlpha)', () =>
     expect(v.match(/ci=regionVis\(cp,ci\);/g)).toHaveLength(2);
     expect(v).toContain('#define sliceColor(p,rd,ro) sliceColorR(p,rd,ro)');
     expect(v).toContain('#define CHILD_REG_VIS(p,si) regionVis(p,si)');
-    expect(v.match(/#ifdef VRL_HIDE\n    lastIndex=passH\?-1:idx;/g)).toHaveLength(3);
+    expect(v.match(/#ifdef VRL_HIDE\n    lastIndex=passH\?-1:idx;/g)).toHaveLength(4); // four loop copies: the dedicated-section copy that draws the CT after the march is one; the result line above stays at three, as that copy is never compiled with results (VRL_REGIONS)
   });
 });
 
