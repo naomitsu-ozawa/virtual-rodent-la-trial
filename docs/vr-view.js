@@ -1310,8 +1310,16 @@ void main(){
   for(int iter=0;iter<4096;iter++){
    if(t>endT||acc.a>ACC_STOP)break;
    iters++;
-   // slices and the cut face as in the general loop (same order: slices up to t + step, then the cap, then the sample)
-#ifdef VRL_SINGLE_PLAIN_CUT
+   // CT tied with a cap colours that face; CT behind it cannot colour
+   // the cap. Hold later slices while a nearer cap still awaits its test.
+#if defined(VRL_SEGCUT) && !defined(VRL_SINGLE_PLAIN_CUT)
+   if(capT<0.0&&sgNT>=0.0){if(capOn!=0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;}sgNT=-1.0;}
+   float sliceEnd=t+step;
+   float horizon=capT>=0.0?min(sliceEnd,capT):sliceEnd;
+   bool capDrawn=false;
+   for(int phase=0;phase<2;phase++){
+   while(HAS_SLICE&&SLICE_HEAD<=horizon){
+#elif defined(VRL_SINGLE_PLAIN_CUT)
    if(HAS_SLICE&&SLICE_HEAD<=t+step){
 #else
    while(HAS_SLICE&&SLICE_HEAD<=t+step){
@@ -1336,9 +1344,11 @@ void main(){
     if(exitCt&&t<sliceAt&&acc.a>ACC_STOP){acc.a=-acc.a;endT=min(endT,t+step);}
 #endif
    }
-#ifdef VRL_SEGCUT
-   if(capT<0.0&&sgNT>=0.0){if(capOn!=0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;}sgNT=-1.0;} // PROTOTYPE: the next dedicated plane's crossing becomes the cap
-   if(capT>=0.0&&t<capT){}else // a dedicated plane's cut face lies ahead: drawn when the march reaches it (a jump past it draws it at capT)
+#if defined(VRL_SEGCUT) && !defined(VRL_SINGLE_PLAIN_CUT)
+   if(capT<0.0||t<capT)break;
+#elif defined(VRL_SEGCUT)
+   if(capT<0.0&&sgNT>=0.0){if(capOn!=0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;}sgNT=-1.0;}
+   if(capT>=0.0&&t<capT){}else
 #endif
    if(capT>=0.0){
     vec3 cp=o+dir*capT;float capAt=capT;
@@ -1400,10 +1410,31 @@ void main(){
       lit=mix(regionColor(cp,segC[ci].rgb,ci),vec3(1.0),0.22)*(1.0-${DEPTH_FADE}*vrlDepth01(capAt,o,halfExt))*${CUT_GAIN};
      }
 #endif
-     VRL_MP float contribution=(1.0-acc.a)*clamp(segA[ci].z,0.03,1.0);acc=vec4(acc.rgb+lit*contribution,acc.a+contribution);depthMark(capAt,contribution);
-     lastIndex=ci;previousT=t;t+=step;continue;
+#if defined(VRL_SEGCUT) && !defined(VRL_SINGLE_PLAIN_CUT)
+     highp float faceA=clamp(segA[ci].z,0.03,1.0);
+#define VRL_EVENT_CAP_A faceA
+#else
+#define VRL_EVENT_CAP_A clamp(segA[ci].z,0.03,1.0)
+#endif
+     VRL_MP float contribution=(1.0-acc.a)*VRL_EVENT_CAP_A;acc=vec4(acc.rgb+lit*contribution,acc.a+contribution);depthMark(capAt,contribution);
+#undef VRL_EVENT_CAP_A
+     lastIndex=ci;
+#if defined(VRL_SEGCUT) && !defined(VRL_SINGLE_PLAIN_CUT)
+     capDrawn=true;
+     if(faceA>=1.0)break; // opaque: rear CT cannot contribute
+#else
+     previousT=t;t+=step;continue;
+#endif
     }
    }
+#if defined(VRL_SEGCUT) && !defined(VRL_SINGLE_PLAIN_CUT)
+   // A rejected cap changes no paint/state. A translucent cap keeps the
+   // rear interval, now composed behind it. A later cap is still pending.
+   horizon=sgNT>=0.0&&capOn!=0&&sgNT<=endT?min(sliceEnd,sgNT):sliceEnd;
+   if(!HAS_SLICE||SLICE_HEAD>horizon)break;
+   }
+   if(capDrawn){previousT=t;t+=step;continue;}
+#endif
 #ifdef VRL_SEGCUT
    bool scF=segCutMask!=0&&(t<cutS||t>cutE);
 #endif
