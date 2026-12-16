@@ -46,10 +46,19 @@ const html = one(one(one(baseHtml,
   '    <div id="app"></div>\n', '    <div id="app"></div>\n' + notice);
 const app = one(baseApp,
   "import('./vr-view.js?v=20261215-build9022-gpufixes1')", "import('./" + vrName + "?v=" + id + "')");
+const compareLink = '    <a id="vrl-open-comparison" href="./' + htmlName + '" style="position:fixed;right:12px;bottom:12px;z-index:2147483647;background:#13243a;color:#fff;border:1px solid #6c8eb5;border-radius:8px;padding:10px 14px;font:14px system-ui;text-decoration:none">比較版を開く</a>\n';
+const appMount = '    <div id="app"></div>\n';
+const previewHome = one(baseHtml, appMount, appMount + compareLink);
+// Only the normal preview HTML gains a standard link. It adds no script or startup fetch.
+assert.equal(one(previewHome, compareLink, ''), baseHtml);
 const outputs = [[htmlName, html], [appName, app], [vrName, candidate], [helperName, helper]];
 for (const src of [baseHtml, baseApp, baseVr]) for (const [name] of outputs) assert(!src.includes(name));
 if (mode === '--emit') {
   for (const [name] of outputs) assert(!existsSync(join(outputDir, name)), 'would overwrite ' + name);
+  const home = join(outputDir, 'index.html');
+  readPinned(home, 'afb4894c1225f41f8475f323e8ff16b28b73dc62');
   for (const [name, content] of outputs) writeFileSync(join(outputDir, name), content, {flag:'wx'});
+  writeFileSync(home, previewHome, 'utf8');
 }
 for (const [name, content] of outputs) console.log(hashed(content), name);
+console.log(hashed(previewHome), 'index.html (link only)');
