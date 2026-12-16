@@ -195,7 +195,7 @@ const mprResizeObserver=typeof ResizeObserver!=='undefined'?new ResizeObserver((
 for(const p of Object.keys(planes))if(planes[p].canvas?.parentElement)mprResizeObserver?.observe(planes[p].canvas.parentElement);
 languageToggle.onclick=()=>{applyLanguage(currentLanguage==='ja'?'en':'ja');renderAnalysisResults();refreshSpacingWarning();updateSectionViewUi();updateThreeEditUi();updateGpuStatus();updateRenderModeControl();refreshCrosshairUi();refreshCommentsUi()};
 applyLanguage('ja');installCrosshair();installComments();;
-if(appVersionBadge){const edition=document.documentElement.dataset.vrlPreviewEdition;appVersionBadge.textContent='Virtual Rodent Lab · v'+APP_VERSION+' · build '+APP_BUILD+(edition==='poseguard1'?' · Preview poseguard1':'');}
+if(appVersionBadge){const edition=document.documentElement.dataset.vrlPreviewEdition;appVersionBadge.textContent='Virtual Rodent Lab · v'+APP_VERSION+' · build '+APP_BUILD+(edition==='flatsection1'?' · Preview flatsection1':'');}
 function updateSectionCapControls(){
  if(sectionSliceImageControl)sectionSliceImageControl.checked=sectionSliceImageVisible;
  if(sectionCapEnabledControl)sectionCapEnabledControl.checked=sectionCapEnabled;
@@ -407,7 +407,7 @@ volumeAnalysisToggle.onclick=async()=>{
 };
 // practice dataset on this site (docs/demo/sample1)
 // VR prototype (WebXR + WebGL2, own module; loaded on first use)
-{const vrModule=()=>import('./vr-view.js?v=20261215-build9022-poseguard1');
+{const vrModule=()=>import('./vr-view.js?v=20261215-build9022-flatsection1');
 document.addEventListener('vrl-vr-module',e=>{e.detail.done=vrModule()}); // the 体験会 page (event-launcher.js) prepares the VR data after a card press and asks for the module here
 document.addEventListener('vrl-event-prepare',e=>{e.detail.done=runEventPrepare({getVr:vrModule,openLevel:id=>startSample(id),onStatus:e.detail.onStatus,onPhase:e.detail.onPhase})}); // the settings > cache button; the page opens each practice level, the VR module builds and saves its data
 const xrShow=(kind,btn)=>navigator.xr?.isSessionSupported?navigator.xr.isSessionSupported(kind).then(ok=>{if(ok)btn.hidden=false},()=>{}):Promise.resolve();Promise.all([xrShow('immersive-vr',vrViewBtn),xrShow('immersive-ar',arViewBtn)]).then(()=>{globalThis.__vrlXrChecked=true}); // true once both support checks have answered (whether the AR button exists is only known then: the tutorial's guidance waits for it)
