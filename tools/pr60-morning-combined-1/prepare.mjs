@@ -95,14 +95,16 @@ const mount = '    <div id="app"></div>\n';
 const badge = '    <aside aria-label="VRL 比較版" style="position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui">比較版：' + summary + ' Questでの効果は未確認です。 <a href="./?preview=gpufixes1" style="color:#afe1ff">通常の #60 に戻る</a></aside>\n';
 const html = replace(replace(replace(htmlBase,'data-vrl-preview-edition="gpufixes1"','data-vrl-preview-edition="compare-'+id+'"'),'src="./app.js?v=20261215-build9022-gpufixes1"','src="./'+appName+'?v='+id+'"'),mount,mount+badge);
 const homePriorHash='654f43dd3a8a2a21b2f5a9b35caeac34eeb6b689';
+const routeHome = (source) => replace(replace(pin(source,homePriorHash,'preview landing'),"href=\"./compare-c3-contrast-1.html\"",'href="./'+htmlName+'"'),">子セグメントありの濃淡修正版を開く</a>",">今日の統合版を開く</a>");
 const outputs=[[htmlName,html],[appName,app],[viewName,view],...outLeaves];
 if(mode === '--check') {
   for(const [,s] of outputs.slice(1)) execFileSync(process.execPath,['--input-type=module','--check'],{ input:s });
   console.log(JSON.stringify(Object.fromEntries(outputs.map(([name,body])=>[name,hash(body)]))));
 } else {
   for (const [name, h] of Object.entries(previousSite)) read(join(site,name),h);
-  read(join(site,'index.html'),homePriorHash);
+  const routedHome=routeHome(readFileSync(join(site,'index.html'),'utf8'));
   read(join(site,'app.js'),hash(appBase));
   read(join(site,'vr-view.js'),hash(viewBase));
   for (const [name, bytes] of outputs) writeFileSync(join(site,name),bytes,{flag:'wx'});
+  writeFileSync(join(site,'index.html'),routedHome);
 }
