@@ -3520,7 +3520,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  // viewer pose arrives; the data is ready before that, so the
  // volume and menu were placed on the floor. Both now wait for a pose in the
  // loop; 詳細 shows the frame numbers and head height for a device check
- const poseOk=()=>{try{const f=renderer.xr.getFrame(),rs=renderer.xr.getReferenceSpace();return !!(f&&rs&&f.getViewerPose(rs))}catch{return false}};
+ const poseOk=()=>{try{const f=renderer.xr.getFrame(),rs=renderer.xr.getReferenceSpace();return !!(f&&rs&&f.getViewerPose(rs)?.views.length)}catch{return false}};
  let frameNo=0,poseAt=0,placePending=false,swapPlace=false;ui.placeLine='';
  // menu grab: grip while pointing at the menu moves it with the hand; released, it stays there (position becomes fixed)
  let menuHeld=null;
@@ -5561,18 +5561,23 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  // setSession already started Three's XR loop. Register there only: the r186
  // renderer wrapper would also restart Window RAF after sessionstart,
  // rendering the last XR cameras outside an XRFrame on hosts that deliver both.
+ const tickVrUploads=()=>{const tq=performance.now();uploadQueue.tick();if(swapOwn&&uploadQueue.pending)ownNote('uploadTick',tq)};
  renderer.xr.setAnimationLoop(xrTs=>{
   selfCheck.tick(xrTs); // XR frame time -> self-check frame intervals
   ltMark('frame');xrTiming.tick(xrTs);
   {const fr=vrSaveGate.frame,nf=performance.now(),dtf=nf-fr.last;fr.last=nf;fr.live=true;if(dtf>0&&dtf<500){fr.fast=fr.fast?fr.fast*0.75+dtf*0.25:dtf;fr.slow=fr.slow?fr.slow*0.98+dtf*0.02:dtf}if((fr.n++&127)===0)fr.target=1000/Math.max(30,targetRate()||72)} // the frame time the saves are paced by (vrCalm)
   frameGaps.tick(performance.now()); // the gap between two XR frames (the longest one during a data switch is read on the device)
+  // Without a viewer pose Three does not bind this frame's XR images.
+  // Keep the callback counters and uploads to our own textures, not any
+  // scene draws or probes that could use a stale XR attachment.
+  if(!poseOk()){frameNo++;lastT=performance.now();tickVrUploads();return}
   if(probeReq&&!selfCheck.measuring){const q=probeReq;if(q.stage===0){q.stage=1;try{measureSamples();q.out=probe?{mean:+probe.samples.toFixed(1),p95:probe.p95,max:probe.max,hit:+probe.hit.toFixed(3),skip:+probe.skip.toFixed(3),px:probe.px}:null}catch(e){console.warn(e)}}else{probeReq=null;q.res(q.out)}} // never inside a measured window
   if(ui.probeOnOpen){ui.probeOnOpen=false;if(ui.open&&ui.tab===4&&!selfCheck.measuring){try{measureSamples()}catch(e){console.warn(e)}menu.refresh()}} // (setMenuOpen)
   const js0=performance.now(),frameHz=targetRate()||72;syncAutoTiming(frameHz,js0);if(timerExt)pollTimers();
   const dt=lastT?Math.min(0.05,(js0-lastT)/1000):0;lastT=js0;
   readHead();frameNo++;
-  if(!poseAt&&poseOk())poseAt=frameNo;
-  {const tq=performance.now();uploadQueue.tick();if(swapOwn&&uploadQueue.pending)ownNote('uploadTick',tq)} // the next slices of the GPU uploads of a data switch (a few ms at most; nothing queued = nothing done)
+  if(!poseAt)poseAt=frameNo;
+  tickVrUploads(); // the next slices of the GPU uploads of a data switch (a few ms at most; nothing queued = nothing done)
   if(!menuPlaced&&poseAt)placeMenuNow();
   if(placePending&&poseAt){placePending=false;if(swapPlace){swapPlace=false;placeAllFront()}else{markFront();bringVolumeFront()}; // a switched data is placed from the FRONT of the session (not where the head looks now)
    if(oversizeNote(realLongMm(),language))flashMsg(ja?'30cm超のため30cmに縮小・固定（拡大縮小不可）':'Over 30 cm: fitted to 30 cm, locked',12000);ui.placeLine=(ja?'初期配置: 姿勢取得 フレーム ':'placed: pose at frame ')+poseAt+(ja?' / 配置 フレーム ':' / placed at frame ')+frameNo+(ja?' / 頭の高さ ':' / head height ')+head.y.toFixed(2)+' m';if(ui.tab===4)menu.refresh()}

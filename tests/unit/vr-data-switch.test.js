@@ -350,8 +350,23 @@ describe('vr-view.js: the data of the session can be replaced (static wiring)', 
     expect(src).toContain('tex.source.dataReady=false;tex.needsUpdate=true;renderer.initTexture(tex)');
     expect(src).toContain('createUploadQueue({adaptive:true,bytesPerTick:512<<10,copy:');
     expect(src).toContain('renderer.copyTextureToTexture(j.src,j.tex,slabBox,slabAt)');
-    expect(loop).toContain('uploadQueue.tick();');
-    expect(loop.match(/uploadQueue\.tick\(\)/g)).toHaveLength(1);
+    // Both submissions and tracking-loss callbacks advance app-owned texture
+    // uploads once, but the latter must not reach probes or scene draws.
+    const pose = src.match(/^ const poseOk=.*$/m)[0];
+    const upload = src.match(/^ const tickVrUploads=.*$/m)[0];
+    const guard = loop.match(/^  if\(!poseOk\(\)\).*$/m)[0];
+    const drawUpload = loop.match(/^  tickVrUploads\(\);/m)[0];
+    expect(loop.indexOf(guard)).toBeLessThan(loop.indexOf('if(probeReq'));
+    expect(loop.indexOf(guard)).toBeLessThan(loop.indexOf('if(ui.probeOnOpen'));
+    let state = null, polls = 0, ticks = 0;
+    const space = {}, renderer = { xr: { getReferenceSpace: () => space, getFrame: () => ({ getViewerPose: rs => { expect(rs).toBe(space); polls++; return state; } }) } };
+    const start = new Function('renderer', 'uploadQueue', 'performance', 'const swapOwn=null;'+pose+upload+'return ()=>{let frameNo=0,lastT=0;'+guard+'\n'+drawUpload+'return true;}');
+    const frame = start(renderer, { tick: () => ticks++ }, { now: () => 1 });
+    expect(frame()).toBeUndefined(); // no pose from this XRFrame
+    state = { views: [] }; expect(frame()).toBeUndefined(); // no current projection subimage
+    state = { views: [{}] }; expect(frame()).toBe(true); // immersive mono
+    state = { views: [{}, {}] }; expect(frame()).toBe(true); // immersive stereo
+    expect([polls, ticks]).toEqual([4, 4]);
     expect(loop).not.toMatch(/\bawait\b/);
     expect(loop).toContain('frameGaps.tick(performance.now());');
     // the 256 grid first, the fine grid in the background, the combined texture from the worker's bytes (never combined synchronously in a frame)
