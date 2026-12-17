@@ -215,7 +215,7 @@ const edits=[
    "      // One retry per exact mask and source, using the worker's retained inputs,\n",
    "      // not the failed full-size upload buffer. Only resume in a quiet frame.\n",
    "      const retryBit=1<<other,canRetry=scS.upFailKey===key&&!(scS.upRetryUsed&retryBit)&&scS.mgr.state==='ready';\n",
-   "      const retryDue=!childResident&&canRetry&&performance.now()>=scS.upRetryAt,retrying=scS.upRetryKey===key;\n",
+   "      const retryDue=!childResident&&canRetry&&performance.now()>=scS.upRetryAt,retrying=scS.upRetryKey===key&&scS.mgr.state!=='error';\n",
    "      const retryQuiet=(retryDue||retrying)&&segCutRetryIdle(t);\n",
    "      if(retryDue&&retryQuiet){\n",
    "       scS.upRetryUsed|=retryBit;scS.upFailKey='';scS.upRetryKey=key;scS.upRetryAt=0;\n",
@@ -258,7 +258,7 @@ const edits=[
   ]
  ]
 ];
-const viewer=pin(applyLineEdits(existing125(),edits),"8e2e1e8aeed4cdcbf90ba1088b7940d879f784fd");
+const viewer=pin(applyLineEdits(existing125(),edits),"28d7bb206354bd3f76db0f15147d2e5330a49e50");
 execFileSync(process.execPath,['--input-type=module','--check'],{input:viewer});
 if(mode==='--emit'){
  read(join(site,'vr-part-bake-step-compare-1234.js'),'85028744ef2c0b778e1504a75ea21da94e2d08d3');
