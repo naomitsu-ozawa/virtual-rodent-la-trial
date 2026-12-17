@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 
 // vr-view.js is a WebXR file (not run in node), so its frame-loop wiring is checked on its source
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-const loopStart = src.indexOf('renderer.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
+const loopStart = src.indexOf('renderer.xr.setAnimationLoop(xrTs=>{'), loopEnd = src.indexOf(' const cleanup=()=>{');
 const loop = src.slice(loopStart, loopEnd);
 const secondTick = loop.slice(loop.indexOf('if(now-fpsAt>=1000){'));
 
@@ -76,9 +76,39 @@ describe('vr-view.js: segment visibility changes rebuild the combined texture of
     const a = prep.indexOf('initialVrModes();'), b = prep.indexOf('const mask=shownMask();');
     expect(a).toBeGreaterThan(0); expect(b).toBeGreaterThan(a);
   });
-  it('the offscreen ray variants are compiled before the session with a render target bound (its colour space is in the program key)', () => {
-    expect(src).toContain('renderer.setRenderTarget(rt);try{await renderer.compileAsync(sr,cam)}finally{renderer.setRenderTarget(prevT);rt.dispose()}');
-    expect(src).toContain('for(const m of mats.slice(keys.length,2*keys.length))');
+  it('the offscreen ray variants select the colour space only during compile submission, not while polling', async () => {
+    const helper = src.slice(src.indexOf('function restoreCompileTarget('), src.indexOf('let gpuPrepared=null;'));
+    class Scene { children = []; add(mesh) { this.children.push(mesh); } }
+    class BoxGeometry { dispose() {} }
+    class Mesh { constructor(_geo, material) { this.material = material; } }
+    class PerspectiveCamera {}
+    class WebGLRenderTarget {
+      constructor(width, height) { this.width = width; this.height = height; }
+      dispose() { this.disposed = true; }
+    }
+    const compile = new Function('THREE', helper + '\nreturn compileVariantPrograms;')({ Scene, BoxGeometry, Mesh, PerspectiveCamera, WebGLRenderTarget });
+    const first = { scene: 'current XR' }, later = { scene: 'later XR' }, pending = [];
+    let target = first, face = 2, mip = 3;
+    const renderer = {
+      getRenderTarget: () => target, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
+      setRenderTarget: (to, f = 0, m = 0) => { target = to; face = f; mip = m; },
+      compileAsync: scene => new Promise(resolve => pending.push({ target, mats: scene.children.map(x => x.material), resolve }))
+    };
+    const compiling = compile(renderer, ['direct'], ['ray']);
+    expect(pending[0].target).toBe(first);
+    expect(pending[0].mats).toEqual(['direct', 'ray']);
+    pending[0].resolve();
+    await Promise.resolve();
+    const temporary = pending[1].target;
+    expect([temporary.width, temporary.height]).toEqual([4, 4]);
+    expect(pending[1].mats).toEqual(['ray']);
+    expect([target, face, mip]).toEqual([first, 2, 3]);
+    expect(temporary.disposed).not.toBe(true);
+    renderer.setRenderTarget(later);
+    pending[1].resolve();
+    await expect(compiling).resolves.toEqual(['direct', 'ray']);
+    expect(target).toBe(later);
+    expect(temporary.disposed).toBe(true);
   });
   it('the rebuild advances once per frame, before the render; the session end stops it; the benchmark waits for it', () => {
     expect(loop).toContain('comboTick();refreshCombo();');

@@ -80,8 +80,8 @@ describe('xr feedback wiring', () => {
     expect(sv).not.toMatch(/await/);
   });
   it('in-session statuses are shown before the long synchronous steps', () => {
-    expect(vr).toMatch(/ui\.status=L\.uploading;menu\.refresh\(\);await nextFrames/);
-    expect(vr).toMatch(/ui\.status=L\.compiling;menu\.refresh\(\);await nextFrames/);
+    expect(vr).toMatch(/ui\.status=L\.uploading;bootReport\(.*?\);menu\.refresh\(\);await nextFrames/);
+    expect(vr).not.toMatch(/ui\.status=L\.compiling;menu\.refresh\(\);await nextFrames/); // the duplicate startup wait was removed (the page prepares the programs before the session)
     expect(vr.indexOf('ui.status=L.compiling')).toBeLessThan(vr.indexOf('install(P,{full:')); // the session's material is made by install, after this status
   });
 });

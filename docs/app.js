@@ -407,10 +407,11 @@ volumeAnalysisToggle.onclick=async()=>{
 };
 // practice dataset on this site (docs/demo/sample1)
 // VR prototype (WebXR + WebGL2, own module; loaded on first use)
-{const vrModule=()=>import('./vr-view.js?v=20261217-build876');
+{let vrLoaded=null;const vrModule=()=>vrLoaded?Promise.resolve(vrLoaded):import('./vr-view.js?v=20261217-build876').then(m=>(vrLoaded=m));
 document.addEventListener('vrl-vr-module',e=>{e.detail.done=vrModule()}); // the 体験会 page (event-launcher.js) prepares the VR data after a card press and asks for the module here
 document.addEventListener('vrl-event-prepare',e=>{e.detail.done=runEventPrepare({getVr:vrModule,openLevel:id=>startSample(id),onStatus:e.detail.onStatus,onPhase:e.detail.onPhase})}); // the settings > cache button; the page opens each practice level, the VR module builds and saves its data
-const xrShow=(kind,btn)=>navigator.xr?.isSessionSupported?navigator.xr.isSessionSupported(kind).then(ok=>{if(ok)btn.hidden=false},()=>{}):Promise.resolve();Promise.all([xrShow('immersive-vr',vrViewBtn),xrShow('immersive-ar',arViewBtn)]).then(()=>{globalThis.__vrlXrChecked=true}); // true once both support checks have answered (whether the AR button exists is only known then: the tutorial's guidance waits for it)
+const xrShow=(kind,btn)=>navigator.xr?.isSessionSupported?navigator.xr.isSessionSupported(kind).then(ok=>{if(ok)btn.hidden=false},()=>{}):Promise.resolve();
+globalThis.__vrlXrChecks=Promise.all([xrShow('immersive-vr',vrViewBtn),xrShow('immersive-ar',arViewBtn)]).then(()=>{globalThis.__vrlXrChecked=true}); // true once both support checks have answered (whether the AR button exists is only known then: the tutorial's guidance waits for it)
 // prepared data for the same series / filter / segments / edits is
 // reused and the session starts at once; otherwise a page panel prepares it
 // with progress and ends with a start button (a session needs a click)
@@ -418,11 +419,23 @@ const xrFb=createXrFeedback({buttons:[vrViewBtn,arViewBtn],footer,tr});
 const xrFail=e=>{xrFb.clear();console.error(e);footer.textContent=tr('vrFailed')+': '+String(e.message||e)};
 // feedback from the press (button busy + a line of text on the page) until the headset shows the view. The busy state is synchronous
 // and adds no await before the session request (go still runs inside the start click, as before)
-const xrStart=mode=>async()=>{if(xrFb.step)return;const button=mode==='ar'?arViewBtn:vrViewBtn;xrFb.set('loading',{button,mode});
- try{const m=await vrModule(),go=async()=>{xrFb.set('starting',{button,mode});let inSession=false;
-   try{await m.startVrView({language:currentLanguage,mode,onStep:s=>{if(s==='in-session'){inSession=true;xrFb.set('running',{button,mode})}else if(s==='ended')xrFb.clear()}})}
-   catch(e){xrFail(e);return}
-   if(!inSession)xrFb.clear()};
+const xrStart=mode=>async()=>{if(xrFb.step)return;const button=mode==='ar'?arViewBtn:vrViewBtn;if(!vrLoaded)xrFb.set('loading',{button,mode});
+ try{const m=vrLoaded||await vrModule(),go=async()=>{xrFb.set('starting',{button,mode,text:currentLanguage==='ja'?'ヘッドセットの応答待ち':'Waiting for the headset'});let inSession=false,ended=false;
+   try{await m.startVrView({language:currentLanguage,mode,rate90to72:true,onStep:(s,fault)=>{
+    if(ended)return;
+    if(s==='in-session'){inSession=true;xrFb.set('progress',{button,mode,...fault})}
+    else if(s==='progress'&&inSession)xrFb.set('progress',{button,mode,...fault});
+    else if(s==='first-draw'&&inSession)xrFb.set('running',{button,mode});
+    else if(s==='startup-error'&&inSession)xrFb.set('failed',{button,mode,text:fault});
+    else if(s==='ended'){
+     ended=true;xrFb.clear();
+     if(fault)footer.textContent=currentLanguage==='ja'
+      ?(fault==='context-lost'?'描画コンテキストが失われたためVR/ARを終了しました。':'描画エラーが発生したためVR/ARを終了しました。')+' このプレビューでVR/ARを再開しないでください。'
+      :(fault==='context-lost'?'VR/AR ended because the graphics context was lost.':'VR/AR ended because rendering failed.')+' Do not restart VR/AR in this preview.';
+    }
+   }})}
+   catch(e){if(!ended)xrFail(e);return}
+   if(!ended&&!inSession)xrFb.clear()};
   if(m.vrReady()&&!m.vrGpuBusy())await go();else{xrFb.set('prepare',{button,mode});m.showPreparePanel({language:currentLanguage,mode,onStart:go,onStep:s=>{if(s.step==='prepare')xrFb.set('prepare',{button,mode,text:s.text});else xrFb.clear()}})}}catch(e){xrFail(e)}};vrViewBtn.onclick=xrStart('vr');arViewBtn.onclick=xrStart('ar');}
 // a project shipped next to the practice data (demo/sample1/project.vrlab) is
 // applied when the sample opens, through the usual pending-project path (fingerprint

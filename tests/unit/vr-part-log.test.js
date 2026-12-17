@@ -149,7 +149,7 @@ describe('vr-view.js: the wiring of the part log (a WebXR file: checked on its s
     expect(src).toContain("from './vr-part-log.js?v=");
   });
   it('a row is added once a second (a string only: no pixel read in the log code) and never throws', () => {
-    const loop = sec('renderer.setAnimationLoop(xrTs=>{', ' const cleanup=()=>{');
+    const loop = sec('renderer.xr.setAnimationLoop(xrTs=>{', ' const cleanup=()=>{');
     const second = loop.slice(loop.indexOf('if(now-fpsAt>=1000){'));
     expect(second).toContain('partLogRow({fps,vol:avg(\'vol\')');
     expect(second.indexOf('partLogRow(')).toBeLessThan(second.indexOf('for(const k in sums)'));
