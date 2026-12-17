@@ -72,6 +72,7 @@ jobs:
             node tools/pr60-settle1225/prepare.mjs --emit "$site"
             node tools/pr60-anchor1226/prepare.mjs --emit "$site"
             node tools/pr60-childread1227/prepare.mjs --emit "$site"
+            node tools/pr60-draw1228/prepare.mjs --emit "$site"
           fi
           du -sh "$site"
       - name: Ignore stale or closed pull requests
@@ -132,6 +133,7 @@ jobs:
           node tools/pr60-settle1225/prepare.mjs --check
           node tools/pr60-anchor1226/prepare.mjs --check
           node tools/pr60-childread1227/prepare.mjs --check
+          node tools/pr60-draw1228/prepare.mjs --check
       - name: Lint (undefined references, duplicate declarations)
         run: npm run lint
       - run: npm test
