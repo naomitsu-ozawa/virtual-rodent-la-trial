@@ -110,7 +110,7 @@ describe('the section frame under the depth occlusion', () => {
     expect(src).toMatch(/MeshBasicMaterial\(\{color:0xffffff,transparent:true,opacity:0\.95,side:THREE\.DoubleSide,depthTest:false,depthWrite:false/);
     // a thin frame / tag must not write depth: with the test on they would clip the labels drawn after them
     expect(has(src, 'new THREE.LineBasicMaterial({color,transparent:true,depthTest:false,depthWrite:false}),h=0.12')).toBe(true);
-    expect(has(src, 'side:THREE.DoubleSide,depthTest:false,depthWrite:false}));\n  handle.rotation.y')).toBe(true);
+    expect(has(src, 'side:THREE.DoubleSide,depthTest:false,depthWrite:false}));\n  handle.material.forceSinglePass=true;handle.rotation.y')).toBe(true);
     expect(has(src, 'arrow=new THREE.LineSegments(')).toBe(true); // the arrow has its own material (it fades), never depth tested, so it is not in the lines above
   });
   it('arrow: short, own material without depth test, visible only while lit / grabbed (fade), shown for a moment after the flip, not pickable', () => {
