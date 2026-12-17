@@ -49,11 +49,19 @@ const edits=[
  ],
  [
   "    const t=comboT,kids=P?.child?.rg||null,slotKeys=gpuSegmentOrder(),slotOf=tg=>tg.kind==='preset'?slotKeys.indexOf(tg.key):-1;\n    let slot=-1;for(const i of ded){const s=slotOf(planes[i].target);if(s>=0&&s<4&&P?.cls&&P.cls.chan[s]>=0&&((vis>>s)&1)){slot=s;break}} // the field's slot (segCutMask): the first shown parent preset with a section of its own; none (only child segments): no field\n    let why='';\n",
-  "    const t=comboT,kids=P?.child?.rg||null,slotKeys=gpuSegmentOrder(),slotOf=tg=>tg.kind==='preset'?slotKeys.indexOf(tg.key):-1;\n    let slot=-1,slotMask=0,fieldNote='';\n    for(const i of ded){const s=slotOf(planes[i].target);if(s>=0&&s<4&&P?.cls&&P.cls.chan[s]>=0&&((vis>>s)&1)){if(slot<0)slot=s;slotMask|=1<<s}}\n    if(setKey==='C'&&!cls4On&&!pair?.on&&kids&&(slotMask&(slotMask-1))!==0){\n     const weights=anchorWeights(P.cls,kids);let best=slot;\n     for(let i=0;i<4;i++)if((slotMask&(1<<i))&&weights[i]>weights[best])best=i;\n     // Prefer the broad cut only for a clear win; no oscillation while dragging.\n     if(weights[best]>=2*Math.max(weights[slot],1))slot=best;\n    }\n    // Count and physical plane ownership stay unchanged.\n    let why='';\n"
+  "    const t=comboT,kids=P?.child?.rg||null,slotKeys=gpuSegmentOrder(),slotOf=tg=>tg.kind==='preset'?slotKeys.indexOf(tg.key):-1;\n    let slot=-1,slotMask=0,fieldNote='';\n    for(const i of ded){const s=slotOf(planes[i].target);if(s>=0&&s<4&&P?.cls&&P.cls.chan[s]>=0&&((vis>>s)&1)){if(slot<0)slot=s;slotMask|=1<<s}}\n    let retainedAnchor=false;\n    if(setKey==='C'&&!parts.length&&!cls4On&&!pair?.on&&kids&&(slotMask&(slotMask-1))!==0){\n     const weights=anchorWeights(P.cls,kids);let best=slot;\n     for(let i=0;i<4;i++)if((slotMask&(1<<i))&&weights[i]>weights[best])best=i;\n     if(best!==slot&&weights[best]>=2*Math.max(weights[slot],1)){\n      const old=scS.src;\n      retainedAnchor=old?.slot===best&&old.cls===P.cls&&old.dist===P.dist&&old.kids===kids&&old.dims===t?.dims&&old.rb===t?.rb;\n      // Start the new field only after an exact all-plane program is ready;\n      // otherwise the existing one-plane fallback must keep its first anchor.\n      const vk0=variantKey(),nh=!!hideFreeOf(msets.get(setKey),u,vk0,true);\n      const general=scS.sets.get(segCutProgramKey(setKey,nh,0,false));\n      const normal=scS.sets.get(segCutProgramKey(setKey,false,0,false));\n      if(retainedAnchor||vk0==='combined'&&(general?.compiled.has(vk0)||normal?.compiled.has(vk0)))slot=best;\n     }\n    }\n    // Count and physical plane ownership stay unchanged.\n    let why='';\n"
  ],
  [
   "      else if(!(scS.tex&&scS.texKey===scS.want))why=ja?(scS.upTex?'準備中：場をGPUへ転送中':st==='feeding'?'準備中：場の入力を送っています '+Math.floor(scS.mgr.fed*10)*10+'%':'準備中：場を作っています'):'preparing the field';\n     }\n",
   "      else if(!(scS.tex&&scS.texKey===scS.want))why=ja?(scS.upTex?'準備中：場をGPUへ転送中':st==='feeding'?'準備中：場の入力を送っています '+Math.floor(scS.mgr.fed*10)*10+'%':'準備中：場を作っています'):'preparing the field';\n      // While switching anchors, keep every exact plane on the ordinary\n      // march. An incomplete optional field must not hide a section.\n      if(why&&setKey==='C'){fieldNote=why;why=''}\n     }\n"
+ ],
+ [
+  "      else if(!parts.length&&setKey==='C'&&count===2&&ded.length===2&&!pair?.on&&slot>=0&&\n         slotOf(planes[0].target)===slot&&planes[1].target.kind==='preset'){\n       // C1 -> C: keep the first live parent, deferring only the newly added suffix.\n",
+  "      else if(!parts.length&&setKey==='C'&&count===2&&ded.length===2&&!pair?.on&&slot>=0&&\n         (slotOf(planes[0].target)===slot||retainedAnchor)&&planes[1].target.kind==='preset'){\n       // C1 -> C: keep the first live parent, deferring only the newly added suffix.\n"
+ ],
+ [
+  "       if(one?.compiled.has(vk)){\n        scS.ready=one;ded.length=1;u.planeCount.value=1;u.planeCut.value=0;\n       }\n",
+  "       if(one?.compiled.has(vk)){\n        scS.ready=one;\n        // The current field can be retained, but it does not match this\n        // fallback's single remaining target. Read the ordinary field instead.\n        if(slot!==slotOf(planes[0].target))fieldNote=why;\n        ded.length=1;u.planeCount.value=1;u.planeCut.value=0;\n       }\n"
  ],
  [
   "     let all=0;for(let s=0;s<4;s++)if(((kidsM>>s)&1)&&childList.every(e=>!(((e.segMask|0)>>s)&1)||own.has(e.key)))all|=1<<s;\n     u.segCutKids.value=kidsM;u.segKidsAll.value=all;u.segCutMask.value=slot>=0?1<<slot:0;u.segCutField.value=slot>=0?scS.tex:dummyEdit;\n     const skip=scS.skip;\n",
@@ -64,7 +72,7 @@ const edits=[
   "    }\n    segCut.status=segCut.active?(ja?'専用断面 '+ded.length+' 枚：対象のセグメントだけを切っています':ded.length+' section(s) with a target: each cuts its own segment only')+(slot>=0&&scS.lastMs>=0?(ja?'（場の作成 ':' (field ')+(scS.lastMs/1000).toFixed(1)+(ja?' 秒）':' s)'):'')+((why||fieldNote)?' / '+(why||fieldNote):''):why;\n   }\n"
  ]
 ];
-const viewer=pin(apply(original(),edits),'e8bb41805f7056ebb7045cc8884bc9f79b4cec8b');
+const viewer=pin(apply(original(),edits),'9b36ac872500a08dbefc67ec65c5397bdbc6c454');
 execFileSync(process.execPath,['--input-type=module','--check'],{input:viewer});
 if(mode==='--emit'){
  const nav=apply(read(join(site,'index.html'),'9fc11b8a2e5c311c18d5be79fd5fc1398f4b2b89'),[
