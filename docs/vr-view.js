@@ -1624,7 +1624,8 @@ void main(){
   if(hitIdx>=0){
 #endif
    int idx=hitIdx;float lo=hitLo;float hi=hitHi;float f0=hitF0;float f1=hitF1;int cIdx=clsChan[idx];
-#if defined(VRL_SEGCUT) && SECTION_PLANES == 1 && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_NO_EVENTS) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_PART)
+#if defined(VRL_SEGCUT) && SECTION_PLANES == 1 && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_NO_EVENTS) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_PART) && (!defined(VRL_CHILDREN) || !defined(VRL_REGIONS))
+   // (children with results, RC, keep the general program's behaviour: this block was only ever in the limit-1 C program)
    // The queue looks one step ahead. With just one parent cut an opaque sample strictly
    // before that slice cannot have crossed its cap. Only the premature CT is in acc;
    // remove it before shading (including the "later" normal), without replaying the queue.
@@ -6713,7 +6714,8 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
     if(fixed.compiled.has(vk))return fixed;
     if(sectionBlocked(fixed,vk))return scEnsure(vk,compile);
     if(!compile)return fixed;
-    const general=scEnsure(vk,false);
+    // Child-segment sets: the general program is requested in parallel so a plane added while the fixed-count program links still draws at once (as before, when C used the general program for 2-4 planes).
+    const general=scEnsure(vk,compile&&setKey.includes('C'));
     return general.compiled.has(vk)?general:fixed;
    }
    return scEnsure(vk,compile);
