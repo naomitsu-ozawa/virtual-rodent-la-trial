@@ -2,12 +2,12 @@
 // including the edit tools; kept apart from scene3d.js/three-status.js so
 // low-level modules never import edit-tools.js (no import cycles).
 // Depends only on the imports below; never imports from app.js.
-import { sceneState, threeRenderMode, volume, setThreeDDirty, setThreeDApplying, volumeAnalysisMode } from './state.js?v=20261215-build9022';
-import { filter3DState, filterRebuild3D, volumeAnalysisToggle, sectionViewToggle, $ } from './ui-shell.js?v=20261215-build9022';
-import { tr } from './i18n.js?v=20261215-build9022';
-import { SEGMENT_PRESET_ORDER, segmentState } from './segments.js?v=20261215-build9022';
-import { updateAnalysisEditorControls } from './edit-tools.js?v=20261215-build9022';
-import { updateVolumeFilterBadge } from './three-status.js?v=20261215-build9022';
+import { sceneState, threeRenderMode, volume, setThreeDDirty, setThreeDApplying, volumeAnalysisMode } from './state.js?v=20261217-build9023';
+import { filter3DState, filterRebuild3D, volumeAnalysisToggle, sectionViewToggle, $ } from './ui-shell.js?v=20261217-build9023';
+import { tr } from './i18n.js?v=20261217-build9023';
+import { SEGMENT_PRESET_ORDER, segmentState } from './segments.js?v=20261217-build9023';
+import { updateAnalysisEditorControls } from './edit-tools.js?v=20261217-build9023';
+import { updateVolumeFilterBadge } from './three-status.js?v=20261217-build9023';
 export function set3DState(mode){
  setThreeDDirty(mode==='stale');setThreeDApplying(mode==='updating');
  updateVolumeFilterBadge();
