@@ -117,3 +117,27 @@ export function createPartLog({ maxRows = PART_LOG_MAX_ROWS, maxEvents = PART_LO
     clear() { rows.clear(); events.clear(); },
   };
 }
+
+// Track the actual path, including switches that cancel out between one-second rows.
+// Read only the host's transforms. No GPU readback or per-frame allocations.
+export function createZoomWindow() {
+  let lo = Infinity, hi = 0, near = Infinity, far = 0, switches = 0, prev = null, frames = 0;
+  return {
+    frame(mag, distanceM, offscreen) {
+      if (!(mag > 0 && distanceM >= 0 && Number.isFinite(mag) && Number.isFinite(distanceM))) return;
+      lo = Math.min(lo, mag); hi = Math.max(hi, mag);
+      near = Math.min(near, distanceM); far = Math.max(far, distanceM);
+      if (prev !== null && offscreen !== prev) switches++;
+      prev = offscreen;
+      frames++;
+    },
+    take() {
+      if (!frames) { prev = null; return ''; }
+      const row = ' magMin=' + lo.toFixed(2) + ' magMax=' + hi.toFixed(2)
+        + ' eyeMinMm=' + Math.round(near * 1000) + ' eyeMaxMm=' + Math.round(far * 1000)
+        + ' path=' + (prev ? 'offscreen' : 'direct') + ' pathChanges=' + switches;
+      lo = near = Infinity; hi = far = switches = frames = 0;
+      return row;
+    }
+  };
+}
