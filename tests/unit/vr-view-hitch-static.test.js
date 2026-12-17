@@ -77,7 +77,7 @@ describe('vr-view.js: segment visibility changes rebuild the combined texture of
     expect(a).toBeGreaterThan(0); expect(b).toBeGreaterThan(a);
   });
   it('the offscreen ray variants are compiled before the session with a render target bound (its colour space is in the program key)', () => {
-    expect(src).toContain('renderer.setRenderTarget(rt);try{await renderer.compileAsync(sr,cam)}finally{renderer.setRenderTarget(prevT);rt.dispose()}');
+    expect(src).toMatch(/renderer\.setRenderTarget\(rt\);\s*ready=renderer\.compileAsync\(sr,cam\);\s*}finally{restoreCompileTarget\(renderer,prevT,face,mip\)}\s*await ready;/);
     expect(src).toContain('for(const m of mats.slice(keys.length,2*keys.length))');
   });
   it('the rebuild advances once per frame, before the render; the session end stops it; the benchmark waits for it', () => {

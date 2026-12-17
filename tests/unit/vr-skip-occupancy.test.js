@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createCutSkipPack, cutSkipMode, skipGrid, skipChannels, createSkipBuild, createSkipState, buildSkipOccupancy, skipUsable, SKIP_INSIDE_BYTE, SKIP_MAX_DD } from '../../docs/vr-skip-occupancy.js';
+import { skipGrid, skipChannels, createSkipBuild, createSkipState, buildSkipOccupancy, skipUsable, SKIP_INSIDE_BYTE, SKIP_MAX_DD } from '../../docs/vr-skip-occupancy.js';
 
 // VR creep skip: one bit per dual cell (the trilinear footprint c0..c0+1) of the combined classification + distance texture, set only when the
 // original ray loop would classify every sample of that cell as "outside every shown segment, no distance-field jump".
@@ -235,53 +235,5 @@ describe('createSkipState', () => {
   const { st } = harness(), base = mk(5);
   let r; for (let i = 0; i < 60; i++) r = frame(st, { data: base.data, cls4: null }, { content: 0b1000, shown: 0b1000 });
   expect(r.use).toBe(1); expect(Array.from(r.tex.bits).every(v => v === 0)).toBe(true); // fail-safe: all bits clear
- });
-});
-
-describe('precombined cut-side skip bits', () => {
- function pair() {
-  const cut = new Uint32Array([0x80000000, 7, 12, 0]);
-  const ordinary = { image: { data: new Uint32Array([1, 8, 5, 0xffffffff]) }, version: 3 };
-  const pack = createCutSkipPack(cut, ordinary);
-  expect(pack.tick(ordinary)).toBe(true);
-  return { ordinary, cut, skip: { pack, texture: { image: { data: pack.bits } } } };
- }
- it('preserves both sources and replaces the two per-block reads by their exact union', () => {
-  const { ordinary, cut, skip } = pair();
-  expect(cutSkipMode(skip, ordinary)).toBe(2);
-  expect([...skip.texture.image.data]).toEqual([0x80000001, 15, 13, 0xffffffff]);
-  expect([...cut]).toEqual([0x80000000, 7, 12, 0]);
-  expect([...ordinary.image.data]).toEqual([1, 8, 5, 0xffffffff]);
- });
- it.each(['disabled', 'replaced', 'rebuilt'])('restores raw cut bits before drawing if ordinary skip is %s', kind => {
-  const { ordinary, cut, skip } = pair();
-  if (kind === 'rebuilt') { ordinary.image.data.fill(0); ordinary.version++; }
-  const current = kind === 'disabled' ? null : kind === 'replaced' ? { ...ordinary } : ordinary;
-  expect(cutSkipMode(skip, current)).toBe(1);
-  expect(skip.texture.image.data).toBe(cut);
-  expect(skip.texture.needsUpdate).toBe(true);
-  skip.texture.needsUpdate = false;
-  expect(cutSkipMode(skip, ordinary)).toBe(1);
-  expect(skip.texture.needsUpdate).toBe(false);
- });
- it('yields between chunks and never publishes a partially stale union', () => {
-  const cut = new Uint32Array(32768);
-  const ordinary = { image: { data: new Uint32Array(cut.length).fill(1) }, version: 1 };
-  const pack = createCutSkipPack(cut, ordinary);
-  expect(pack.tick(ordinary, 0)).toBe(false);
-  ordinary.version++;
-  expect(pack.tick(ordinary, 0)).toBe(true);
-  expect(pack.bits).toBe(cut);
-  expect(pack.original).toBeNull();
-  const valid = createCutSkipPack(cut, ordinary);
-  for (let n = 1; n <= 4; n++) expect(valid.tick(ordinary, 0)).toBe(n === 4);
-  expect(valid.bits.every(v => v === 1)).toBe(true);
- });
- it('keeps the old path for missing, mismatched or large bitfields', () => {
-  const { ordinary, cut } = pair();
-  expect(createCutSkipPack(cut, null).bits).toBe(cut);
-  expect(createCutSkipPack(new Uint32Array(2), ordinary).original).toBeUndefined();
-  const large = new Uint32Array(524289);
-  expect(createCutSkipPack(large, { image: { data: large }, version: 1 }).bits).toBe(large);
  });
 });
