@@ -10,10 +10,9 @@ describe('vr-view.js: sections are no longer grabbed (one-handed redesign, stage
       expect(src.includes(w), w).toBe(false);
     }
   });
-  it('the only plane quad is the hover fill of the frame ("glass": hidden when idle, never raycast; the laser is tested analytically, tests/unit/vr-section-glass.test.js)', () => {
-    expect(src.split('PlaneGeometry(2*h,2*h)').length - 1).toBe(1);
-    expect(src).toContain('const glass=new THREE.Mesh(new THREE.PlaneGeometry(2*h,2*h)');
-    expect(src).toContain('glass.visible=false;obj.add(glass);');
+  it('uses analytical hit testing without a frame-sized quad', () => {
+    expect(src).not.toContain('PlaneGeometry(2*h,2*h)');
+    expect(src).toContain('if(vis.length)gl=glassHit(c,vis);');
   });
   it('the 持ち方 setting is gone', () => {
     for (const w of ['secHold', 'L.hold', 'holdModes', 'helpHold']) expect(src.includes(w), w).toBe(false);
