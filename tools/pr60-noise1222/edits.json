@@ -1,0 +1,79 @@
+{
+  "viewer": {
+    "base": "509ceb0bba50524e019724b5383c8cb8d4944140",
+    "candidate": "552769c5b1b768bd89711c550564112d5e933376",
+    "replacements": [
+      [
+        "let lastPartLog=null;\nfunction showPartLogPanel(ja){\n if(!lastPartLog||!lastPartLog.hasRows())return;",
+        "function createZoomNoiseTrace(t0,mode){\n const span=30000,ring=new Array(4096);\n const fields=['kind','ms','mag','eyes','insideMask','nearLeftMm','nearRightMm','coverPx','effective','peripheryFactor','offscreen','nominalHz','stepLocal','planes','auto'];\n const xt=['xrN','xrP50ms','xrP95ms','xrMaxMs','xrOver20ms','xrOver28ms','xrGaps500ms','xrRateChanges','xrOver1p5Periods'];\n let cursor=0,total=0,last=-Infinity,mask0=-1,hz0=null,scale0=0,per0=0,mode0=-1,eye0=0,step0=0,planes0=-1,auto0=null,exitAt=null,finished=false;\n const push=o=>{ring[cursor]=o;cursor=(cursor+1)%ring.length;total++};\n const round=(x,m=1000)=>Math.round(x*m)/m;\n const nearBox=e=>Number.isFinite(e?.depthCenter)&&Number.isFinite(e?.depthFar)?round((2*e.depthCenter-e.depthFar)*1000):null;\n return {\n  frame(now,mag,ne,eye,rs,hz,step,n,auto){\n   if(finished)return;\n   const a=eye[0],b=ne>1?eye[1]:null,mask=(a?.inside?1:0)|(b?.inside?2:0),low=rs.low?1:0;\n   if(now-last<250&&mask===mask0&&hz===hz0&&rs.eff===scale0&&rs.per===per0&&mode0===low&&eye0===ne&&step===step0&&planes0===n&&auto0===auto)return;\n   last=now;mask0=mask;hz0=hz;scale0=rs.eff;per0=rs.per;mode0=low;eye0=ne;step0=step;planes0=n;auto0=auto;\n   push(['draw',round(now-t0),mag>0?mag:null,ne,mask,nearBox(a),nearBox(b),Math.round(rs.cover),rs.eff,rs.per,!!low,hz,step,n,auto]);\n  },\n  window(now,age,summary,sums,counts){\n   if(finished)return;\n   const keys=new Map(summary.split(' ').map(p=>p.split('=')));\n   const num=k=>{const x=keys.get(k);return x===undefined||x==='-'||!Number.isFinite(Number(x))?null:Number(x)};\n   push(['window',round(now-t0),round(age),...['vol','main','js'].map(k=>counts[k]?round(sums[k]/counts[k]):null),...['vol','main','js'].map(k=>counts[k]),...xt.map(num)]);\n  },\n  userExit(now){exitAt=now},\n  finish(now,fault){\n   if(finished)return null;finished=true;\n   const endMs=round(now-t0),lastDrawMs=Number.isFinite(last)?round(last-t0):null,rows=[];\n   const fromMs=Math.min(endMs,lastDrawMs??endMs)-span;\n   for(let i=0,n=Math.min(total,ring.length);i<n;i++){const o=ring[(cursor-n+i+ring.length)%ring.length];if(o[1]>=fromMs)rows.push(o)}\n   if(!rows.some(r=>r[0]==='draw'))return null;\n   const nearEnd=exitAt!==null&&now-exitAt>=0&&now-exitAt<=5000;\n   return {schema:'vrl-zoom-noise-1',source:'1221',mode,end:{ms:endMs,marker:'exit-proxy-not-noise-onset',reason:fault|| (nearEnd?'app-exit-requested':'session-ended'),appExitRequestMs:nearEnd?round(exitAt-t0):null},spanMs:span,lastDrawMs,capacity:ring.length,overwritten:Math.max(0,total-ring.length),\n    notes:{timestamp:'relative to XR start; milliseconds',insideMask:'bit0 left/first, bit1 right/second; 2 cm entry / 3 cm exit, primary contents only',near:'estimated nearest depth of primary projected box from existing center/far values; not tissue or actual XR near plane',coverPx:'eye-based bounding estimate, not rendered-pixel count',timing:'existing 1 s app window; pass means for results that arrived, not per-frame / compositor data; long callback intervals do not count compositor drops',quality:'peripheryFactor is relative to effective scale'},\n    drawFields:fields,windowFields:['kind','ms','windowMs','gpuVolumeMeanMs','gpuMainMeanMs','jsMeanMs','gpuVolumeSamples','gpuMainSamples','jsSamples',...xt],rows};\n  }\n };\n}\nlet lastPartLog=null;\nfunction showPartLogPanel(ja,zoomResult=null){\n if(!lastPartLog?.hasRows()&&!zoomResult)return;",
+        1
+      ],
+      [
+        " panel.append(label,save,close);document.body.append(panel);\n}\n",
+        " panel.append(label);if(log?.hasRows())panel.append(save);\n if(zoomResult){\n  const z=document.createElement('button');z.type='button';z.textContent=ja?'ノイズ直前ログを保存':'Save before-noise log';\n  z.onclick=()=>{try{const url=URL.createObjectURL(new Blob([JSON.stringify(zoomResult,null,2)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download='vrl-noise-1221.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000)}catch(e){console.warn(e)}};\n  panel.append(z);\n }\n panel.append(close);document.body.append(panel);\n}\n",
+        1
+      ],
+      [
+        "export async function startVrView({language='ja',mode='vr',rate90to72=false,onStep=()=>{}}={}){",
+        "export async function startVrView({language='ja',mode='vr',rate90to72=false,zoomNoiseLog=false,onStep=()=>{}}={}){",
+        1
+      ],
+      [
+        " const sessionAt=performance.now();let firstDrawMs=-1;",
+        " const sessionAt=performance.now();let firstDrawMs=-1;\n const zoomTrace=zoomNoiseLog===true?createZoomNoiseTrace(sessionAt,mode==='ar'?'ar':'vr'):null;",
+        1
+      ],
+      [
+        " running={session};setShadeAutoPageHeld(true);",
+        " const requestNormalExit=()=>{zoomTrace?.userExit(performance.now());return session.end()};\n running={session};setShadeAutoPageHeld(true);",
+        1
+      ],
+      [
+        "()=>session.end()",
+        "requestNormalExit",
+        3
+      ],
+      [
+        "  frames++;const now=performance.now();\n  if(firstDrawMs>=0)xrTiming.afterDraw(now,settings.rate);",
+        "  frames++;const now=performance.now();\n  if(zoomTrace&&mesh?.visible&&mesh.parent&&xrCam?.cameras.length){zoomTrace.frame(now,realMagnification(holder.scale.x,realLongMm()),Math.min(xrCam.cameras.length,2),rsEyes,rs,session.frameRate>0?session.frameRate:null,material.uniforms.stepSize.value,material.uniforms.planeCount.value,!VRES[settings.vres]);}\n  if(firstDrawMs>=0)xrTiming.afterDraw(now,settings.rate);",
+        1
+      ],
+      [
+        "   fps=frames*1000/(now-fpsAt);frames=0;fpsAt=now;",
+        "   const windowMs=now-fpsAt;fps=frames*1000/windowMs;frames=0;fpsAt=now;",
+        1
+      ],
+      [
+        "   partLogRow({fps,vol:avg('vol'),timing:xrTiming.take()+' coverPx='",
+        "   const xrSummary=xrTiming.take();zoomTrace?.window(now,windowMs,xrSummary,sums,counts);\n   partLogRow({fps,vol:avg('vol'),timing:xrSummary+' coverPx='",
+        1
+      ],
+      [
+        " const cleanup=()=>{renderer.domElement.removeEventListener('webglcontextlost',onRenderContextLost);",
+        " const cleanup=zoomResult=>{renderer.domElement.removeEventListener('webglcontextlost',onRenderContextLost);",
+        1
+      ],
+      [
+        "partLogFinish();showShotsPanel(ja);showBenchPanel(ja);showPartLogPanel(ja);",
+        "partLogFinish();showShotsPanel(ja);showBenchPanel(ja);showPartLogPanel(ja,zoomResult);",
+        1
+      ],
+      [
+        " session.addEventListener('end',()=>{try{if(activeSwapPf)activeSwapPf.cancelled=true;partLogEv('sessionEnd','');emit('session-end');cleanup()}finally{step('ended',frameFault)}},{once:true});",
+        " session.addEventListener('end',()=>{const zoomResult=zoomTrace?.finish(performance.now(),frameFault);try{if(activeSwapPf)activeSwapPf.cancelled=true;partLogEv('sessionEnd','');emit('session-end');cleanup(zoomResult)}finally{step('ended',frameFault)}},{once:true});",
+        1
+      ]
+    ]
+  },
+  "app": {
+    "base": "3e8a510190652866411e93bf5c4b5f9a47b29531",
+    "candidate": "7c9c7189662d954f7cd5f12d6de4c797ddaaaa98",
+    "replacements": [
+      [
+        "m.startVrView({language:currentLanguage,mode,rate90to72:true,onStep",
+        "m.startVrView({language:currentLanguage,mode,rate90to72:true,zoomNoiseLog:true,onStep",
+        1
+      ]
+    ]
+  }
+}
