@@ -87,7 +87,7 @@ describe('vr-view.js: the per-slot field program and the ray end of the fixed-si
     expect(src).toContain("const segCutProgramKey=(set,nh,limit,shared,multi=false)=>set+(nh?'N':'')+(limit||'')+(shared?'S':'')+(multi?'M':'');");
     expect(src).toContain("...(multi?{VRL_SEGCUT_MULTI:''}:{})");
     expect(src).toContain('multi=multi&&limit>1&&!shared;');
-    expect(src).toContain('for(const [shared,multi] of limit>1?[[true,false],[false,false],[false,true]]:[[false,false]])');
+    expect(src).toContain("for(const [shared,multi] of limit>1&&!own.includes('C')?[[true,false],[false,false],[false,true]]:[[false,false]])");
   });
   it('the shader reads the field per slot only with VRL_FIELD_SLOTS (fixed size, not shared, no children); every other program keeps its lines', () => {
     expect(src).toContain('#if defined(VRL_SEGCUT_MULTI)&&defined(VRL_SEGCUT_LIMIT)&&!defined(VRL_SHARED_INTERVAL)&&!defined(VRL_CHILDREN)');
