@@ -209,9 +209,9 @@ const int planeCount=SECTION_PLANES;
 #define SECTION_PLANES 10
 uniform int planeCount;
 #endif
-// CN2 is selected only for two distinct, visible parents, normal CT at
+// CN2 (VRL_CN2, a program of its own: set by segCutMaterials, never by the plain fixed-count programs) is selected only for two distinct, visible parents, normal CT at
 // <= .75, all shown materials opaque (including child LUT replacements).
-#if defined(VRL_SEGCUT) && defined(VRL_SEGCUT_LIMIT) && SECTION_PLANES == 2 && defined(VRL_CHILDREN) && defined(VRL_NOHIDE) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && defined(VRL_CLS4) && !defined(VRL_NO_EVENTS) && !defined(VRL_REGIONS) && !defined(VRL_PART) && !defined(VRL_SHARED_INTERVAL)
+#if defined(VRL_SEGCUT) && defined(VRL_SEGCUT_LIMIT) && defined(VRL_CN2) && SECTION_PLANES == 2 && defined(VRL_CHILDREN) && defined(VRL_NOHIDE) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && defined(VRL_CLS4) && !defined(VRL_NO_EVENTS) && !defined(VRL_REGIONS) && !defined(VRL_PART) && !defined(VRL_SHARED_INTERVAL)
 #define VRL_TERMINAL_CT
 #endif
 #if defined(VRL_SEGCUT) && defined(VRL_SEGCUT_LIMIT) && SECTION_PLANES == 1 && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_NO_EVENTS) && !defined(VRL_CHILDREN) && !defined(VRL_REGIONS) && !defined(VRL_PART) && !defined(VRL_SHARED_INTERVAL)
@@ -803,10 +803,19 @@ vec4 segSliceColor(float ts,vec3 o,vec3 dir,float dl,float ct[SECTION_PLANES]){
 #else
  bool showSlice=segSliceShown(ts,o,dir,dl,ct);
 #ifdef VRL_CHILDREN
- // Preserve the material update that sliceLook can make in segment-only mode.
- if(!showSlice&&sliceSegOnly<=0.5)return vec4(0.0);
- vec4 color=sliceColor(o+dir*ts,dir,o);
- return showSlice?color:vec4(0.0);
+ if(showSlice)return sliceColor(o+dir*ts,dir,o);
+ if(sliceSegOnly>0.5){
+  // A slice that is not shown still leaves one effect in segment-only mode: sliceLook's childLook rewrites segAC / segMC of the slot found at the slice point (the later hits of that slot read them).
+  // Everything else sliceColorC computes there (HU, colours, vrlRealCut) is a pure value that is dropped, so only the slot choice of sliceColorC (block B) and that childLook are kept.
+  vec3 p=o+dir*ts;
+#ifdef VRL_PART
+  int si=(ctShade>0.5||sliceTint>0.0)?childVis(p,partCapVis(p,CHILD_REG_VIS(p,segmentIndexAt(texCoord(p))))):-1;
+#else
+  int si=(ctShade>0.5||sliceTint>0.0)?childVis(p,CHILD_REG_VIS(p,segmentIndexAt(texCoord(p)))):-1;
+#endif
+  if(si>=0)childLook(childLookIdAt(texCoord(p),si),si);
+ }
+ return vec4(0.0);
 #else
  if(!showSlice)return vec4(0.0);
  return sliceColor(o+dir*ts,dir,o);
@@ -2421,10 +2430,10 @@ const shouldPrecompileSets=(r,settings)=>settings?.precompileSets!==false&&!para
 // (hideFreeCompile), so that the defines are the same object shape and three.js finds the page's programs by their cache key. NH_KEYS: every variant of the set ('full' too: no combined field, diag, the flicker guard): a device without a parallel compile
 // links 3 more programs before the session (6 with four segments), and a set a data switch brings is compiled with its hide-free copy in compileSet, before it is shown (no state without it)
 const hideFreeBase=(k,u)=>makeVolumeBase({...definesOfKey(k),VRL_NOHIDE:''},u),NH_KEYS=['full','combined','noEvents'],NH_KEYS4=NH_KEYS.map(k=>k+'4');
-const segCutProgramKey=(set,nh,limit,shared)=>set+(nh?'N':'')+(limit||'')+(shared?'S':'');
-const segCutMaterials=(set,nh,limit,u,plane,shared)=>{
+const segCutProgramKey=(set,nh,limit,shared,cn2)=>set+(nh?'N':'')+(limit||'')+(shared?'S':'')+(cn2?'T':'');
+const segCutMaterials=(set,nh,limit,u,plane,shared,cn2)=>{
  const uniforms=limit?{...u,segPlane:plane}:u;
- const vars=materialVariants(makeVolumeBase({...definesOfKey(set),...(nh?{VRL_NOHIDE:''}:{}),VRL_SEGCUT:'',...(limit?{VRL_SEGCUT_LIMIT:limit}:{}),...(shared?{VRL_SHARED_INTERVAL:''}:{})},uniforms));
+ const vars=materialVariants(makeVolumeBase({...definesOfKey(set),...(nh?{VRL_NOHIDE:''}:{}),VRL_SEGCUT:'',...(limit?{VRL_SEGCUT_LIMIT:limit}:{}),...(shared?{VRL_SHARED_INTERVAL:''}:{}),...(cn2?{VRL_CN2:''}:{})},uniforms));
  return {vars,rays:rayVariantsOf(vars)};
 };
 // Layer textures expire outside the XR animation callback. A compile
@@ -2574,7 +2583,8 @@ export async function prepareVrGpu(P,mode='vr',settings=loadSettings()){
     // On devices that link synchronously, prepare the initial combined section programs before starting XR.
     // Keep both target layouts ready on synchronous devices to avoid a link during a cut.
     const vk=four?'combined4':'combined',nh=assets.nh?.keys.includes(vk)??false,warmSec={keys:new Set(),cache:renderer.properties};
-    for(const limit of own==='C'?[0,1]:own.includes('C')?[0]:[0,1,2,3,4])for(const shared of limit>1?[true,false]:[false]){
+    // A set with child segments never uses the shared-interval programs (segCutAt there does not keep a slot's children): only the plain fixed-count ones.
+    for(const limit of [0,1,2,3,4])for(const shared of limit>1&&!own.includes('C')?[true,false]:[false]){
      const {vars,rays}=segCutMaterials(own,nh,limit,u,{value:new Int32Array(limit)},shared);
      const kept=[vars[vk],rays[vk]];
      try{
@@ -2592,14 +2602,14 @@ export async function prepareVrGpu(P,mode='vr',settings=loadSettings()){
   // Prepare CN2 only here, outside the XR loop. Never request a new
   // in-session link for this optional opaque two-parent variant.
   if(settings?.precompileSets!==false&&t.combo&&four&&setKeyOf(P)==='C'){
-   const cn=segCutMaterials('C',true,2,u,{value:new Int32Array(2)},false);
+   const cn=segCutMaterials('C',true,2,u,{value:new Int32Array(2)},false,true);
    const kept=[cn.vars.combined4,cn.rays.combined4];
    try{
     const receipt=await compileLinkedSectionPair(renderer,kept[0],kept[1],()=>gen===prepareGen);
     if(!receipt)throw Error('opaque pair programs unavailable');
     assets.warmMore.push(...receipt.mats);
     if(assets.segCutWarm?.cache!==receipt.cache)assets.segCutWarm={keys:new Set(),cache:receipt.cache};
-    assets.segCutWarm.keys.add(segCutProgramKey('C',true,2,false)+'|combined4');
+    assets.segCutWarm.keys.add(segCutProgramKey('C',true,2,false,true)+'|combined4');
    }catch(e){kept.forEach(m=>m.dispose());console.warn('[VR] opaque pair warmup:',e)}
   }
   // n736: the VRL_PART programs of the own set (a set with results / child segments: the only data a part can be cut from), compiled here whatever the device: without this the first cut-out of the session compiled them (about ten programs) on the spot, a stall of tens of seconds on the Quest.
@@ -6675,12 +6685,12 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   const scFixedPlanes=[null,{value:new Int32Array(1)},{value:new Int32Array(2)},{value:new Int32Array(3)},{value:new Int32Array(4)}],scWarm=gpu?.segCutWarm?.cache===renderer.properties?gpu.segCutWarm.keys:new Set();
   const sectionAlive=()=>running?.session===session;
   const sectionBlocked=(e,k)=>e.failed.has(k)||e.unavailable.has(k);
-  const scEnsure=(vk,compile=true,limit=0)=>{
-   const st=msets.get(setKey),nh=!!hideFreeOf(st,material.uniforms,vk,true),shared=limit>1&&segCut.shared,k=segCutProgramKey(setKey,nh,limit,shared);let e=scS.sets.get(k);
+  const scEnsure=(vk,compile=true,limit=0,cn2=false)=>{
+   const st=msets.get(setKey),nh=!!hideFreeOf(st,material.uniforms,vk,true),shared=limit>1&&segCut.shared&&!cn2,k=segCutProgramKey(setKey,nh,limit,shared,cn2&&nh);let e=scS.sets.get(k);
    if(!e){
     scUni(unifs);
     // Three.js trims the vector array to the GLSL declaration, but uploads integer arrays as supplied.
-    e={...segCutMaterials(setKey,nh,limit,unifs,scFixedPlanes[limit],shared),limit,compiled:new Set(),busy:'',failed:new Set(),unavailable:new Set()};scS.sets.set(k,e);
+    e={...segCutMaterials(setKey,nh,limit,unifs,scFixedPlanes[limit],shared,cn2&&nh),limit,cn2:cn2&&nh,compiled:new Set(),busy:'',failed:new Set(),unavailable:new Set()};scS.sets.set(k,e);
    }
    if(!e.compiled.has(vk)&&scWarm.has(k+'|'+vk)){
     e.compiled.add(vk);partLogEv('segCutCompile','warm set='+k+' k='+vk);
@@ -6712,8 +6722,8 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   segCutSet=(vk,any=false)=>{
    if(!segCut.active||!material)return null;
    if(!any&&scS.ready?.compiled.has(vk))return scS.ready;
-   // CN2 only replaces combined4; full-quality screenshots use the regular set.
-   const e=setKey==='C'&&segCut.limit===2?scEnsure(vk,!any):scSelect(vk,!any);
+   // The terminal-CT pair (CN2) is a combined4-only program of its own (never selected here): every other variant, a full-quality screenshot included, uses the plain fixed-count set.
+   const e=scSelect(vk,!any);
    return any||e.compiled.has(vk)?e:null;
   };
   const disposeSegCutSkip=()=>{scS.skip?.texture?.dispose();scS.skip=null};
@@ -6806,8 +6816,10 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
     }
     // Fixed programs require one active preset cut per uniform entry.
     const count=u.planeCount.value;
-    segCut.limit=slot>=0&&count<=4&&ded.length===count&&(!setKey.includes('C')||(setKey==='C'&&count===1))&&ded.every(i=>planes[i].target.kind==='preset')?count:0;
-    segCut.shared=segCut.limit>1&&sharedSectionInterval(planes,ded,count,slotKeys[slot]);
+    // Child segments no longer need the general program: the fixed-count programs only bound the plane arrays / loops (the child handling, segCutAt / segKidCut / childLook, is the same code), so every set takes them.
+    segCut.limit=slot>=0&&count<=4&&ded.length===count&&ded.every(i=>planes[i].target.kind==='preset')?count:0;
+    // The shared-interval program ignores a slot's children (segCutAt): never with child segments.
+    segCut.shared=segCut.limit>1&&!setKey.includes('C')&&sharedSectionInterval(planes,ded,count,slotKeys[slot]);
     const vk=variantKey();
     if(!why){
      const e=scSelect(vk);
@@ -6829,15 +6841,15 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
      }else scS.ready=e;
      // Keep the ordinary path ready for every mode change. Use only the
      // precompiled pair when its entire opacity/visibility proof holds.
-     if(scS.ready===e&&e.limit===0&&setKey==='C'&&vk==='combined4'&&
+     if(scS.ready===e&&!e.cn2&&setKey==='C'&&vk==='combined4'&&
         count===2&&ded.length===2&&slot>=0&&!pair?.on&&!diagAn.noRegion&&
         u.capOn.value===1&&u.sliceSegOnly.value===0&&u.sliceOpacity.value>0&&u.sliceOpacity.value<=0.75&&
-        scWarm.has(segCutProgramKey('C',true,2,false)+'|combined4')&&
+        scWarm.has(segCutProgramKey('C',true,2,false,true)+'|combined4')&&
         hideFreeOf(msets.get(setKey),u,vk,true)&&childOpaqueForSections(u,vis)){
       const a=slotOf(planes[0].target),b=slotOf(planes[1].target);
       if(a===slot&&b>=0&&b<4&&a!==b&&P.cls.chan[b]>=0&&(vis&(1<<b))){
-       const cn=scEnsure(vk,false,2);
-       if(cn.compiled.has(vk))scS.ready=cn;
+       const cn=scEnsure(vk,false,2,true);
+       if(cn.cn2&&cn.compiled.has(vk))scS.ready=cn;
       }
      }
     }
