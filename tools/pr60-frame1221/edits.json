@@ -1,0 +1,46 @@
+[
+  [
+    "  // glow: a band over the frame: white when pointed at, the holding hand's laser colour when held (set in the frame update loop)",
+    "  // A narrow band uses the plane's own colour while pointed at or held."
+  ],
+  [
+    "  const go=h+0.0015,gi=h-0.0015,gs=new THREE.Shape([new THREE.Vector2(-go,-go),new THREE.Vector2(go,-go),new THREE.Vector2(go,go),new THREE.Vector2(-go,go)]);",
+    "  const go=h+0.00075,gi=h-0.00075,gs=new THREE.Shape([new THREE.Vector2(-go,-go),new THREE.Vector2(go,-go),new THREE.Vector2(go,go),new THREE.Vector2(-go,go)]);"
+  ],
+  [
+    "  const glow=new THREE.Mesh(new THREE.ShapeGeometry(gs),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.95,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false}));",
+    "  const glow=new THREE.Mesh(new THREE.ShapeGeometry(gs),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.95,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false}));"
+  ],
+  [
+    "  // (and nothing else), a very faint fill shows that the whole plane is grabbable; hidden otherwise.",
+    "  // The transparent mesh stays hidden; glassHit handles the interior analytically."
+  ],
+  [
+    "  // frame: own colour; a glow band over it: white while a laser points at its band / tag, the holding hand's laser colour while that hand's trigger is held on it (drag)",
+    "  // Highlight the outline only, using the same plane colour under focus and hold."
+  ],
+  [
+    "  if(section.on){const glowBy=new Map(); // frame glow: the HOLDING hand's laser colour while its trigger is held on the frame (drag / press); white while a laser (or a hand's reach) only points at it",
+    "  if(section.on){const glowBy=new Set();"
+  ],
+  [
+    "   for(const c of controllers){const pr=c.userData.press,pl=c.userData.drag?.pl||glowPl(pr?.res);if(pl&&!glowBy.has(pl))glowBy.set(pl,laserColorOf(c))}",
+    "   for(const c of controllers){const pr=c.userData.press,pl=c.userData.drag?.pl||glowPl(pr?.res);if(pl)glowBy.add(pl)}"
+  ],
+  [
+    "   for(const c of controllers){const rr=c.userData.res,nr=handIn.reach(c),pl=glowPl(rr)||(nr?.kind==='section'?nr.ref:null);if(pl&&!glowBy.has(pl))glowBy.set(pl,0xffffff)}",
+    "   for(const c of controllers){const rr=c.userData.res,nr=handIn.reach(c),pl=glowPl(rr)||(nr?.kind==='section'?nr.ref:null);if(pl)glowBy.add(pl)}"
+  ],
+  [
+    "   const glassBy=new Set();for(const c of controllers){const rr=c.userData.res;if(rr?.kind==='section'&&rr.ref?.glass&&!c.userData.drag)glassBy.add(rr.ref.pl)}const occF=occlusionGpu();for(const pl of planes){const gc=glowBy.get(pl);pl.glow.visible=gc!==undefined&&!fHide;pl.glass.visible=glassBy.has(pl)&&!fHide;pl.frameLine.visible=!fHide;pl.handle.visible=!fHide;if(pl.tg){pl.tg.inner.visible=!fHide;pl.tg.lab.visible=!fHide}pl.lit=pl.glow.visible;if(gc!==undefined)pl.glow.material.color.setHex(gc);",
+    "   const occF=occlusionGpu();for(const pl of planes){const lit=glowBy.has(pl);pl.glow.visible=lit&&!fHide;pl.glass.visible=false;pl.frameLine.visible=!fHide;pl.handle.visible=!fHide;if(pl.tg){pl.tg.inner.visible=!fHide;pl.tg.lab.visible=!fHide}pl.lit=pl.glow.visible;"
+  ],
+  [
+    "   const dTest=frameDepthTest(occF,gc!==undefined);pl.mat.depthTest=dTest;pl.handle.material.depthTest=dTest;if(pl.tg){pl.tg.mat.depthTest=dTest;pl.tg.lab.material.depthTest=dTest}pl.glass.material.depthTest=frameDepthTest(occF,false);",
+    "   const dTest=frameDepthTest(occF,lit);pl.mat.depthTest=dTest;pl.handle.material.depthTest=dTest;if(pl.tg){pl.tg.mat.depthTest=dTest;pl.tg.lab.material.depthTest=dTest}pl.glass.material.depthTest=frameDepthTest(occF,false);"
+  ],
+  [
+    "   pl.aOp=arrowFade(pl.aOp,gc!==undefined||performance.now()<pl.aFlash,dt);pl.amat.opacity=pl.aOp}} // the arrow fades in while the plane is lit / grabbed (gc), out otherwise",
+    "   pl.aOp=arrowFade(pl.aOp,lit||performance.now()<pl.aFlash,dt);pl.amat.opacity=pl.aOp}} // the arrow fades in while the plane is lit / grabbed (gc), out otherwise"
+  ]
+]
