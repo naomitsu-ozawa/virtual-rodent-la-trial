@@ -1,0 +1,34 @@
+[
+  [
+    "export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){",
+    "// Opt-in, session-local refresh-rate comparison. Never writes saved preferences.\n// A native request being accepted does not mean the display actually switched.\nfunction createRate90to72(session,log,{owned,fixed,ar}){\n const holdMs=3000,observeMs=10000,reported=()=>session.frameRate;\n let phase='waiting',first=null,seen90=null,accepted=false,dropAt=null;\n let inFlight=false,manualWait=null,pendingManual=null;\n const state=(p,reason='')=>{phase=p;log('xrRate90to72','mode='+(ar?'ar':'vr')+' phase='+p+(reason?' '+reason:'')+' reported='+(reported()??'-'))};\n const active=()=>phase==='waiting'||phase==='hold'||phase==='drop';\n function cancel(reason){if(active())state('cancelled',reason)}\n session.addEventListener('visibilitychange',()=>{if(session.visibilityState!=='visible')seen90=null});\n function flushManual(){\n  if(manualWait!==null){clearTimeout(manualWait);manualWait=null}\n  const submit=pendingManual;pendingManual=null;\n  if(submit&&owned())submit();\n }\n function manual(submit){\n  cancel('menu');pendingManual=submit; // newest click wins; no additional probe request can follow\n  if(!inFlight){flushManual();return}\n  // Let the outstanding native request settle first, but a hung promise\n  // must not prevent manual use. WebXR sets the most recent target at call time.\n  manualWait??=setTimeout(flushManual,300);\n }\n session.addEventListener('end',()=>{pendingManual=null;flushManual();cancel('ended')},{once:true});\n async function request(hz,p){\n  if(!owned()||!fixed()||phase!==p)return;\n  inFlight=true;\n  log('xrRate90to72','request='+hz+' reported='+(reported()??'-'));\n  try{\n   await session.updateTargetFrameRate(hz);\n   if(owned()&&phase===p){\n    log('xrRate90to72','accepted='+hz+' reported='+(reported()??'-'));\n    accepted=true;\n   }\n  }catch(err){if(owned()&&phase===p)state('rejected'+hz,err?.name||'unknown')}\n  finally{inFlight=false;flushManual()}\n }\n function start(){\n  if(phase!=='waiting'||!owned())return;\n  if(!fixed()){state('auto');return}\n  const rates=Array.from(session.supportedFrameRates||[]);\n  if(typeof session.updateTargetFrameRate!=='function'||!rates.includes(90)||!rates.includes(72)){state('unsupported');return}\n  state('hold','holdMs='+holdMs);\n  void request(90,'hold');\n }\n function afterDraw(now){\n  if(!active()||!owned())return;\n  if(!fixed()){cancel('auto');return}\n  if(phase==='drop'){\n   if(accepted&&reported()===72)state('confirmed','observedMs='+Math.round(now-dropAt));\n   else if(now-dropAt>=observeMs)state('unobserved72');\n   return;\n  }\n  if(phase!=='hold'||session.visibilityState!=='visible')return;\n  first??=now;\n  if(accepted&&reported()===90&&seen90===null){\n   seen90=now;log('xrRate90to72','observed=90 msAfterFirstDraw='+Math.round(now-first));\n  }\n  if(reported()!==90)seen90=null;\n  if(seen90!==null&&now-seen90>=holdMs){\n   dropAt=now;accepted=false;state('drop','afterDrawMs='+Math.round(now-first));\n   void request(72,'drop');\n  }else if(seen90===null&&now-first>=observeMs)state('unobserved90');\n }\n function label(ja){\n  const labels={\n   waiting:['開始準備中','Waiting to start'], hold:['90 Hz を確認中・初回描画から3秒待機','Checking 90 Hz; wait 3 s from first draw'],\n   drop:['72 Hz を要求・端末報告待ち','72 Hz requested; waiting for reported rate'],\n   confirmed:['72 Hz への切替を確認済み','Switch to reported 72 Hz confirmed'], auto:['対象外：画質が自動','Unavailable in Auto quality'],\n   unsupported:['対象外：90 Hz / 72 Hz 両方の対応が必要','Requires support for both 90 Hz and 72 Hz'],\n   cancelled:['自動切替を中止','Automatic change cancelled'], rejected90:['90 Hz の要求を端末が拒否','90 Hz request rejected'],\n   rejected72:['72 Hz の要求を端末が拒否','72 Hz request rejected'], unobserved90:['端末報告 90 Hz を確認できず・切替なし','90 Hz unconfirmed; no 72 Hz request'],\n   unobserved72:['切替後の端末報告 72 Hz を確認できず','72 Hz not confirmed by device'],\n  };\n  return '90→72 Hz '+(ja?'試験：':'test: ')+labels[phase][ja?0:1];\n }\n return {start,afterDraw,cancel,manual,label,get phase(){return phase}};\n}\nexport async function startVrView({language='ja',mode='vr',rate90to72=false,onStep=()=>{}}={}){"
+  ],
+  [
+    " const rates=xrTiming.rates;",
+    " const rates=xrTiming.rates;\n const rateProbe=rate90to72?createRate90to72(session,partLogEv,{owned:()=>running?.session===session&&renderer.xr.getSession()===session,fixed:()=>!!VRES[settings.vres],ar}):null;\n let shownRatePhase=rateProbe?.phase;"
+  ],
+  [
+    "settings.vres=v;applyQuality(true)",
+    "if(!VRES[v])rateProbe?.cancel('auto');settings.vres=v;applyQuality(true)"
+  ],
+  [
+    "settings.rate=v;saveSettings(settings);void xrTiming.request",
+    "settings.rate=v;saveSettings(settings);if(rateProbe)rateProbe.manual(()=>{void xrTiming.request(v,'menu')});else void xrTiming.request"
+  ],
+  [
+    "   if(ui.qualityLine)label(X,y0+825,ui.qualityLine,{size:24,color:'#cfe3f0'});",
+    "   if(rateProbe)label(X,y0+870,rateProbe.label(ja),{size:24,color:'#cfe3f0'});\n   if(ui.qualityLine)label(X,y0+825,ui.qualityLine,{size:24,color:'#cfe3f0'});"
+  ],
+  [
+    " await renderer.xr.setSession(session);\n applyQuality();menu.refresh();",
+    " await renderer.xr.setSession(session);\n rateProbe?.start(); // request initial rate without blocking browser-to-XR startup\n applyQuality();menu.refresh();"
+  ],
+  [
+    "  frameFault=reason;console.error('[VR] '+reason,error);",
+    "  frameFault=reason;rateProbe?.cancel('frame-fault');console.error('[VR] '+reason,error);"
+  ],
+  [
+    "  if(firstDrawMs>=0)xrTiming.afterDraw(now,settings.rate);",
+    "  if(firstDrawMs>=0)xrTiming.afterDraw(now,settings.rate);\n  if(rateProbe){\n   if(bench.active||anBench.active||selfCheck.active)rateProbe.cancel('diagnostics');\n   else if(firstDrawMs>=0&&mesh?.visible&&mesh.parent)rateProbe.afterDraw(now);\n   if(rateProbe.phase!==shownRatePhase){shownRatePhase=rateProbe.phase;if(ui.open&&ui.tab===3)menu.refresh()}\n  }"
+  ]
+]
