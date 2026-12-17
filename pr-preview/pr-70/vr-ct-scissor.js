@@ -1,4 +1,4 @@
-// Optional raster-only bound when every drawable surface or slice is in tissue.
+// Optional raster-only bound for the CT-image-off / CT-tinted tissue path.
 // Never changes a ray/box, a camera or an allocation. Metadata must be from
 // the final classification bytes and accompany their own derived cache entry.
 const bindings = new WeakMap(), recoveredSupport = new WeakMap();
@@ -35,34 +35,17 @@ function exactTexture(tex,P,lanes,linear) {
   meta===P.dist.classSupport&&b.data===tex.image.data&&b.version===tex.version&&
   b.lanes===lanes&&tex.minFilter===linear&&tex.magFilter===linear?meta:null;
 }
-// A visible CT slice can contribute outside tissue when a normal plane
-// (segPlane == 0) is present. The actual dedicated program and exact plane
-// uniforms must guarantee that every queued slice tests its target's tissue.
-export function visibleSlicesInTissue(u,defs) {
- if(!Object.hasOwn(defs,'VRL_SEGCUT')||u.planeCut?.value!==0)return false;
- const planes=u.segPlane?.value,n=u.planeCount?.value,limit=defs.VRL_SEGCUT_LIMIT;
- if(!Number.isInteger(n)||n<1||n>10||planes?.length<n||
-    (!Array.isArray(planes)&&!(planes instanceof Int32Array))||
-    (limit!==undefined&&limit!==n))return false;
- const shared=Object.hasOwn(defs,'VRL_SHARED_INTERVAL'),first=planes[0];
- for(let i=0;i<n;i++){
-  const slot=planes[i];
-  if(!Number.isInteger(slot)||slot<1||slot>4||shared&&slot!==first)return false;
- }
- return !shared||n>=2&&u.segCutMask?.value===(1<<(first-1));
-}
 // Writes a box in local coordinates used by texCoord(). Class support is
 // unioned only over the exact enabled slots of the current ray shader.
 export function ctShadedSupport(P,t,u,defs,linear,out) {
- if(!P?.cls||!P.dist?.classSupport||!t?.combo||!u||!defs||
+ if(!P?.cls||!P.dist?.classSupport||!t?.combo||t.rb?.busy||!u||!defs||
     !Object.hasOwn(defs,'VRL_NO_GENERAL')||!Object.hasOwn(defs,'VRL_OPAQUE')||
     Object.hasOwn(defs,'VRL_PART')||Object.hasOwn(defs,'VRL_CLSBOX')||Object.hasOwn(defs,'VRL_NO_EVENTS')||
     P.edit?.active||P.edit?.data||P.edit?.maskOnly||
     u.editMask?.value||u.editMaskOnly?.value||u.bakeCut?.value||u.limOn?.value||
     u.diag?.value!==0||u.useCls?.value!==1||u.distInCls?.value!==1||
+    !(u.ctShade?.value>0.5)||u.sliceSegOnly?.value!==1||
     !(u.sliceOpacity?.value>0)||!(u.planeCount?.value>0)||
-    !(u.sliceSegOnly?.value===1&&u.ctShade?.value>0.5||
-      u.sliceSegOnly?.value===0&&visibleSlicesInTissue(u,defs))||
     u.clsTex?.value!==t.combo)return false;
  const meta=exactTexture(t.combo,P,4,linear);
  if(!meta)return false;
