@@ -1,0 +1,85 @@
+{
+  "viewer": [
+    [
+      "      if(key!==scS.want){scS.want=key;scS.t0=performance.now();scS.mgr.request(other);partLogEv('segCutField','start slot='+slot+' others='+other+' kids='+(scS.mgr.kids?1:0)+' dims='+t.dims.join('x'))}\n      const r=scS.mgr.tick();",
+      "      // Same child grid, anchor and exact visibility key: the published\n      // bytes never changed while another field was being built/uploaded.\n      const childResident=!!(kids&&scS.tex&&scS.texKey===key);\n      if(key!==scS.want){\n       scS.want=key;\n       if(childResident){\n        const superseded=scS.upTex,oldKey=scS.upKey;\n        scS.upTex=null;scS.upKey='';scS.upSource=null;\n        if(oldKey)uploadQueue.drop(k=>k===oldKey);\n        if(superseded&&superseded!==scS.tex)superseded.dispose();\n       }else{\n        scS.t0=performance.now();scS.mgr.request(other);\n        partLogEv('segCutField','start slot='+slot+' others='+other+' kids='+(scS.mgr.kids?1:0)+' dims='+t.dims.join('x'));\n       }\n      }\n      // An obsolete worker result may arrive while the old exact field is\n      // live. A later request clears it; do not stage it for the current key.\n      const r=childResident?null:scS.mgr.tick();"
+    ],
+    [
+      "      if(st==='error')why=ja?'使えません（場の作成に失敗）':'failed to build the field';",
+      "      if(st==='error'&&!childResident)why=ja?'使えません（場の作成に失敗）':'failed to build the field';"
+    ]
+  ],
+  "launcher": [
+    [
+      "export function createEventLauncher(",
+      "// One phase at a time. Only read/copy/cache report actual completed\n// items; the other worker/GPU stages (often 0/1 sentinels) are indeterminate.\nconst LOAD_PHASES={\n  opening:['練習データを読み込み中','Opening practice data'],settling:['データを反映中','Applying practice data'],\n  support:['VR/ARの対応を確認中','Checking VR/AR availability'],module:['VR/ARの機能を読み込み中','Loading VR/AR support'],\n  data:['VR用データを準備中','Preparing the volume for VR'],read:['VR用データを読み込み中','Reading the VR data'],\n  copy:['3D画面からデータを転送中','Copying the 3D data'],cache:['保存済みVRデータを読み込み中','Reading the saved VR data'],\n  half:['軽量版のデータを作成中','Building the reduced volume'],mask:['加工マスクを準備中','Preparing the masks'],\n  cls:['描画の判定用データを準備中','Preparing classification data'],dist:['断面の描画用データを準備中','Preparing distance data'],\n  gpu:['GPUへの転送・描画を準備中','Preparing GPU upload and rendering']\n};\nconst KNOWN_COUNT_PHASES=new Set(['read','copy','cache']);\nfunction eventLoadProgress({phase,done,total}){\n  if(!Object.hasOwn(LOAD_PHASES,phase)) phase='data';\n  if(KNOWN_COUNT_PHASES.has(phase)&&Number.isFinite(done)&&Number.isFinite(total)&&total>0){\n    return{phase,done:Math.min(total,Math.max(0,done)),total};\n  }\n  return{phase,done:0,total:0};\n}\n\nexport function createEventLauncher("
+    ],
+    [
+      "  let on = false, bar = null, statusEl = null, launcher = null, cardsEl = null;",
+      "  let on = false, bar = null, statusEl = null, progressEl = null, launcher = null, cardsEl = null, loadDetail = null;"
+    ],
+    [
+      "  function render() {\n    if (!on) return;",
+      "  function paintProgress(state){\n    if(!statusEl||!progressEl) return;\n    statusEl.dataset.state=state;\n    const active=state==='loading'||state==='preparing';\n    progressEl.hidden=!active;\n    if(!active){\n      progressEl.removeAttribute('value');\n      if(state){statusEl.dataset.i18n=EVENT_STATUS_KEYS[state];statusEl.textContent=tr(EVENT_STATUS_KEYS[state]);}\n      else{delete statusEl.dataset.i18n;statusEl.textContent='';}\n      return;\n    }\n    const p=loadDetail||{phase:state==='loading'?'opening':'data',done:0,total:0};\n    const label=LOAD_PHASES[p.phase][doc.documentElement.lang==='en'?1:0]+(p.total?' '+p.done+' / '+p.total:'');\n    delete statusEl.dataset.i18n;\n    if(statusEl.textContent!==label)statusEl.textContent=label;\n    if(p.total){progressEl.max=p.total;progressEl.value=p.done;}\n    else{progressEl.removeAttribute('max');progressEl.removeAttribute('value');}\n  }\n  function render() {\n    if (!on) return;"
+    ],
+    [
+      "    if (statusEl) {\n      statusEl.dataset.state = state;\n      if (state) { statusEl.dataset.i18n = EVENT_STATUS_KEYS[state]; statusEl.textContent = tr(EVENT_STATUS_KEYS[state]); }\n      else { delete statusEl.dataset.i18n; statusEl.textContent = ''; }\n    }",
+      "    paintProgress(state);"
+    ],
+    [
+      "  function setPhase(p) { phase = p; render(); announce(); }",
+      "  function setPhase(p) { if(phase!==p)loadDetail=null; phase = p; render(); announce(); }"
+    ],
+    [
+      "  async function prepareVr(stale = () => false) { //",
+      "  async function prepareVr(stale, report) { //"
+    ],
+    [
+      "    for (let t = 0; g.__vrlXrChecked !== true && t < XR_CHECK_MS; t += 200) await wait(200);",
+      "    report({phase:'support'});\n    for (let t = 0; g.__vrlXrChecked !== true && t < XR_CHECK_MS; t += 200) await wait(200);"
+    ],
+    [
+      "    return inflight.run('vr', async () => {\n      const m = vrMod = await vrOnce();",
+      "    return inflight.run('vr', async () => {\n      report({phase:'module'});\n      const m = vrMod = await vrOnce();"
+    ],
+    [
+      "      const P = await m.prepareVrData(() => {});",
+      "      report({phase:'data'});\n      const P = await m.prepareVrData(report);"
+    ],
+    [
+      "      await m.prepareVrGpuOnce(P, 'vr');",
+      "      report({phase:'gpu'});\n      await m.prepareVrGpuOnce(P, 'vr');"
+    ],
+    [
+      "    const my = ++token;\n    chooseEventLevel",
+      "    const my = ++token;\n    let lastReport=-Infinity;\n    const report=raw=>{\n      if(my!==token||!on||(phase!=='loading'&&phase!=='preparing')) return;\n      const p=eventLoadProgress(raw),now=performance.now();\n      const update=p.phase!==loadDetail?.phase||p.total!==loadDetail?.total||p.done<p.total&&p.done<(loadDetail?.done??0)||\n        (p.total>0&&p.done===p.total&&loadDetail?.done!==p.done)||now-lastReport>=125;\n      loadDetail=p;\n      if(update){lastReport=now;paintProgress(phase);}\n    };\n    chooseEventLevel"
+    ],
+    [
+      "        open: () => ev.detail.done, settle: () => settlePage(g),",
+      "        open: () => ev.detail.done, settle: () => { report({phase:'settling'}); return settlePage(g); },"
+    ],
+    [
+      "prepareVr(() => my !== token)",
+      "prepareVr(() => my !== token, report)"
+    ],
+    [
+      "    bar.append(statusEl); topbar.after(bar);",
+      "    progressEl=el('progress','event-load-progress');progressEl.setAttribute('aria-labelledby',statusEl.id);progressEl.hidden=true;\n    Object.assign(progressEl.style,{width:'clamp(64px,16vw,160px)',height:'12px',accentColor:'#63a4ff',pointerEvents:'none'});\n    bar.append(statusEl,progressEl); topbar.after(bar);"
+    ],
+    [
+      "    bar?.remove(); launcher?.remove(); bar = statusEl = launcher = cardsEl = null;",
+      "    bar?.remove(); launcher?.remove(); bar = statusEl = progressEl = launcher = cardsEl = loadDetail = null;"
+    ]
+  ],
+  "bases": [
+    "afb4894c1225f41f8475f323e8ff16b28b73dc62",
+    "b4d023cea6d10134342cc7ee56cb8e81f34ea8fb",
+    "d9ccdcc4acdb55633510315d66023df0306fdfd1",
+    "57c2e0aec57d2437c9be8d945eee2cbd92499a7a",
+    "209a6efa48b98b1b00ab6a0a71eea479bc3614e7"
+  ],
+  "previous": {
+    "nav": "8e2d632c6be2054bd19377077a27d546c6e8b321",
+    "old": "46c5e412b933d839b9d1b5ef908717c9d01f286b"
+  }
+}
