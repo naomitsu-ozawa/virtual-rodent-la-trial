@@ -1,0 +1,83 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1269.js",
+   "dst": "vr-view-compare-1270.js",
+   "old": "87c2b8e04bca040302c8c9fe27f8cf9e14bdb7f7",
+   "new": "275d2a87f8c6bb1aa74e4f24d20a4c1be2ac071d",
+   "edits": [
+    [
+     51,
+     53,
+     "import { createSegCutField } from './vr-segcut-field-compare-1270.js?v=compare-1270'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1270.js?v=compare-1270';\n"
+    ],
+    [
+     2425,
+     2425,
+     "  bool deferredOutside=false;float outsideHU=0.0;\n"
+    ],
+    [
+     2584,
+     2585,
+     "     float f1=segValue(idx);\n#if defined(VRL_SEGCUT) && defined(VRL_ORDERED_CUT)\n     // Keep the original HU and sample lattice. The maximum outside value\n     // is only consumed when the next hit can use the secant search.\n     if(deferredOutside&&refine==1&&((editMask>>idx)&1)==0&&prevValid){\n      float huHere=gHu;gHu=outsideHU;prevF=maxSegValue();gHu=huHere;\n     }\n#endif\n     bool iso=refine==1&&((editMask>>idx)&1)==0&&prevValid&&prevF<0.0;\n"
+    ],
+    [
+     2639,
+     2639,
+     "#if defined(VRL_SEGCUT) && defined(VRL_ORDERED_CUT)\n       deferredOutside=false;\n#endif\n"
+    ],
+    [
+     2671,
+     2672,
+     "   prevValid=true;\n#if defined(VRL_SEGCUT) && defined(VRL_ORDERED_CUT)\n   deferredOutside=useCls<=0&&idx<0;\n   if(deferredOutside)outsideHU=gHu;\n   else\n#endif\n   prevF=idx>=0?curF:maxSegValue();\n"
+    ],
+    [
+     2825,
+     2826,
+     "const savedBodyGrid = value => value===0||value==='0' ? 0 : DEFAULTS.data; // only a valid explicit 512 body selection\nfunction loadSettings(){try{const n=localStorage.getItem(SETTINGS_KEY),o=n==null&&OLD_KEYS.map(k=>localStorage.getItem(k)).find(Boolean);const st=JSON.parse(n||o||'{}'),v={...DEFAULTS,...st,...(o?{sliceOpacity:DEFAULTS.sliceOpacity}:{})};v.data=savedBodyGrid(v.data);v.dv=st.dv|0;v.wheel=normalizeWheelItems(v.wheel);const m=migrateWheelSectionFlip(v);v.wheel=m.wheel;v.wheelMig=m.wheelMig;const dm=migrateStartValues(v);if(m.changed||dm)saveSettings(v);return v}catch{return{...DEFAULTS,wheel:[...DEFAULT_WHEEL]}}}\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-combo-rebuild-compare-1269.js",
+   "dst": "vr-combo-rebuild-compare-1270.js",
+   "old": "d59347702acaec2c8c8479c40ccc4200f51889ff",
+   "new": "ebcabc15135ba92c57429fbf4ed1677c3d3f35a2",
+   "edits": [
+    [
+     23,
+     24,
+     "import { sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1270.js?v=compare-1270'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-segcut-field-compare-1269.js",
+   "dst": "vr-segcut-field-compare-1270.js",
+   "old": "28504965fb61f85a1f46ea63a969ff8f11525461",
+   "new": "134581a17fbfd60ee2535dd6f0d0dc0b3006fdc9",
+   "edits": [
+    [
+     81,
+     82,
+     "  let input = 0, resend = false, recoverUsed = 0, inflightMask = 0, inflightFinal = false;\n"
+    ],
+    [
+     119,
+     120,
+     "      if (!job || m.id !== job.id) {\n        // A superseded job cannot publish a result, but an exhausted,\n        // known input failure still belongs to its original visibility.\n        if (inflightFinal && m.t === 'scerror' &&\n            (m.cutInputIncomplete === true || m.sharedInvalid === true)) {\n          failedMasks |= 1 << inflightMask;\n          resend = true;\n          if (job?.mask === inflightMask) fail(true);\n          else if (job) state = 'feeding';\n        }\n        return;\n      }\n"
+    ],
+    [
+     171,
+     172,
+     "      if (done && post({ t: 'scbuild', input, id: job.id, resident: job.resident, kids: kidStride > 0, chans: maskChans(job.mask) })) { state = 'building'; job.posted = true; inflight = job.id; inflightMask = job.mask; inflightFinal = !!(recoverUsed & (1 << inflightMask)); }\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "c7f4d9bc76a8d8703a9f047b4649e89b600e0c31",
+ "app": "369dc6e7fa7831be884fa3c2de7f67a297c630ff",
+ "oldHtml": "a4860890fde9a3007a6388e1a7d2158ebcabf631",
+ "html": "1f113f49ca1dca9ac123f75872c2c01ff29b5767",
+ "badge": "1270：意図しない高精細描画を防ぎ、断面の再試行を制限"
+}
