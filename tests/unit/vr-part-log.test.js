@@ -79,7 +79,7 @@ describe('vr-part-log.js: the added numbers (the program copy of a part, the tar
   it('vr-view.js gives them, and logs the breakdown of a set and the time of a comparison', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
     expect(src).toContain('par:parallelCompile(renderer),clsBox:!!clsBoxFragment(),box:!!gpuBox');
-    expect(src).toContain('hz:targetRate(),auto:!VRES[settings.vres],compSkip:compSkips});compSkips=0;');
+    expect(src).toContain('hz:targetRate(),auto:!VRES[settings.vres],compSkip:compSkips,sc:scDiag()});compSkips=0;');
     expect(src).toContain('if(cov){q.mesh.visible=false;compSkips++}');
     expect(src).toContain('if(pair&&pair.on&&pair.mesh.parent&&!pair.comp.visible)compSkips++;');
     expect(src).toContain("q.nFl=nx?nx.fl:''");
@@ -149,7 +149,7 @@ describe('vr-view.js: the wiring of the part log (a WebXR file: checked on its s
     expect(src).toContain("from './vr-part-log.js?v=");
   });
   it('a row is added once a second (a string only: no pixel read in the log code) and never throws', () => {
-    const loop = sec('renderer.setAnimationLoop(xrTs=>{', ' const cleanup=()=>{');
+    const loop = sec('renderer.xr.setAnimationLoop(xrTs=>{', ' const cleanup=()=>{');
     const second = loop.slice(loop.indexOf('if(now-fpsAt>=1000){'));
     expect(second).toContain('partLogRow({fps,vol:avg(\'vol\')');
     expect(second.indexOf('partLogRow(')).toBeLessThan(second.indexOf('for(const k in sums)'));
@@ -227,5 +227,13 @@ describe('P5 / N0: the cores, the long tasks, what is left out of the drawing, a
     expect(src).toContain('const occTexture=(pf,o0)=>{const o=o0||partOccOf(pf),');
     expect(src).toContain('q.otex=occTexture(pf,set.occ?.[i]);');
     expect(src).toContain('q.pf=pf;q.pfE=null;');
+  });
+});
+
+describe('the sections with a target in the row (sc)', () => {
+  it('formatRow appends sc=[...] only when given (the drawing path of that second; vol= is its GPU time)', () => {
+    const base = { fps: 72, vol: 3.1, main: 2, js: 1, eff: 1, per: 1, data: 256, step: 2, timer: true, menu: false, parts: [], bodyBound: false, bodyReady: false, bytes: 0 };
+    expect(formatRow(1000, base)).not.toContain(' sc=');
+    expect(formatRow(1000, { ...base, sc: 'on prog=CN2M limit=2 multi=1\nx' })).toMatch(/ sc=\[on prog=CN2M limit=2 multi=1 x\]$/);
   });
 });

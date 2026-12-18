@@ -103,7 +103,7 @@ describe('the menu / help boards: a board covered by the tissue is not hit', () 
     expect(has(bh, 'if(o.menu||o.help||o.hist||o.ev){const tv=volumeHit(c)?.distance;if(!boardVisible(o.menu,tv))o.menu=null;if(!boardVisible(o.help,tv))o.help=null;if(!boardVisible(o.hist,tv))o.hist=null;if(!boardVisible(o.ev,tv))o.ev=null}')).toBe(true);
     expect(bh.indexOf('boardVisible(o.menu')).toBeLessThan(bh.indexOf('let bd=Infinity')); // before the nearest board is chosen
     expect(bh).not.toMatch(/boardVisible\(o\.(wheel|pwheel)/);
-    expect(has(src, 'new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false}));let widgets=[]')).toBe(true);
+    expect(has(src, 'new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false}));')).toBe(true);
   });
 });
 
@@ -137,7 +137,7 @@ describe('collateral: what lies inside the volume stays visible (source checks)'
     expect(has(src, "new THREE.LineBasicMaterial({color,transparent:true,depthTest:false,depthWrite:false}),h=0.12")).toBe(true);
     expect(has(src, 'frameLine.renderOrder=2')).toBe(true); expect(has(src, 'arrow.renderOrder=2')).toBe(true); expect(has(src, 'glow.renderOrder=3')).toBe(true);
     expect(src).toMatch(/MeshBasicMaterial\(\{color:0xffffff,transparent:true,opacity:0\.95,side:THREE\.DoubleSide,depthTest:false,depthWrite:false/);
-    expect(has(src, 'new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false}));let widgets=[]')).toBe(true); // the boards: a board BEHIND the volume must stay covered by it
+    expect(has(src, 'new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false}));')).toBe(true); // the boards: a board BEHIND the volume must stay covered by it
     expect(has(src, "{const top=!!rh||res.kind==='point'||res.kind==='mlabel'||res.kind==='section'||!!bd.hu;ray.renderOrder=dot.renderOrder=bd.hu?11:top?8:0;")).toBe(true); // the laser ends on a point / label / frame inside the volume: drawn on top
   });
   it('the cursors and rings already have no depth test (the scale tag is depth tested only with the GPU occlusion: see vr-real-scale-occlusion.test.js; the point markers do, only with the GPU occlusion: see vr-point-markers.test.js)', () => {

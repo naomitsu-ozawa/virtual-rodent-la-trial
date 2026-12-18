@@ -260,7 +260,7 @@ describe('vr-view.js wiring (static)', () => {
   const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
   it('imports the module, feeds it the XR frame time, opens it from 詳細 and unwinds it on cleanup', () => {
     expect(src).toMatch(/from '\.\/vr-self-check\.js\?v=/);
-    expect(src).toMatch(/renderer\.setAnimationLoop\(xrTs=>\{\s*selfCheck\.tick\(xrTs\)/);
+    expect(src).toMatch(/renderer\.xr\.setAnimationLoop\(xrTs=>\{\s*if\(frameFault\)return;\s*selfCheck\.tick\(xrTs\)/);
     expect(src).toMatch(/zoom:\(\(\)=>\{let sv=null;/); expect(src).toContain('scaleLimits(lm())'); // the zoom hook (measurement only: it sets and restores holder scale / position)
     expect(src).toContain('selfCheckTexts(ja)'); expect(src).toContain('SC.button'); expect(src).toContain('ui.tab===8');
     expect(src).toMatch(/renderer\.setAnimationLoop\(null\);(if\(probeReq\)\{[^}]*\})?selfCheck\.dispose\(\)/); // a pending probe resolves first

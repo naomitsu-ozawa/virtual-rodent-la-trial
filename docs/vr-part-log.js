@@ -13,6 +13,8 @@
 //                                        flavour (only when one is drawn): the ordinary program's copy, b = VRL_CLSBOX (box-sized texture), h = VRL_NOHIDE, hb = both
 // a row may end with hz=<the target frame rate> auto=<the auto resolution on: 1> compSkip=<composites left out since the last row> (only when the caller gives them)
 // and lt=<long tasks of the page since the last row: count/ms> n0=<what the diagnostic leaves out of the drawing: body, u<id>, or ->
+// and, while a section has a target, sc=[on prog=<the VRL_SEGCUT program's key> limit= shared= multi= chans=<slots read with a field> field=exact|older|none-preparing|none-failed|none [prep=<seconds without a field so far, while none-preparing>] [multiCap=1: a large grid with a child index, one field only] safe=<slot bits of the safe
+// channels> skip=<creep skip bound> kids= planes= targets=<preset keys, c:<child key>>] (or [off why=<the 断面 tab's line>]): the drawing path of that second; vol= is its GPU time (the timer query, ms a frame)
 
 export const PART_LOG_MAX_ROWS = 600;
 export const PART_LOG_MAX_EVENTS = 5000; // a session makes 500-600 events; ~142 bytes each (measured); the worst case is ~0.9 MB
@@ -54,7 +56,43 @@ export function formatRow(tMs, row) {
     + ' gpuTimer=' + bit(r.timer) + ' menu=' + bit(r.menu) + ' parts=' + ps.length + ' [' + ps.map(partText).join(' ') + ']'
     + ' bodyBound=' + bit(r.bodyBound) + ' bodyReady=' + bit(r.bodyReady) + ' partBytes=' + Math.max(0, Math.round(+r.bytes || 0))
     + (r.hz != null ? ' hz=' + num(r.hz, 0) : '') + (r.auto != null ? ' auto=' + bit(r.auto) : '') + (r.compSkip != null ? ' compSkip=' + Math.max(0, Math.round(+r.compSkip || 0)) : '')
-    + (r.lt != null ? ' lt=' + clean(r.lt) : '') + (r.n0 != null ? ' n0=' + clean(r.n0) : '');
+    + (r.lt != null ? ' lt=' + clean(r.lt) : '') + (r.n0 != null ? ' n0=' + clean(r.n0) : '')
+    + (r.timing ? ' ' + clean(r.timing) : '')
+    + (r.sc ? ' sc=[' + clean(r.sc) + ']' : '');
+}
+
+// Observes the material and resolution actually drawn, not requested settings.
+// Submit ms is wall time around renderer calls, NOT GPU time (no GPU readback or sync).
+export function createDrawDiagnostics() {
+  let previous=null, path=0, fov=0, prog=0, scale=0, renders=0, min=1, max=0;
+  let mainSum=0, mainN=0, mainMax=0, volSum=0, volN=0, volMax=0;
+  return {
+    draw(low, peripheral, f, key, cut) {
+      if (previous) {
+        if (low!==previous.low) path++;
+        if (peripheral!==previous.peripheral) fov++;
+        if (key!==previous.key||cut!==previous.cut) prog++;
+        if (Math.abs(f-previous.f)>1e-6) scale++;
+        previous.low=low;previous.peripheral=peripheral;previous.f=f;previous.key=key;previous.cut=cut;
+      } else previous={low,peripheral,f,key,cut};
+      renders++;min=Math.min(min,f);max=Math.max(max,f);
+    },
+    submit(kind, ms) {
+      if (!Number.isFinite(ms)||ms<0) return;
+      if (kind==='main') { mainSum+=ms;mainN++;mainMax=Math.max(mainMax,ms); }
+      else if (kind==='vol') { volSum+=ms;volN++;volMax=Math.max(volMax,ms); }
+    },
+    take() {
+      const metric=(sum,n,peak)=>n?(sum/n).toFixed(2)+'/'+peak.toFixed(2):'-';
+      const actual=previous&&renders?(previous.low?'offscreen':'direct')+':'+previous.key+':'+previous.cut:'-';
+      const field='draw='+actual+' drawCh='+[path,fov,prog,scale].join('/')+
+        ' drawScale='+(renders?min.toFixed(3)+'/'+max.toFixed(3):'-')+
+        ' submitMain='+metric(mainSum,mainN,mainMax)+' submitVol='+metric(volSum,volN,volMax);
+      path=fov=prog=scale=renders=0;min=1;max=0;
+      mainSum=mainN=mainMax=volSum=volN=volMax=0;
+      return field;
+    },
+  };
 }
 
 export function formatEvent(tMs, name, detail) {

@@ -232,7 +232,7 @@ describe('the quick / point ring are world-fixed and focus follows the laser (st
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
     expect(src).toContain('const WHEEL_FRONT_M=0.20');
-    const upd = src.slice(src.indexOf('const updateRings='), src.indexOf('const rates='));
+    const upd = src.slice(src.indexOf('const updateRings='), src.indexOf('const rates=', src.indexOf('const updateRings=')));
     expect(upd).not.toContain('placeAt'); // nothing moves the rings every frame any more
     expect(src.slice(src.indexOf('const openWheel='), src.indexOf('const openWheel=') + 500)).toContain('wheel.placeAt');
     expect(upd).toContain('laserLit(c,bd?.wheel)'); expect(upd).toContain('laserLit(c,bd?.pwheel)');
