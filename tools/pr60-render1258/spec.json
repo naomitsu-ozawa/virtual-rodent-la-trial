@@ -1,0 +1,28 @@
+{
+ "view": "6887810f2e58f8980dc868c26b168fbae559a46f",
+ "app": "5e2652d55ac71cfd54092c11e46fbf7a8ac026d5",
+ "html": "<!doctype html>\n<html lang=\"ja\" data-vrl-preview-edition=\"compare-1258\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\" />\n    <meta name=\"theme-color\" content=\"#0b0d0f\" />\n    <meta http-equiv=\"Cache-Control\" content=\"no-cache, no-store, must-revalidate\" />\n    <meta http-equiv=\"Pragma\" content=\"no-cache\" />\n    <meta http-equiv=\"Expires\" content=\"0\" />\n    <meta name=\"apple-mobile-web-app-capable\" content=\"yes\" />\n    <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\" />\n    <title>Virtual Rodent Lab — DICOM WebGPU Viewer</title>\n    <script>try{var t=localStorage.getItem('vrl-theme');t=({'light-cool':'light-gray','dark-navy':'dark-gray'})[t]||t;if(!/^(light|dark)-[a-z]+$/.test(t||''))t=matchMedia('(prefers-color-scheme: light)').matches?'light-standard':'dark-standard';document.documentElement.dataset.theme=t;document.documentElement.dataset.themeMode=t.indexOf('light')===0?'light':'dark'}catch(e){}</script>\n    <link rel=\"stylesheet\" href=\"./themes.css?v=20261215-build9022\" />\n    <link rel=\"stylesheet\" href=\"./style.css?v=20261215-build9022\" />\n  </head>\n  <body>\n    <div id=\"app\"></div>\n    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1258：専用断面の転送をフレームが安定してから進める修正候補です。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1258.js?v=compare-1258\"></script>\n  </body>\n</html>",
+ "htmlHash": "a27720ecf4a416704cc583193089e91d7f280e8a",
+ "edits": [
+  [
+   3037,
+   3037,
+   "// Dedicated cut uploads must be governed by recent delivered frames, not\n// averages that can hide stalls. This tracker is local to one XR session.\nfunction createSectionCadence(){\n const samples=new Float64Array(8);\n let last=NaN,at=0,count=0,ageLimit=-1;\n function reset(){last=NaN;at=0;count=0;ageLimit=-1}\n return {\n  reset,\n  observe(now,valid){\n   if(!valid||!Number.isFinite(now)){reset();return}\n   const dt=now-last;\n   last=now;ageLimit=-1;\n   // Keep this callback only as a fresh reference, never as a qualifying interval.\n   if(!(dt>0&&dt<=42)){at=0;count=0;return}\n   samples[at]=dt;at=(at+1)&7;if(count<samples.length)count++;\n  },\n  allow(now){\n   const age=now-last;\n   if(count!==samples.length||!(age>=0&&age<=8))return false;\n   if(ageLimit<0){\n    let min=Infinity,max=0,sum=0;\n    for(const dt of samples){min=Math.min(min,dt);max=Math.max(max,dt);sum+=dt}\n    ageLimit=max-min<=Math.max(2.5,min*.25)?Math.min(8,sum/samples.length*.55):0;\n   }\n   return ageLimit>0&&age<=ageLimit;\n  }\n };\n}\n"
+  ],
+  [
+   4315,
+   4316,
+   " const sectionCadence=createSectionCadence();\n const partCutVis=()=>{sectionCadence.reset();invalidateZoomWarning();partResetHeldTrack();if(document.visibilityState==='hidden'||session?.visibilityState==='hidden')partCutEnd()};\n"
+  ],
+  [
+   6798,
+   6798,
+   "  sectionCadence.observe(vrSaveGate.frame.last,hasViewerPose&&document.visibilityState!=='hidden'&&session.visibilityState==='visible');\n"
+  ],
+  [
+   8124,
+   8134,
+   "   return !gl.isContextLost()&&sectionCadence.allow(performance.now());\n"
+  ]
+ ]
+}
