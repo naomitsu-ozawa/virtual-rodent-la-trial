@@ -105,6 +105,7 @@ jobs:
             node tools/pr60-render1257/emit.mjs "$site"
             node tools/pr60-render1258/emit.mjs "$site"
             node tools/pr60-render1260/emit.mjs "$site"
+            node tools/pr60-render1261/emit.mjs "$site"
             node tools/pr60-version-selector/emit.mjs "$site"
           fi
           du -sh "$site"
