@@ -1,0 +1,129 @@
+{
+ "comparison": 1280,
+ "badge": "1280：VR開始前の子セグメント転送を確認する比較版（Quest未確認）",
+ "pinnedDeps": {
+  "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65",
+  "vr-volume-prep-compare-1279.js": "882ebde88b59ed55bbef35c234d7c825632b17e9"
+ },
+ "sources": [
+  {
+   "src": "vr-view-compare-1279.js",
+   "dst": "vr-view-compare-1280.js",
+   "old": "3e40e9bcd05c36b659043b539228171494392450",
+   "new": "69fdbb2128a0dead0405d846c1a990b01718ffcb",
+   "edits": [
+    [
+     46,
+     47,
+     "import { makeChildPrefixGate, recoverChildPrefixIdle } from './vr-child-prefix-compare-1279.js?v=compare-1279';\n"
+    ],
+    [
+     3960,
+     3960,
+     "// A signalled fence alone says nothing about silent upload errors. This\n// optional check belongs only to the private, never-yet-drawn page renderer.\n// Earlier/unrelated context errors simply decline the receipt.\nfunction warmChildUploadReceipt(renderer,gl,child){\n try{\n  const props=renderer.properties;\n  if(!child||!props?.has?.(child)||renderer.getContext()!==gl||\n     typeof gl.NO_ERROR!=='number'||typeof gl.getError!=='function'||gl.isContextLost())return null;\n  const r=props.get(child),handle=r?.__webglTexture;\n  if(!handle||r.__version!==child.version||gl.getError()!==gl.NO_ERROR||gl.isContextLost())return null;\n  return {renderer,gl,props,child,handle,version:child.version,source:child.source,\n          sourceVersion:child.source?.version,data:child.image?.data};\n }catch{return null}\n}\nfunction warmChildStorageMatches(proof,renderer,gl,child){\n if(!proof||!child||proof.child!==child||proof.renderer!==renderer||proof.gl!==gl||proof.props!==renderer.properties||\n    proof.version!==child.version||proof.source!==child.source||proof.sourceVersion!==child.source?.version||\n    proof.data!==child.image?.data||!proof.props?.has?.(child))return false;\n const r=proof.props.get(child);\n return r?.__webglTexture===proof.handle&&r.__version===proof.version;\n}\n"
+    ],
+    [
+     3990,
+     3991,
+     "  for(const x of [full.v,full.b,half?.v,half?.b,t.combo,t.cls4,assets.edit,assets.region].filter(Boolean))renderer.initTexture(x);\n"
+    ],
+    [
+     4035,
+     4035,
+     "  // Warm shaders above bind only dummy child textures. Submit the real\n  // child last, after any shader diagnostics that might consume GL errors.\n  // This renderer is private until prepare returns; the only intervening\n  // commands before the optional read are the existing fence and its wait.\n  if(assets.child){const at=performance.now();renderer.initTexture(assets.child);times.upload+=performance.now()-at}\n"
+    ],
+    [
+     4037,
+     4038,
+     "   while(performance.now()<until){const r=gl.clientWaitSync(fence,0,0);if(r===gl.ALREADY_SIGNALED||r===gl.CONDITION_SATISFIED){if(gen===prepareGen&&!running)assets.childPrefixReceipt=warmChildUploadReceipt(renderer,gl,assets.child);break}if(r===gl.WAIT_FAILED)break;await new Promise(res=>setTimeout(res,5))}gl.deleteSync(fence)}\n"
+    ],
+    [
+     8692,
+     8693,
+     "  let sessionChildPrefixRecovery=null,activeChildPrefixReceipt=null;\n"
+    ],
+    [
+     8695,
+     8696,
+     "   childPrefixGate.invalidate();activeChildPrefixReceipt=null;\n"
+    ],
+    [
+     8698,
+     8699,
+     "  const bindChildPrefix=proof=>{\n"
+    ],
+    [
+     8700,
+     8701,
+     "   if(!P?.child||renderer.getContext()!==gl||gl.isContextLost()||!warmChildStorageMatches(proof,renderer,gl,childTex))return;\n   activeChildPrefixReceipt=proof;\n"
+    ],
+    [
+     8706,
+     8707,
+     "    alive:()=>running?.session===session&&P===own&&P.child===g&&childTex===tex&&!gl.isContextLost()&&\n              warmChildStorageMatches(proof,renderer,gl,tex),\n"
+    ],
+    [
+     8747,
+     8748,
+     "     const v=gpuVolumeTarget(),dims=(P0.half||P0.vd).dims,child=v&&items.length?packIndexRg(buildChildIndexOf(items,[v.columns,v.rows,v.slices],dims,{thinKeep:true})):null,Pn={...P0,child},st=getSet(Pn);\n"
+    ],
+    [
+     8762,
+     8763,
+     "     material.uniforms.childTex.value=childTex||dummyEdit;refreshChildLut();\n     // whenDone counts submitted slices, not GPU acceptance. Keep the\n     // stock child bind, but no certificate and no idle scan on this route.\n     bindChildPrefix(null);\n"
+    ],
+    [
+     8804,
+     8805,
+     "   holder.add(mesh);baseStep=vd.step;applyQuality();bindChildPrefix(assets.childPrefixReceipt);placePending=true;\n"
+    ],
+    [
+     8902,
+     8903,
+     "              !diagAn.noRegion&&u.useCls.value>0&&u.distInCls.value>0&&!gl.isContextLost()&&\n              warmChildStorageMatches(activeChildPrefixReceipt,renderer,gl,childTex);\n"
+    ],
+    [
+     9500,
+     9501,
+     "   // Sliced transfer has no private, verified error window. Keep the\n   // normal rendering/async swap and decline only the optional certificate.\n"
+    ],
+    [
+     10823,
+     10824,
+     "  install(P,{full:(gpuOk&&gpu.full)||makeTextures(vd),half:(gpuOk&&gpu.half)||null,edit:(gpuOk&&gpu.edit)||makeEditTexture(P),region:(gpuOk&&gpu.region)||makeRegionTexture(P),child:(gpuOk&&gpu.child)||makeChildTexture(P),childPrefixReceipt:gpuOk?gpu.childPrefixReceipt:null},true);\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1279.js",
+   "dst": "app-compare-1280.js",
+   "old": "795afe174dc247dc25c18c19c2f92a7b94fc991e",
+   "new": "0032880ec509daca7b2a308fc88393180e235da3",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1280.js?v=compare-1280');\n"
+    ]
+   ]
+  },
+  {
+   "src": "1279.html",
+   "dst": "1280.html",
+   "old": "ccd6d28d28ba6b56cbeaabcd4ac5131b407ae856",
+   "new": "015f30afa59d15afa96e4086c931b7c9198951aa",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1280\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1280：VR開始前の子セグメント転送を確認する比較版。転送確認済みの初回のみ断面手前の処理を絞ります。VR中にデータを切り替えた場合や子セグメントを更新した場合は従来描画です。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1280.js?v=compare-1280\"></script>\n"
+    ]
+   ]
+  }
+ ]
+}
