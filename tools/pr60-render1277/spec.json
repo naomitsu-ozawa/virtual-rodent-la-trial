@@ -1,0 +1,27 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1276.js",
+   "dst": "vr-view-compare-1277.js",
+   "old": "d5d702941a9dc9adc89b72aba04225ec7e9c5160",
+   "new": "16764618f18b693502f9944990a72771f4db4a26",
+   "edits": [
+    [
+     9238,
+     9239,
+     "      // Read the latest retry state: setting up a transfer can fail within this frame.\n      const canRetryNow=st==='ready'&&!(scS.upRetryUsed&retryBit);\n      fieldUpdateFailed=(st==='error'||scS.upFailKey===key&&!canRetryNow)&&!resident;\n"
+    ],
+    [
+     9242,
+     9243,
+     "      else if(!(scS.tex&&scS.texKey===scS.want))fieldStatus=ja?(scS.upTex&&scS.upDemand===key&&scS.upSource===scS.src?'準備中：場をGPUへ転送中':st==='feeding'?'準備中：場の入力を送っています '+Math.floor(scS.mgr.fed*10)*10+'%':'準備中：場を作っています'):'preparing the field';\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "60a94fb2ccadcb455f4427398506d06a2f2a2e1e",
+ "app": "98732383d55cd76b46cf426c49f7802c31717b0b",
+ "oldHtml": "293699947844c0398e1ae3da4e71bacd1f1c6b69",
+ "html": "520c07d059bb1f7e55f82c4e818b0fd90a463634",
+ "badge": "1277：断面の再試行・転送中の案内を修正"
+}
