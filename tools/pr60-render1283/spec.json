@@ -1,0 +1,109 @@
+{
+ "comparison": 1283,
+ "badge": "1283：混在断面の空サンプルと第4分類を軽量化（Quest未確認）",
+ "pinnedDeps": {
+  "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65",
+  "vr-volume-prep-compare-1279.js": "882ebde88b59ed55bbef35c234d7c825632b17e9"
+ },
+ "sources": [
+  {
+   "src": "1282.html",
+   "dst": "1283.html",
+   "old": "81f6de05b891abe64c1c20fe280f2a1b4615a5d4",
+   "new": "66ae69eadaeb38b1d77007bf0ca8d503c40ad803",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1283\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1283：混在断面の空のサンプルと第4分類の読み出しを軽くする比較版。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1283.js?v=compare-1283\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1282.js",
+   "dst": "app-compare-1283.js",
+   "old": "9d2017192e0e5bca3212262dcccf3d2a03a120ec",
+   "new": "6a8d4b74098f4f18e00c98f987f596c72ccdbfeb",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1283.js?v=compare-1283');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1282.js",
+   "dst": "vr-view-compare-1283.js",
+   "old": "2f4adbcd9e2f44890dcf4bff9889f132be5573e8",
+   "new": "be613a8e5d931f12200088b9e87dae03b1ece620",
+   "edits": [
+    [
+     1196,
+     1196,
+     "#if defined(VRL_CLS4) && defined(VRL_NO_GENERAL) && !defined(VRL_PART) && !defined(VRL_VISIBLE_CUTS)\n#define VRL_INLINE_CLS4_ELIDE\nbool refineNeedsFourth(int idx,int c){\n return c==3||(idx>0&&clsChan.x==3&&segA[0].w>0.5)||\n             (idx>1&&clsChan.y==3&&segA[1].w>0.5)||\n             (idx>2&&clsChan.z==3&&segA[2].w>0.5);\n}\n#endif\n"
+    ],
+    [
+     1991,
+     1991,
+     "#if defined(VRL_ORDERED_CUT) && defined(VRL_SEGCUT) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_PART)\n   // All events and the stock jump for this step already ran. Empty\n   // means no candidate survived clipping, not a hidden hit. Preserve\n   // the unmasked secant value even when cut tissue is classified.\n   if(idx<0){\n    lastIndex=-1;\n#ifdef VRL_HIDE\n    prevHid=false;\n#endif\n    prevSkip=false;prevValid=true;prevF=max(max(f0,f1),max(f2,f3));\n    previousT=t;t+=step;continue;\n   }\n#endif\n"
+    ],
+    [
+     2043,
+     2043,
+     "#ifdef VRL_INLINE_CLS4_ELIDE\n     bool needFourth=refineNeedsFourth(idx,cIdx);\n#endif\n"
+    ],
+    [
+     2051,
+     2051,
+     "#ifdef VRL_INLINE_CLS4_ELIDE\n      if(needFourth)\n#endif\n"
+    ],
+    [
+     2068,
+     2068,
+     "#ifdef VRL_INLINE_CLS4_ELIDE\n      if(needFourth)\n#endif\n"
+    ],
+    [
+     2449,
+     2449,
+     "#if defined(VRL_ORDERED_CUT) && defined(VRL_SEGCUT) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_PART)\n   // All events and the stock jump for this step already ran. Empty\n   // means no candidate survived clipping, not a hidden hit. Preserve\n   // the unmasked secant value even when cut tissue is classified.\n   if(idx<0){\n    lastIndex=-1;\n#ifdef VRL_HIDE\n    prevHid=false;\n#endif\n    prevSkip=false;prevValid=true;prevF=max(max(f0,f1),max(f2,f3));\n    previousT=t;t+=step;continue;\n   }\n#endif\n"
+    ],
+    [
+     2518,
+     2518,
+     "#ifdef VRL_INLINE_CLS4_ELIDE\n     bool needFourth=refineNeedsFourth(idx,cIdx);\n#endif\n"
+    ],
+    [
+     2536,
+     2536,
+     "#ifdef VRL_INLINE_CLS4_ELIDE\n      if(needFourth)\n#endif\n"
+    ],
+    [
+     2560,
+     2560,
+     "#ifdef VRL_INLINE_CLS4_ELIDE\n      if(needFourth)\n#endif\n"
+    ],
+    [
+     2661,
+     2661,
+     "#ifdef VRL_INLINE_CLS4_ELIDE\n     bool needFourth=refineNeedsFourth(idx,cIdx);\n#endif\n"
+    ],
+    [
+     2679,
+     2679,
+     "#ifdef VRL_INLINE_CLS4_ELIDE\n      if(needFourth)\n#endif\n"
+    ],
+    [
+     2703,
+     2703,
+     "#ifdef VRL_INLINE_CLS4_ELIDE\n      if(needFourth)\n#endif\n"
+    ]
+   ]
+  }
+ ]
+}
