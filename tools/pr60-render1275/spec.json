@@ -1,0 +1,82 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1274.js",
+   "dst": "vr-view-compare-1275.js",
+   "old": "00c77f049ac06618505a9a8a144ceae882298a32",
+   "new": "0333af5ab2418056c9b053d1616a9926c2fbd66a",
+   "edits": [
+    [
+     984,
+     984,
+     "#if defined(VRL_NO_GENERAL) && !defined(VRL_PART) && !defined(VRL_NO_EVENTS) && !defined(VRL_SEGCUT_LIMIT) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_FIXED_CUT_QUEUE)\n#define VRL_ORDERED_RANKS\n// Per-ray ordered crossing records. Rank bitsets keep independent slice\n// and cap cursors, without sorting an additional float array or scanning\n// the plane list after every cap. Four-bit identifiers hold cap planes.\nint qSliceRanks=0,qCapRanks=0,qOrdRanks=0,qDedRanks=0,qActiveRank=-1;\nhighp uvec2 qCapKeys=uvec2(0u);\nint qFirst(int bits){\n if(bits==0)return SECTION_PLANES;\n int n=0;\n if((bits&255)==0){n+=8;bits>>=8;}\n if((bits&15)==0){n+=4;bits>>=4;}\n if((bits&3)==0){n+=2;bits>>=2;}\n return n+((bits&1)==0?1:0);\n}\nint qInsertBit(int bits,int low){return (bits&low)|((bits&~low)<<1);}\nvoid qInsertRank(int rank){\n int low=(1<<rank)-1;\n qSliceRanks=qInsertBit(qSliceRanks,low);qCapRanks=qInsertBit(qCapRanks,low);\n qOrdRanks=qInsertBit(qOrdRanks,low);qDedRanks=qInsertBit(qDedRanks,low);\n if(rank<8){\n  highp uint m=(1u<<uint(rank*4))-1u;\n  qCapKeys.y=(qCapKeys.y<<4u)|(qCapKeys.x>>28u);\n  qCapKeys.x=(qCapKeys.x&m)|((qCapKeys.x&~m)<<4u);\n }else{\n  highp uint m=(1u<<uint((rank-8)*4))-1u;\n  qCapKeys.y=(qCapKeys.y&m)|((qCapKeys.y&~m)<<4u);\n }\n}\nvoid qSetCap(int rank,int plane){\n highp uint offset=uint((rank&7)*4);\n highp uint bits=15u<<offset,p=uint(plane)<<offset;\n if(rank<8)qCapKeys.x=(qCapKeys.x&~bits)|p;\n else qCapKeys.y=(qCapKeys.y&~bits)|p;\n}\nint qCap(int rank){\n highp uint word=rank<8?qCapKeys.x:qCapKeys.y;\n return int((word>>uint((rank&7)*4))&15u);\n}\n#endif\n"
+    ],
+    [
+     1001,
+     1001,
+     "#ifdef VRL_ORDERED_RANKS\n if(qActiveRank>=0)ordinary=(qOrdRanks&(1<<qActiveRank))!=0;\n else\n#endif\n"
+    ],
+    [
+     1027,
+     1027,
+     "#ifdef VRL_ORDERED_RANKS\n  if(qActiveRank>=0)tied=(qDedRanks&(1<<qActiveRank))!=0;\n  else\n#endif\n"
+    ],
+    [
+     1146,
+     1147,
+     "#ifdef VRL_ORDERED_RANKS\n   qActiveRank=next;qSliceRanks&=~(1<<next);next=qFirst(qSliceRanks);\n#else\n   next++;\n#endif\n   lastSlice=sliceAt;\n"
+    ],
+    [
+     1155,
+     1155,
+     "#endif\n#ifdef VRL_ORDERED_RANKS\n   qActiveRank=-1;\n"
+    ],
+    [
+     1234,
+     1234,
+     "#ifdef VRL_ORDERED_RANKS\n  int rank=qFirst(qCapRanks);\n  if(rank<SECTION_PLANES){\n   qCapRanks&=~(1<<rank);cpi=qCap(rank);ct=crossing[cpi];\n  }else{ct=-1.0;cpi=-1;}\n#else\n"
+    ],
+    [
+     1236,
+     1236,
+     "#endif\n"
+    ],
+    [
+     1447,
+     1447,
+     "#ifdef VRL_ORDERED_RANKS\n // Keep the old seed (including ordinary caps and their tie priority).\n // Representatives of slices and caps are distinct on exact signed-zero\n // ties: a slice stores its first eligible depth; a cap decodes its plane.\n float qCapHead=capT>=0.0?capT:sgNT;\n for(int i=0;i<SECTION_PLANES;i++){\n  if(i>=planeCount)break;\n  float cr=crossT[i];\n  int g=segPlane[i];\n  bool cap=capOn!=0&&qCapHead>=0.0&&cr>qCapHead&&cr<=endT&&(segEntering&(1<<i))!=0;\n  bool eligible=false;\n  if(sliceOpacity>0.0){\n   float lo=t,hi=endT;\n   if(g>=1&&g<16){lo=max(lo,sgS[g-1]);hi=min(hi,sgE[g-1]);}\n   else if(g>16)for(int j=0;j<SECTION_PLANES;j++){if(j>=planeCount)break;if(j!=i&&segPlane[j]==g){vec4 pj=cutPlanes[j];float sl=dot(pj.xyz,dir);if(dot(pj.xyz,o)-pj.w+sl*cr<-1e-5*abs(sl)||(abs(sl)<=1e-8&&dot(pj.xyz,o)-pj.w<0.0))lo=1e30;}}\n   eligible=cr>=lo-1e-5&&cr<=hi+1e-5;\n  }\n  // Bounds cover every possible equal-depth member. Invalid/extreme\n  // sentinels are only admitted when the baseline already queued them.\n  if(!eligible&&!cap&&!(sliceOpacity>0.0&&cr>=t-1e-5&&cr<=endT+1e-5))continue;\n  int r=nSlice;\n  while(r>0&&sliceT[r-1]>cr)r--;\n  if(r>0&&sliceT[r-1]==cr)r--;\n  else{\n   for(int j=nSlice;j>r;j--)sliceT[j]=sliceT[j-1];\n   qInsertRank(r);sliceT[r]=cr;nSlice++;\n  }\n  int bit=1<<r;\n  if(g==0)qOrdRanks|=bit;\n  else if(g!=16&&g>0)qDedRanks|=bit;\n  if(eligible&&(qSliceRanks&bit)==0){sliceT[r]=cr;qSliceRanks|=bit;}\n  if(cap&&(qCapRanks&bit)==0){qSetCap(r,i);qCapRanks|=bit;}\n }\n nextSlice=qFirst(qSliceRanks);\n#else\n"
+    ],
+    [
+     1518,
+     1518,
+     "#endif\n"
+    ],
+    [
+     8616,
+     8617,
+     "  const scS={upDemand:'',upStageFrame:-1,upTickFrame:-1,mgr:null,src:null,gen:0,want:'',pendingField:null,seq:0,tex:null,texKey:'',texSource:null,texOthers:0,farFailed:false,upTex:null,upKey:'',upSource:null,upFailKey:'',upRetryKey:'',upRetryAt:0,upRetryUsed:0,t0:0,lastMs:-1,sets:new Map(),ready:null,wasActive:false,cap:-1,skip:null,skipBound:false,mode:''};\n"
+    ],
+    [
+     8879,
+     8880,
+     "  segCutDispose=()=>{scS.ready=null;scS.pendingField=null;scS.mgr?.dispose();scS.mgr=null;scS.src=null;scS.want='';sectionUploadQueue.clear();scS.upTex?.dispose();scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.texSource=null;scS.texOthers=0;scS.upKey='';scS.upSource=null;scS.upFailKey='';scS.upRetryKey='';scS.upRetryAt=0;scS.upRetryUsed=0;disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};\n"
+    ],
+    [
+     8999,
+     9000,
+     "    scS.tex?.dispose();scS.tex=tex;scS.texKey=kk;scS.texSource=source;scS.texOthers=r.mask;\n"
+    ],
+    [
+     9143,
+     9145,
+     "      // Distances are a min across the included slots. A completed\n      // same-source superset is conservative for a smaller visible set.\n      // Keep exact-key checks for uploads, cell proof and skip textures.\n      const othersNow=vis&~(1<<slot)&15;\n      if(scS.tex&&scS.texSource===scS.src&&(scS.texOthers&othersNow)===othersNow)fieldSlot=slot;\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "50f142f0d1f6d3ee96b191a0d8d14efa7292f21d",
+ "app": "fb2d08ec30c19cfa5ef2913eb1277205214846ad",
+ "oldHtml": "b7d173b1bbd64553b49c65c314e83bedb02b289a",
+ "html": "cfb87e6c05fe4f073249ab10fb6f3d13416ae74e",
+ "badge": "1275：複数断面を軽量化し、非表示切り替え中の断面消失を抑制"
+}
