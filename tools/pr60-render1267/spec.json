@@ -1,0 +1,163 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1266.js",
+   "dst": "vr-view-compare-1267.js",
+   "old": "d0190bfed52f02d2deb723eb4c279e0526b86ead",
+   "new": "3585e2061968d6f3b2d77eba47e5a63ae82827d1",
+   "edits": [
+    [
+     51,
+     53,
+     "import { createSegCutField } from './vr-segcut-field-compare-1267.js?v=compare-1267'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1267.js?v=compare-1267';\n"
+    ],
+    [
+     8744,
+     8745,
+     "   // A queued texture for the old visibility cannot be advanced; do\n   // not let it prevent staging the complete result for the current key.\n   const ownUpload=up&&scS.upSource===src&&scS.upDemand===key;\n   if(ownUpload)tickSegCutUpload(key,t);\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-combo-rebuild-compare-1266.js",
+   "dst": "vr-combo-rebuild-compare-1267.js",
+   "old": "585fd4ae2204cde548c1823a2d91c6a200c855a8",
+   "new": "1354e39e4b9c4970e5d5992b228d28199f012abe",
+   "edits": [
+    [
+     23,
+     24,
+     "import { sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1267.js?v=compare-1267'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+    ],
+    [
+     49,
+     50,
+     "      sc = { input: m.input, n: m.n, dims: m.dims, arr: kids ? { kids } : {}, received: Object.create(null), keep: {}, gTag: m.gTag || 0, kidsAt: kids ? m.n : 0 };\n"
+    ],
+    [
+     51,
+     52,
+     "    else if (m.t === 'scslab' && sc && m.input === sc.input) {\n"
+    ],
+    [
+     59,
+     60,
+     "      if (!sc || m.input !== sc.input) {\n        scope.postMessage({ t: 'scerror', input: m.input, id: m.id, cutInputIncomplete: true, message: 'stale section input' });\n        return;\n      }\n      sc.cellId=0; // supersedes a yielding proof for the earlier field\n"
+    ],
+    [
+     63,
+     65,
+     "        if (m.kids && (!sc.arr.kids || sc.kidsAt !== sc.n)) {\n          scope.postMessage({ t: 'scerror', input: m.input, id: m.id, cutInputIncomplete: true, message: 'incomplete child index' });\n"
+    ],
+    [
+     67,
+     69,
+     "        if ((m.kids && sc.received.soft !== sc.n) ||\n"
+    ],
+    [
+     70,
+     71,
+     "          scope.postMessage({ t: 'scerror', input: m.input, id: m.id, cutInputIncomplete: true, message: 'incomplete section inputs' });\n"
+    ],
+    [
+     77,
+     78,
+     "            scope.postMessage({ t: 'scerror', input: m.input, id: m.id, sharedInvalid: true, message: 'incomplete shared distance columns' });\n            return;\n"
+    ],
+    [
+     91,
+     92,
+     "        scope.postMessage({ t: 'scfield', input: m.input, id: m.id, buf: out.buffer, ms: Date.now() - t0, gReady: m.kids ? sc.gTag : 0 }, [out.buffer]);\n"
+    ],
+    [
+     93,
+     94,
+     "      catch (err) { scope.postMessage({ t: 'scerror', input: m.input, id: m.id, message: String(err?.message || err) }); }\n"
+    ],
+    [
+     292,
+     293,
+     "        initCutG(source, grid, stride, off, allowCarry, input) {\n"
+    ],
+    [
+     301,
+     302,
+     "          try { w.postMessage({ t: 'scinit', input, n: nn, dims: cutG.grid, gTag: cutG.tag, carryG: !!carry }); }\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-segcut-field-compare-1266.js",
+   "dst": "vr-segcut-field-compare-1267.js",
+   "old": "864f01146a4763ee3c62f3c70ddb94aa9688f11f",
+   "new": "91b05b909144618e317099ff8464097a93297d64",
+   "edits": [
+    [
+     69,
+     70,
+     "let nextCutJobId = 0, nextCutInputId = 0;\n"
+    ],
+    [
+     81,
+     82,
+     "  let input = 0, resend = false, recoverUsed = 0;\n"
+    ],
+    [
+     85,
+     86,
+     "  const init = (allowCarry) => {\n    input = ++nextCutInputId; // cut source generation, independent of visibility/build ID\n"
+    ],
+    [
+     88,
+     90,
+     "      return post({ t: 'scinit', input, n, dims: Array.from(dims) });\n"
+    ],
+    [
+     91,
+     92,
+     "    const carry = port.initCutG(kidsRg, dims, kidStride, kidOff, allowCarry, input);\n"
+    ],
+    [
+     93,
+     94,
+     ""
+    ],
+    [
+     103,
+     104,
+     "    if (!post({ t: 'scslab', input, name, at, buf: b.buffer }, [b.buffer])) return false;\n"
+    ],
+    [
+     113,
+     114,
+     "      if (!m || m.input !== input || m.id !== inflight) return;\n"
+    ],
+    [
+     121,
+     129,
+     "        if (m.cutInputIncomplete === true) {\n          if (recoverUsed & (1 << job.mask)) { fail(); return; }\n          recoverUsed |= 1 << job.mask; // one delayed exact private re-feed\n"
+    ],
+    [
+     131,
+     131,
+     "        }\n        else if (job.resident && m.sharedInvalid === true) {\n          privateOnly = true; job.resident = false; job.feed = job.privateFeed;\n          job.posted = false; job.id = ++nextCutJobId; state = 'feeding';\n"
+    ],
+    [
+     148,
+     150,
+     "        job.posted = false; job.resident = false; job.feed = job.privateFeed; privateOnly = resend; resend = false; inflight = 0; state = 'feeding';\n        if (!init(!privateOnly)) return null;\n"
+    ],
+    [
+     163,
+     164,
+     "      if (done && post({ t: 'scbuild', input, id: job.id, resident: job.resident, kids: kidStride > 0, chans: maskChans(job.mask) })) { state = 'building'; job.posted = true; inflight = job.id; }\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "9f6f42df2af65aabd21be53cd07bd382c7d52bc9",
+ "app": "3175189e39a1cbbba412f44fd38a9b05b7dab952",
+ "oldHtml": "ca110f8e0b159911e624674374e68ee691a1d4cb",
+ "html": "218606728af0da20f91760c1d330e172a49c81f7",
+ "badge": "1267：転送中の断面切替と入力の再試行を修正"
+}
