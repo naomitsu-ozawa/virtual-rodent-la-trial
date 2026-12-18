@@ -1,0 +1,171 @@
+{
+ "comparison": 1281,
+ "badge": "1281：子セグメント付きデータのVR断面を調整（Quest未確認）",
+ "pinnedDeps": {
+  "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65",
+  "vr-volume-prep-compare-1279.js": "882ebde88b59ed55bbef35c234d7c825632b17e9"
+ },
+ "sources": [
+  {
+   "src": "1280.html",
+   "dst": "1281.html",
+   "old": "015f30afa59d15afa96e4086c931b7c9198951aa",
+   "new": "7c8b5c9ad3dd4544c62597437ef07c3aeb52684d",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1281\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1281：子セグメント付きデータのVR断面を調整した比較版。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1281.js?v=compare-1281\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1280.js",
+   "dst": "app-compare-1281.js",
+   "old": "0032880ec509daca7b2a308fc88393180e235da3",
+   "new": "a3337e44ed6d7849ddca60f8d9c54bb191173a8f",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1281.js?v=compare-1281');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1280.js",
+   "dst": "vr-view-compare-1281.js",
+   "old": "69fdbb2128a0dead0405d846c1a990b01718ffcb",
+   "new": "4ebfa117ce117d8f3fe3ac63f80388e1ff67dc1e",
+   "edits": [
+    [
+     47,
+     48,
+     "import { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep-compare-1281.js?v=compare-1281'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker\n"
+    ],
+    [
+     52,
+     54,
+     "import { createSegCutField } from './vr-segcut-field-compare-1281.js?v=compare-1281'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1281.js?v=compare-1281';\n"
+    ],
+    [
+     3963,
+     3963,
+     "// Three r186 catches 3D upload exceptions and still advances the version.\n // Observe its synchronous logger only during the private renderer's upload;\n // do not intercept WebGL calls, extend across a wait, or swallow its logs.\nfunction submitWarmChildUpload(renderer,child){\n const getLog=THREE.getConsoleFunction,setLog=THREE.setConsoleFunction;\n if(typeof getLog!=='function'||typeof setLog!=='function'||child.onUpdate||child.source?.dataReady!==true){\n  renderer.initTexture(child);return false;\n }\n const prior=getLog();let reported=false,uploaded=false;\n const logging=(level,...args)=>{\n  if(level==='error')reported=true;\n  if(prior)prior(level,...args);else console[level](...args);\n };\n const onUpdate=tex=>{uploaded=tex===child};\n setLog(logging);child.onUpdate=onUpdate;\n try{\n  renderer.initTexture(child);\n  return uploaded&&!reported&&getLog()===logging&&child.onUpdate===onUpdate;\n }finally{\n  if(getLog()===logging)setLog(prior);\n  if(child.onUpdate===onUpdate)child.onUpdate=null;\n }\n}\n"
+    ],
+    [
+     4060,
+     4061,
+     "  let childUploadSubmitted=false;\n  if(assets.child){const at=performance.now();childUploadSubmitted=submitWarmChildUpload(renderer,assets.child);times.upload+=performance.now()-at}\n"
+    ],
+    [
+     4063,
+     4064,
+     "   while(performance.now()<until){const r=gl.clientWaitSync(fence,0,0);if(r===gl.ALREADY_SIGNALED||r===gl.CONDITION_SATISFIED){if(childUploadSubmitted&&gen===prepareGen&&!running)assets.childPrefixReceipt=warmChildUploadReceipt(renderer,gl,assets.child);break}if(r===gl.WAIT_FAILED)break;await new Promise(res=>setTimeout(res,5))}gl.deleteSync(fence)}\n"
+    ],
+    [
+     4381,
+     4382,
+     "  const prep=createVolumePrep({mayCollectLocalChildPrefix:()=>track&&!deferBody&&sliceMs===0&&!running&&!ctCacheImmersiveRequests});if(track)activePrep=prep;onPrep?.(prep);const alive=()=>{if(prep.disposed)throw new Error('VR preparation cancelled')}; // abortVrPrepare disposed it; onPrep: a caller that is not the page's own preparation (the partner of a sample pair) keeps the handle to end the worker itself\n"
+    ]
+   ]
+  },
+  {
+   "src": "distance-field-compare-1265.js",
+   "dst": "distance-field-compare-1281.js",
+   "old": "6219db8d207ee036af5752d30b9bde7c801cf34b",
+   "new": "58b32b3a5486e0fc4e1bbabc55d1c7910c1e9a9d",
+   "edits": [
+    [
+     28,
+     29,
+     "// scratch: optional {D:Uint16Array(n) or Int32Array(n), a, b, dil: Uint8Array(n)}\n// reused across channels. out may reuse inside: its last read precedes output.\n"
+    ],
+    [
+     30,
+     33,
+     "export function euclideanDistanceBytes(inside,dims,scratch=null,sparse=false,out=null){\n const [w,h,d]=dims,n=w*h*d,wh=w*h,D=scratch?.D||new Uint16Array(n);\n // Output saturates at 255; min-plus passes only add nonnegative\n // squares, so truncating every pass at 255² leaves every output byte\n // below 255 exact and maps all larger distances to 255.\n const CAP2=65025;\n"
+    ],
+    [
+     58,
+     64,
+     " const b=scratch?.b||new Uint8Array(n);\n if(scratch?.binary){\n  // Preserve the binary class; reuse b for dilation and erosion. D\n  // already owns the first half of the seed condition.\n  morph3(inside,b,dims,1);\n  for(let i=0;i<n;i++)D[i]=b[i]?0:CAP2;\n  morph3(inside,b,dims,0);\n  for(let i=0;i<n;i++)if(b[i])D[i]=CAP2;\n }else{\n  const a=scratch?.a||new Uint8Array(n);\n  for(let i=0;i<n;i++)a[i]=inside[i]?1:0;\n  morph3(a,b,dims,1);\n  const dil=scratch?.dil||new Uint8Array(n);dil.set(b);morph3(a,b,dims,0);\n  for(let i=0;i<n;i++)D[i]=(dil[i]&&!b[i])?0:CAP2;\n }\n"
+    ],
+    [
+     87,
+     89,
+     " out ||= new Uint8Array(n);\n for(let i=0;i<n;i++)out[i]=Math.floor(Math.sqrt(D[i]));\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-combo-rebuild-compare-1271.js",
+   "dst": "vr-combo-rebuild-compare-1281.js",
+   "old": "cca9a07a3124d1488831c176c069f1272305c26e",
+   "new": "270f1ba78f83dc7c55812b3345b31cbcae4bf072",
+   "edits": [
+    [
+     21,
+     22,
+     "import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field-compare-1281.js?v=compare-1281';\n"
+    ],
+    [
+     23,
+     24,
+     "import { sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1281.js?v=compare-1281'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-segcut-field-compare-1271.js",
+   "dst": "vr-segcut-field-compare-1281.js",
+   "old": "e1fd8faf7a81983b56245943a292625f648581f2",
+   "new": "ebbbcccf58bae8647bf2e96ccbf60f2011722c4f",
+   "edits": [
+    [
+     13,
+     15,
+     "import { euclideanDistanceBytes,morph3 } from './distance-field-compare-1281.js?v=compare-1281';\n"
+    ],
+    [
+     42,
+     43,
+     "// Self-contained apart from euclideanDistanceBytes / morph3 (part of the worker's source). The bytes returned are a new array (transferable).\n"
+    ],
+    [
+     50,
+     55,
+     "      if (sparse) {\n        pd = sparse.any\n          ? euclideanDistanceBytes(sparse.inside, dims, null, true, sparse.inside)\n          : new Uint8Array(n).fill(255);\n      } else {\n        // For the existing one-channel cut, G==0 is exactly hidden.\n        // P = (S and G) or (not S and G beside a hidden S).\n        // Reuse the hidden mask as P and the morphology bytes as EDT\n        // scratch; overwrite P only when none of the passes read it.\n        const P = new Uint8Array(n), b = new Uint8Array(n);\n        for(let i=0;i<n;i++)P[i]=!kids[i]&&soft[i]>=128?1:0;\n        morph3(P,b,dims,1);\n        for(let i=0;i<n;i++)P[i]=kids[i]&&(soft[i]>=128||b[i])?1:0;\n        pd = euclideanDistanceBytes(P, dims, { b,binary:true }, false, P);\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-volume-prep-compare-1279.js",
+   "dst": "vr-volume-prep-compare-1281.js",
+   "old": "882ebde88b59ed55bbef35c234d7c825632b17e9",
+   "new": "65b0ee4c4134ffe0896df894fa54b533014006e2",
+   "edits": [
+    [
+     538,
+     539,
+     "      let child = null; try {\n        const index = buildChildIndexOf(m.childItems, m.editSourceDims, m.dims, { thinKeep });\n        child = m.collectChildPrefix === false ? packIndexRg(index) : fusedChildPack(index, packIndexRg);\n      } catch (e) { warnings.push('child index: ' + String((e && e.message) || e)); } // an earlier change: each index as its one RG array (packIndexRg)\n"
+    ],
+    [
+     578,
+     579,
+     "export function createVolumePrep({ makeWorker = blobWorker, mayCollectLocalChildPrefix = () => true } = {}) {\n"
+    ],
+    [
+     598,
+     599,
+     "      // Re-evaluate when this timer executes, not when the job was queued:\n      // immersive startup may have begun while it was pending.\n      stats.local++; let out = null; const localJob = job.t === 'cls' && !mayCollectLocalChildPrefix() ? { ...job, id, collectChildPrefix: false } : { ...job, id };\n      prepRun(localJob, (m, tr) => { if (m.t === 'progress') progress?.(m.done, m.total); else out = m; });\n"
+    ]
+   ]
+  }
+ ]
+}
