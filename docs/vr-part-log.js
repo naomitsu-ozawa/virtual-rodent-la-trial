@@ -13,7 +13,7 @@
 //                                        flavour (only when one is drawn): the ordinary program's copy, b = VRL_CLSBOX (box-sized texture), h = VRL_NOHIDE, hb = both
 // a row may end with hz=<the target frame rate> auto=<the auto resolution on: 1> compSkip=<composites left out since the last row> (only when the caller gives them)
 // and lt=<long tasks of the page since the last row: count/ms> n0=<what the diagnostic leaves out of the drawing: body, u<id>, or ->
-// and, while a section has a target, sc=[on prog=<the VRL_SEGCUT program's key> limit= shared= multi= chans=<slots read with a field> field=exact|older|none-preparing|none-failed|none safe=<slot bits of the safe
+// and, while a section has a target, sc=[on prog=<the VRL_SEGCUT program's key> limit= shared= multi= chans=<slots read with a field> field=exact|older|none-preparing|none-failed|none [prep=<seconds without a field so far, while none-preparing>] [multiCap=1: a large grid with a child index, one field only] safe=<slot bits of the safe
 // channels> skip=<creep skip bound> kids= planes= targets=<preset keys, c:<child key>>] (or [off why=<the 断面 tab's line>]): the drawing path of that second; vol= is its GPU time (the timer query, ms a frame)
 
 export const PART_LOG_MAX_ROWS = 600;

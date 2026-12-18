@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { segCutFieldBytes, segCutMultiBytes, createSegCutField, segCutFieldKey, segCutTexUsable, segCutNeedsRequest, segCutAcceptAnswer, segCutFieldPhase } from '../../docs/vr-segcut-field.js';
+import { segCutFieldBytes, segCutMultiBytes, createSegCutField, SEGCUT_KIDS_MULTI_MAX_VOXELS, segCutMultiFits, segCutFieldKey, segCutTexUsable, segCutNeedsRequest, segCutAcceptAnswer, segCutFieldPhase } from '../../docs/vr-segcut-field.js';
 
 // the per-slot fields of the fixed-size selective-section program (several presets with a plane of their own, no child index): the bytes, the manager that feeds / asks for them, the shader text and the jump rule
 const rnd = seed => () => (seed = (seed * 1103515245 + 12345) >>> 0) >>> 24;
@@ -38,49 +38,83 @@ describe('createSegCutField with more slots', () => {
   const mk = (extra = {}) => {
     const posts = [], port = { gen: 1, ready: () => true, post: m => { posts.push(m); return true; } };
     const cls = { data: new Uint8Array(n * 3), C: 3 }, dist = { data: new Uint8Array(n * 3), C: 3 };
-    const f = createSegCutField({ cls, dist, chan: [0, 1, 2, -1], slot: 0, dims, port, now: () => 0, budgetMs: 1, slabBytes: 1 << 20, ...extra });
+    const f = createSegCutField({ cls, dist, chan: [0, 1, 2, -1], dims, port, now: () => 0, budgetMs: 1, slabBytes: 1 << 20, ...extra });
     return { f, posts, builds: () => posts.filter(m => m.t === 'scbuild'), slabs: () => posts.filter(m => m.t === 'scslab').map(m => m.name) };
   };
   const run = (f, k = 10) => { for (let i = 0; i < k; i++) f.tick(); };
   it('one slot (or no slots): the message and the feed are those of the one-field build', () => {
-    for (const slots of [undefined, [0], [0, 0]]) {
+    for (const slots of [0, [0], [0, 0]]) {
       const { f, builds, slabs } = mk();
       f.request(0b110, slots); run(f);
       expect(builds().length).toBe(1);
       expect(builds()[0].groups).toBe(undefined);
       expect(builds()[0].chans).toEqual([1, 2]);
-      expect(slabs()).toEqual(['soft', 'd1', 'd2']);
+      expect(slabs()).toEqual(['d1', 'd2']); // without a child index the class bytes are not needed (no P)
     }
   });
   it('more slots: the main slot\'s distance bytes are fed too, the build carries one group per channel (its shown slots but the slot itself)', () => {
     const { f, builds, slabs } = mk();
     f.request(0b110, [0, 2, 1]); run(f);
-    expect(slabs()).toEqual(['soft', 'd1', 'd2', 'd0']);
+    expect(slabs()).toEqual(['d1', 'd2', 'd0']);
     expect(builds().length).toBe(1);
     expect(builds()[0].groups).toEqual([[1, 2], [0, 1], [0, 2]]); // slot 0: slots 1, 2; slot 2: slots 0, 1; slot 1: slots 0, 2 (in the order of the request)
     expect(builds()[0].chans).toEqual([1, 2]);
-    f.answer({ t: 'scfield', id: builds()[0].id, buf: new Uint8Array(n * 4).buffer, pri: new Uint8Array(n).fill(7).buffer, ms: 1 });
+    f.answer({ t: 'scfield', id: builds()[0].id, dims, buf: new Uint8Array(n * 4).buffer, pri: new Uint8Array(n).fill(7).buffer, ms: 1 });
     const r = f.tick();
     expect(r.layout).toEqual([0, 2, 1]); expect(r.mask).toBe(0b110); expect(r.bytes.length).toBe(n * 4); expect(r.pri[0]).toBe(7);
   });
   it('a request that adds slots after the build of one slot: only the main slot\'s bytes are fed in addition; a slot without a stored channel is left out', () => {
     const { f, builds, slabs } = mk();
-    f.request(0b110); run(f);
-    f.answer({ t: 'scfield', id: builds()[0].id, buf: new Uint8Array(n).buffer, ms: 1 });
+    f.request(0b110, [0]); run(f);
+    f.answer({ t: 'scfield', id: builds()[0].id, dims, buf: new Uint8Array(n).buffer, ms: 1 });
     expect(f.tick().layout).toEqual([0]);
     f.request(0b110, [0, 1, 3]); run(f);
-    expect(slabs()).toEqual(['soft', 'd1', 'd2', 'd0']);
+    expect(slabs()).toEqual(['d1', 'd2', 'd0']);
     expect(builds()[1].groups).toEqual([[1, 2], [0, 2]]);
   });
   it('with a child index the extra slots get a field of their own too: their class bytes are fed (their P), each channel names its class input', () => {
     const { f, builds, slabs } = mk({ kidsRg: new Uint8Array(n * 2) });
     f.request(0b110, [0, 1]); run(f);
-    expect(slabs()).toEqual(['soft', 'kids', 'd1', 'd2', 'd0', 's1']);
-    expect(builds()[0].groups).toEqual([[1, 2], [0, 2]]); expect(builds()[0].kids).toBe(true); expect(builds()[0].ps).toEqual(['soft', 's1']);
-    f.answer({ t: 'scfield', id: builds()[0].id, buf: new Uint8Array(n * 2).buffer, pri: new Uint8Array(n).buffer, skip: new Uint8Array(n).fill(9).buffer, ms: 1 });
+    expect(slabs()).toEqual(['c0', 'kids', 'd1', 'd2', 'd0', 'c1']);
+    expect(builds()[0].groups).toEqual([[1, 2], [0, 2]]); expect(builds()[0].kids).toBe(true); expect(builds()[0].ps).toEqual(['c0', 'c1']);
+    f.answer({ t: 'scfield', id: builds()[0].id, dims, buf: new Uint8Array(n * 2).buffer, pri: new Uint8Array(n).buffer, skip: new Uint8Array(n).fill(9).buffer, ms: 1 });
     const r = f.tick(); expect(r.layout).toEqual([0, 1]); expect(r.skip[0]).toBe(9);
     f.request(0b110, [0, 1, 2]); run(f); // only the new slot's class bytes are added
-    expect(slabs().slice(6)).toEqual(['s2']); expect(builds()[1].ps).toEqual(['soft', 's1', 's2']);
+    expect(slabs().slice(6)).toEqual(['c2']); expect(builds()[1].ps).toEqual(['c0', 'c1', 'c2']);
+  });
+  it('a new main slot keeps the builder: no new scinit, only the inputs it lacks are sent (inputs by stored channel), the main slot goes with the request', () => {
+    for (const kids of [false, true]) {
+      const { f, posts, builds, slabs } = mk(kids ? { kidsRg: new Uint8Array(n * 2) } : {});
+      f.request(0b110, [0]); run(f);
+      f.answer({ t: 'scfield', id: builds()[0].id, dims, buf: new Uint8Array(n).buffer, skip: kids ? new Uint8Array(n).buffer : undefined, ms: 1 }); expect(f.tick().layout).toEqual([0]);
+      const before = slabs().length;
+      f.request(0b101, [1]); run(f);
+      expect(posts.filter(m => m.t === 'scinit').length).toBe(1);
+      expect(slabs().slice(before)).toEqual(kids ? ['c1', 'd0'] : ['d0']);
+      expect(builds()[1].chans).toEqual([0, 2]); expect(builds()[1].p).toBe('c1');
+      f.answer({ t: 'scfield', id: builds()[1].id, dims, buf: new Uint8Array(n).buffer, skip: kids ? new Uint8Array(n).buffer : undefined, ms: 1 });
+      const r = f.tick(); expect(r.layout).toEqual([1]); expect(r.mask).toBe(0b101);
+      f.request(0b110, [0]); run(f); // back: nothing more to send
+      expect(slabs().length).toBe(before + (kids ? 2 : 1)); expect(builds().length).toBe(3);
+    }
+  });
+});
+
+describe('createSegCutField with a child index on a grid above the voxel limit', () => {
+  it('one field only (the main slot\'s), and the worker keeps only the inputs of the current build', () => {
+    const big = [256, 256, 65], nb = big[0] * big[1] * big[2];
+    expect(nb).toBeGreaterThan(SEGCUT_KIDS_MULTI_MAX_VOXELS); expect(segCutMultiFits(true, nb)).toBe(false); expect(segCutMultiFits(false, nb)).toBe(true); expect(segCutMultiFits(true, SEGCUT_KIDS_MULTI_MAX_VOXELS)).toBe(true);
+    const posts = [], port = { gen: 1, ready: () => true, post: m => { posts.push(m); return true; } };
+    const f = createSegCutField({ cls: { data: new Uint8Array(nb * 3), C: 3 }, dist: { data: new Uint8Array(nb * 3), C: 3 }, chan: [0, 1, 2, -1], kidsRg: new Uint8Array(nb), dims: big, port, now: () => 0, budgetMs: 1, slabBytes: 1 << 22 });
+    const slabs = () => posts.filter(m => m.t === 'scslab' && m.at === 0).map(m => m.name), builds = () => posts.filter(m => m.t === 'scbuild');
+    expect(f.multiOk).toBe(false);
+    f.request(0b110, [0, 1]); for (let i = 0; i < 20; i++) f.tick();
+    expect(slabs()).toEqual(['c0', 'kids', 'd1', 'd2']); expect(builds()[0].groups).toBe(undefined);
+    f.answer({ t: 'scfield', id: builds()[0].id, dims: big, buf: new Uint8Array(nb).buffer, skip: new Uint8Array(nb).buffer, ms: 1 });
+    expect(f.tick().layout).toEqual([0]);
+    f.request(0b101, [1]); for (let i = 0; i < 20; i++) f.tick();
+    expect(posts.filter(m => m.t === 'scdrop').map(m => m.names)).toEqual([['c0', 'd1']]);
+    expect(slabs().slice(4)).toEqual(['c1', 'd0']);
   });
 });
 
@@ -118,9 +152,9 @@ describe('vr-view.js: the per-slot field program and the ray end of the fixed-si
   });
   it('the host: the decisions go through the tested helpers, the layout and the shown set are kept apart', () => {
     expect(src).toContain('segCutNeedsRequest({tex:stex,want:scS.want,base,fields})');
-    expect(src).toContain('if(r&&!segCutAcceptAnswer(scS.wantBase,base)){scS.want=\'\';scS.wantSeq++}');
-    expect(src).toContain('scS.mgr.request(other,fields)');
-    expect(src).toContain('if(segCut.limit>1&&!segCut.shared){for(let k=0;k<fieldSlots.length&&k<4;k++)fields.push(fieldSlots[k])}else if(slot>=0)fields.push(slot);');
+    expect(src).toContain('if(r&&(!segCutAcceptAnswer(r.tag.base,base)||r.tag.dgen!==scS.dgen)){scS.want=\'\';scS.wantSeq++}');
+    expect(src).toContain('scS.mgr.request(other,fields,{');
+    expect(src).toContain('if(segCut.limit>1&&!segCut.shared&&multiFit){for(let k=0;k<fieldSlots.length&&k<4;k++)fields.push(fieldSlots[k])}else if(slot>=0)fields.push(slot);');
     expect(src).toContain('distance:r.skip||r.pri||r.bytes');
     expect(src).toContain('segCut.multi=segCut.limit>1&&!segCut.shared&&chanN>=2;');
     expect(src).not.toContain('scS.texKey===key'); // nothing compares the texture with the full key (layout included) any more

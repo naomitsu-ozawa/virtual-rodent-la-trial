@@ -14,7 +14,7 @@ describe('fixed-count section programs with child segments', () => {
     expect(line).toBeTruthy();
     expect(line).not.toContain("includes('C')"); expect(line).not.toContain("'preset'");
     expect(src).toContain("segCut.shared=segCut.limit>1&&slot>=0&&!setKey.includes('C')&&sharedSectionInterval(");
-    expect(src).toContain('if(segCut.limit>1&&!segCut.shared){for(let k=0;k<fieldSlots.length&&k<4;k++)fields.push(fieldSlots[k])}else if(slot>=0)fields.push(slot);');
+    expect(src).toContain('if(segCut.limit>1&&!segCut.shared&&multiFit){for(let k=0;k<fieldSlots.length&&k<4;k++)fields.push(fieldSlots[k])}else if(slot>=0)fields.push(slot);');
     expect(src).not.toContain('&&!kids?fieldSlots');
   });
   it('the page warms the plain 1..4-plane programs and the per-slot field programs for child sets too, without the shared-interval ones', () => {

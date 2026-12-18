@@ -46,16 +46,16 @@ describe('createSegCutField', () => {
     const dims = [4, 4, 4], n = 64, posts = [];
     const port = { gen: 1, ready: () => true, post: (m) => { posts.push(m); return true; } };
     const cls = { data: new Uint8Array(n * 2), C: 2 }, dist = { data: new Uint8Array(n * 2), C: 2 };
-    const f = createSegCutField({ cls, dist, chan: [0, 1, -1, -1], slot: 0, dims, port, now: () => 0, budgetMs: 1, slabBytes: 1 << 20 });
+    const f = createSegCutField({ cls, dist, chan: [0, 1, -1, -1], dims, port, now: () => 0, budgetMs: 1, slabBytes: 1 << 20 });
     const builds = () => posts.filter(m => m.t === 'scbuild');
-    f.request(0b10);
+    f.request(0b10, [0]);
     for (let k = 0; k < 5 && !builds().length; k++) f.tick();
     expect(builds().length).toBe(1);
     const first = builds()[0];
-    f.request(0b00); f.request(0b10);
+    f.request(0b00, [0]); f.request(0b10, [0]);
     for (let k = 0; k < 5; k++) expect(f.tick()).toBe(null);
     expect(builds().length).toBe(1); // nothing posted while the first build runs
-    f.answer({ t: 'scfield', id: first.id, buf: new Uint8Array(n).buffer, ms: 1 }); // the older answer: dropped
+    f.answer({ t: 'scfield', id: first.id, dims, buf: new Uint8Array(n).buffer, ms: 1 }); // the older answer: dropped
     expect(f.tick()).toBe(null);
     expect(builds().length).toBe(2);
     const second = builds()[1];
@@ -63,10 +63,54 @@ describe('createSegCutField', () => {
     expect(second.chans).toEqual([1]);
     for (let k = 0; k < 3; k++) f.tick();
     expect(builds().length).toBe(2);
-    f.answer({ t: 'scfield', id: second.id, buf: new Uint8Array(n).fill(9).buffer, ms: 1 });
+    f.answer({ t: 'scfield', id: second.id, dims, buf: new Uint8Array(n).fill(9).buffer, ms: 1 });
     const r = f.tick();
     expect(r.mask).toBe(0b10);
     expect(r.bytes[0]).toBe(9);
     expect(f.state).toBe('ready');
+  });
+  const two = () => {
+    const dims = [4, 4, 4], n = 64, posts = [];
+    const port = { gen: 1, ready: () => true, post: (m) => { posts.push(m); return true; } };
+    const cls = { data: new Uint8Array(n * 2), C: 2 }, dist = { data: new Uint8Array(n * 2), C: 2 };
+    const mk = (d = dims) => createSegCutField({ cls, dist, chan: [0, 1, -1, -1], dims: d, port, now: () => 0, budgetMs: 1, slabBytes: 1 << 20 });
+    return { dims, n, posts, mk, builds: () => posts.filter(m => m.t === 'scbuild') };
+  };
+  it('a former builder\'s answer is ignored by the new one (build ids are unique across builders on the same worker)', () => {
+    const { dims, n, mk, builds } = two();
+    const old = mk(); old.request(0b10, [0]); for (let k = 0; k < 3; k++) old.tick();
+    const oldId = builds()[0].id;
+    old.dispose();
+    const f = mk(); f.request(0b10, [0]); for (let k = 0; k < 3; k++) f.tick();
+    const id = builds()[1].id;
+    expect(id).not.toBe(oldId);
+    f.answer({ t: 'scfield', id: oldId, dims, buf: new Uint8Array(n).fill(5).buffer, ms: 1 }); // the old build's answer arrives first
+    expect(f.tick()).toBe(null); expect(f.state).toBe('building');
+    f.answer({ t: 'scfield', id: oldId + 1000, dims, buf: new Uint8Array(n).buffer, ms: 1 }); // an id it never posted
+    expect(f.tick()).toBe(null);
+    f.answer({ t: 'scfield', id, dims, buf: new Uint8Array(n).fill(8).buffer, ms: 1 });
+    const r = f.tick(); expect(r.bytes[0]).toBe(8); expect(r.layout).toEqual([0]);
+  });
+  it('an answer for a request that was not posted yet is not taken', () => {
+    const { dims, n, mk, builds } = two();
+    const f = mk(); f.request(0b10, [0]); f.tick(); const first = builds()[0].id;
+    f.request(0b10, [0]); // newer, waits for the first answer
+    f.answer({ t: 'scfield', id: first + 1, dims, buf: new Uint8Array(n).buffer, ms: 1 }); // the id the newer job may get, before it is posted
+    expect(f.tick()).toBe(null); expect(builds().length).toBe(1);
+  });
+  it('an answer built on another grid is dropped (dims or byte lengths): the inputs are sent again and the build asked again', () => {
+    const { dims, n, posts, mk, builds } = two();
+    const f = mk(); f.request(0b10, [0], { mine: 1 }); for (let k = 0; k < 3; k++) f.tick();
+    const id = builds()[0].id;
+    f.answer({ t: 'scfield', id, dims: [8, 4, 2], buf: new Uint8Array(n).buffer, ms: 1 }); // same voxel count, another grid
+    expect(f.tick()).toBe(null);
+    expect(posts.filter(m => m.t === 'scinit').length).toBe(2); // fed again
+    expect(builds().length).toBe(2);
+    f.answer({ t: 'scfield', id, dims, buf: new Uint8Array(n * 2).buffer, ms: 1 }); // the dropped one's id: no longer in flight
+    expect(f.tick()).toBe(null);
+    f.answer({ t: 'scfield', id: builds()[1].id, dims, buf: new Uint8Array(n * 2).buffer, ms: 1 }); // the right grid, the wrong length (two channels for one field)
+    expect(f.tick()).toBe(null); expect(builds().length).toBe(3);
+    f.answer({ t: 'scfield', id: builds()[2].id, dims, buf: new Uint8Array(n).fill(3).buffer, ms: 1 });
+    const r = f.tick(); expect(r.bytes[0]).toBe(3); expect(r.tag).toEqual({ mine: 1 }); expect(r.mask).toBe(0b10);
   });
 });
