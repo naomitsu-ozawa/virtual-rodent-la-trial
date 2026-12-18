@@ -1,0 +1,245 @@
+{
+ "edits": [
+  [
+   551,
+   551,
+   "bool rawSegmentMember(int s,float v,vec3 tc){\n vec4 a=segA[s];\n return a.w>0.5&&(((editMaskOnly>>s)&1)==1||(v>=a.x&&v<=a.y))&&editAllows(s,tc);\n}\n"
+  ],
+  [
+   560,
+   561,
+   " for(int s=0;s<4;s++)if(rawSegmentMember(s,v,tc))return s;\n"
+  ],
+  [
+   807,
+   807,
+   "bool sectionSlotMember(int s,vec3 tc){\n#ifndef VRL_NO_GENERAL\n if(useCls<=0)return rawSegmentMember(s,gHu,tc);\n#endif\n return segShownW(s)>0.5&&segValue(s)>=0.0;\n}\n"
+  ],
+  [
+   809,
+   810,
+   " for(int s=first+1;s<4;s++)if(sectionSlotMember(s,tc)&&!segCutAt(s,tt,tc,p))return s;\n"
+  ],
+  [
+   849,
+   850,
+   " for(int s=first+1;s<4;s++)if(sectionSlotMember(s,tc)&&!sectionCutsSide(s,tt,tc,o,dir,crossing,after))return s;\n"
+  ],
+  [
+   1163,
+   1164,
+   "#ifndef VRL_NO_GENERAL\n if(sgOn&&useCls>0){float ts=1e30;\n#else\n if(sgOn){float ts=1e30;\n#endif\n  for(int s=0;s<4;s++)if(segShownW(s)>0.5)ts=min(ts,((sgM>>s)&1)==0?-1e30:((segCutKids>>s)&1)==0?sgS[s]:((segKidsAll>>s)&1)==1?min(sgS[s],sgKF):-1e30);if(ts<1e29&&ts>t){t=ts;if(t>endT+1e-6)discard;}}\n"
+  ],
+  [
+   1640,
+   1640,
+   "#ifdef VRL_ORDERED_CUT\n   // A ray's queue head changes only when a section event is consumed\n   // or a pending cap is promoted. Do not reload it at every voxel step.\n   float nextSectionEvent=min(capT>=0.0?capT:1e30,nextSlice<nSlice?sliceT[nextSlice]:1e30);\n#endif\n"
+  ],
+  [
+   1645,
+   1646,
+   "   if(capOn!=0&&capT<0.0&&sgNT>=0.0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;nextSectionEvent=min(nextSectionEvent,capT);}\n"
+  ],
+  [
+   1649,
+   1650,
+   "   if(nextSectionEvent<1e30&&nextSectionEvent<=previousT){\n"
+  ],
+  [
+   1651,
+   1651,
+   "    nextSectionEvent=min(capT>=0.0?capT:1e30,nextSlice<nSlice?sliceT[nextSlice]:1e30);\n"
+  ],
+  [
+   2034,
+   2035,
+   "     if(nextSectionEvent<1e30&&nextSectionEvent<=hi){\n"
+  ],
+  [
+   2040,
+   2040,
+   "      nextSectionEvent=min(capT>=0.0?capT:1e30,nextSlice<nSlice?sliceT[nextSlice]:1e30);\n"
+  ],
+  [
+   2226,
+   2227,
+   " }else{\n#if defined(VRL_ORDERED_CUT) && defined(VRL_SEGCUT)\n  bool safeRawBrick=all(equal(texDims,brickDims*8.0));\n  float nextSectionEvent=min(capT>=0.0?capT:1e30,nextSlice<nSlice?sliceT[nextSlice]:1e30);\n#endif\n"
+  ],
+  [
+   2230,
+   2232,
+   "#ifdef VRL_ORDERED_CUT\n#ifdef VRL_SEGCUT\n  if(capOn!=0&&capT<0.0&&sgNT>=0.0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;nextSectionEvent=min(nextSectionEvent,capT);}\n  sgNT=-1.0;\n  if(nextSectionEvent<1e30&&nextSectionEvent<=previousT){\n#else\n"
+  ],
+  [
+   2233,
+   2233,
+   "#endif\n   float drainedCap;\n"
+  ],
+  [
+   2234,
+   2234,
+   "#ifdef VRL_SEGCUT\n   nextSectionEvent=min(capT>=0.0?capT:1e30,nextSlice<nSlice?sliceT[nextSlice]:1e30);\n#endif\n"
+  ],
+  [
+   2321,
+   2322,
+   "#if defined(VRL_SEGCUT) && defined(VRL_ORDERED_CUT)\n  // Non-aligned raw grids cannot use the uniform brick-grid lookup as a certificate.\n  if(sgOn&&!safeRawBrick)canSample=true;\n  if(sgOn)uniformSeg=-1;\n#endif\n  if(!canSample){int bc=brickClass(tc0);canSample=bc>0;uniformSeg=bc>=2?bc-2:-1;if(canSample)brickEnd=t+brickExit(tc0,dir);\n#if defined(VRL_SEGCUT) && defined(VRL_ORDERED_CUT)\n   if(sgOn)uniformSeg=-1; // a dedicated plane can change the owner inside an otherwise uniform brick\n#endif\n  }\n"
+  ],
+  [
+   2334,
+   2334,
+   "#if defined(VRL_SEGCUT) && defined(VRL_ORDERED_CUT)\n   if(sgOn)idx=keptSectionSlot(idx,t,tc0,p);\n#endif\n"
+  ],
+  [
+   2363,
+   2364,
+   "       vec3 pm=o+dir*mid,tm=texCoord(pm);int si=segmentIndexAt(tm);\n#if defined(VRL_SEGCUT) && defined(VRL_ORDERED_CUT)\n       if(sgOn)si=keptSectionSlot(si,mid,tm,pm);\n#endif\n       bool inside=si==idx;float fm=segValue(idx);if(inside){hi=mid;f1=fm;}else{lo=mid;f0=fm;}}}\n     else if(!simple)for(int r=0;r<6;r++){\n      float mid=(lo+hi)*0.5;vec3 pm=o+dir*mid,tm=texCoord(pm);int si=segmentIndexAt(tm);\n#if defined(VRL_SEGCUT) && defined(VRL_ORDERED_CUT)\n      if(sgOn)si=keptSectionSlot(si,mid,tm,pm);\n#endif\n"
+  ],
+  [
+   2365,
+   2366,
+   "      if(si==idx&&!(hideAnyOn()&&hideAt(tm,idx)))hi=mid;else lo=mid;\n"
+  ],
+  [
+   2367,
+   2368,
+   "      if(si==idx)hi=mid;else lo=mid;\n"
+  ],
+  [
+   2369,
+   2370,
+   "     }\n#ifdef VRL_ORDERED_CUT\n#ifdef VRL_SEGCUT\n     if(nextSectionEvent<1e30&&nextSectionEvent<=hi){\n#else\n"
+  ],
+  [
+   2371,
+   2371,
+   "#endif\n"
+  ],
+  [
+   2376,
+   2376,
+   "#ifdef VRL_SEGCUT\n      nextSectionEvent=min(capT>=0.0?capT:1e30,nextSlice<nSlice?sliceT[nextSlice]:1e30);\n#endif\n"
+  ],
+  [
+   2420,
+   2420,
+   " }\n"
+  ],
+  [
+   2769,
+   2770,
+   " const text=[lastBench.head,...lastBench.lines,...(lastBench.dedicated?.config?['','JSON: '+JSON.stringify({receipt:lastBench.receipt,...lastBench.dedicated})]:[])].join('\\n');\n"
+  ],
+  [
+   3117,
+   3118,
+   "function prepareSectionLayouts(renderer,registry,keep,set,four,alive=()=>true,withFull=false){\n"
+  ],
+  [
+   3121,
+   3122,
+   " const task=prev.catch(()=>{}).then(()=>warmSectionLayouts(renderer,registry,keep,set,four,alive,withFull));\n"
+  ],
+  [
+   3125,
+   3126,
+   "async function warmSectionLayouts(renderer,registry,keep,set,four,alive,withFull){\n"
+  ],
+  [
+   3129,
+   3132,
+   " const combined=four?'combined4':'combined';\n const layouts=set==='-'?[[false,false,combined]]:[[false,false,combined],[true,false,combined],[false,true,combined]];\n if(withFull)layouts.push([false,false,'full']);\n for(const [nh,part,vk] of layouts){\n"
+  ],
+  [
+   3220,
+   3221,
+   "   await prepareSectionLayouts(renderer,assets.segCutWarm,assets.warmMore,own,four,()=>gen===prepareGen,!!P.half);\n"
+  ],
+  [
+   3971,
+   3972,
+   " const segCut={requestedMask:0,active:false,limit:0,shared:false,status:''};let segCutTick=()=>{},segCutSet=()=>null,segCutDispose=()=>{},segCutDropUnused=()=>{};\n"
+  ],
+  [
+   6016,
+   6016,
+   " // Dedicated-section timing is observational: never insert a plane or change\n // a target, visibility, CT shading, render scale or sample to obtain a number.\n let dedicatedBench=null;\n const sameBenchSettings=(b,u)=>b.epoch===zoomEpoch&&b.data===settings.data&&b.vres===settings.vres&&\n  b.shIdx===settings.quality&&b.ct===u.ctShade.value&&b.ctBright===u.ctShadeBright.value&&\n  b.ctContrast===u.ctShadeContrast.value&&b.cap===u.capOn.value&&b.opacity===settings.sliceOpacity&&\n  b.vw===vrWindow.w&&b.vc===vrWindow.c&&b.fov===settings.foveation;\n const stopDedicatedBench=(reason='')=>{\n  const b=dedicatedBench;if(!b)return;dedicatedBench=null;\n  const ms=n=>n.toFixed(1),pct=(a,q)=>a[Math.max(0,Math.ceil(a.length*q)-1)];\n  const reduce=k=>{\n   const a=b[k].intervals.sort((a,b)=>a-b),c=b[k].cpu.sort((a,b)=>a-b);\n   return {frames:a.length,p50:a.length?pct(a,.50):null,p95:a.length?pct(a,.95):null,max:a.length?a.at(-1):null,\n    cpuP95:c.length?pct(c,.95):null,late:b[k].late};\n  };\n  const steady=reduce('steady'),moving=reduce('moving');\n  const gt=b.gpu.sort((a,b)=>a-b),gpuP95=gt.length?pct(gt,.95):null;\n  // A missing frame is never dropped from eligibility just to obtain a score.\n  const valid=!reason&&!b.missing&&!b.changed&&steady.frames+moving.frames>0;\n  const lines=[(ja?'専用断面 ':'targeted sections ')+b.count+' · '+(valid?(ja?'描画送信を確認':'draw submitted'):(ja?'比較無効':'invalid comparison'))+\n   ' · '+(ja?'未成立 ':'missing ')+b.missing+' · '+(ja?'条件変化 ':'settings changed ')+b.changed+(reason?' · '+reason:'')];\n  if(valid){\n   for(const [label,part] of [[ja?'静止':'steady',steady],[ja?'操作':'moving',moving]])if(part.frames)lines.push(label+' p50/p95/max '+ms(part.p50)+'/'+ms(part.p95)+'/'+ms(part.max)+' ms · JS p95 '+ms(part.cpuP95)+' ms · '+part.late+'/'+part.frames+' >1.5×');\n   lines.push((ja?'GPU p95（描画）':'GPU draw p95')+' '+(gpuP95===null?'–':ms(gpuP95)+' ms')+' ('+gt.length+'/'+(steady.frames+moving.frames)+')');\n  }\n  lastBench={head:benchTitle(ja?'XR 専用断面ベンチ ':'XR dedicated-section benchmark ',b.receipt),lines,when:Date.now(),\n   receipt:b.receipt,dedicated:{valid,evidence:'shader-submission-not-pixel-or-display',lost:b.missing,changed:b.changed,\n    steady:valid?steady:null,moving:valid?moving:null,gpuP95:valid?gpuP95:null,gpuFrames:gt.length,config:b.actual||null}};\n  try{localStorage.setItem('vrl-vr-bench',JSON.stringify(lastBench))}catch{}\n  console.log('[VR dedicated bench]',lastBench);ui.benchLine=lines.join(' | ');menu.refresh();\n };\n const startDedicatedBench=()=>{\n  const u=material.uniforms,targets=planes.map(pl=>({pl,kind:pl.target?.kind||null,key:pl.target?.key||null,own:pl.own,part:planePart(pl),visible:pl.obj.visible}));\n  const count=targets.filter(x=>x.kind&&x.visible).length;\n  if(!count)return false;\n  // A paired/part-owned dedicated section cannot be validated by the body shader.\n  if(targets.some(x=>x.kind&&x.visible&&(planeOwnerPair(x.pl)||x.part))){flashMsg(ja?'この計測は本体の専用断面が対象です。':'This timing verifies targeted sections on the primary volume only.');return true}\n  const byPhase=()=>({intervals:[],cpu:[],late:0});\n  dedicatedBench={receipt:benchReceipt(),epoch:zoomEpoch,data:settings.data,vres:settings.vres,shIdx:settings.quality,\n   ct:u.ctShade.value,ctBright:u.ctShadeBright.value,ctContrast:u.ctShadeContrast.value,cap:u.capOn.value,opacity:settings.sliceOpacity,vw:vrWindow.w,vc:vrWindow.c,fov:settings.foveation,\n   targets,count,start:performance.now(),last:null,missing:0,changed:0,steady:byPhase(),moving:byPhase(),firstFrame:0,lastFrame:0,gpuVol:null,gpu:[],actual:null};\n  ui.benchLine=ja?'表示中の専用断面を8秒計測します。画質は変更しません。':'Measuring the displayed targeted sections for 8 seconds, without changing quality.';\n  menu.refresh();return true;\n };\n const sampleDedicatedBench=(xrTs,now,js0,hz,submitted,offscreen,fov)=>{\n  const b=dedicatedBench;if(!b)return;\n  const u=material?.uniforms;\n  if(!u||!section.on||!sameBenchSettings(b,u)||planes.length!==b.targets.length||\n     !b.targets.every((x,i)=>x.pl===planes[i]&&(x.pl.target?.kind||null)===x.kind&&(x.pl.target?.key||null)===x.key&&x.pl.own===x.own&&planePart(x.pl)===x.part&&x.pl.obj.visible===x.visible)){\n   stopDedicatedBench(ja?'比較条件が変わりました':'comparison state changed');return;\n  }\n  const mask=segCut.requestedMask;\n  let count=0,maskSlots=0;for(let i=0;i<4;i++)if(u.segA.value[i].w>0.5)maskSlots|=1<<i;\n  const slotKeys=gpuSegmentOrder();\n  for(let i=0;i<b.targets.length;i++){\n   const t=b.targets[i];if(!t.kind||!t.visible||!((mask>>i)&1))continue;\n   const code=u.segPlane?.value[i];\n   if(t.kind==='preset'){\n    const slot=slotKeys.indexOf(t.key);if(slot>=0&&slot<4&&code===1+slot&&((maskSlots>>slot)&1))count++;\n   }else if(t.kind==='child'){\n    const child=childList[code-17];\n    if(child&&child.key===t.key&&((child.segMask|0)&maskSlots)===((child.segMask|0)&maskSlots&~(hideBitsC[code-16]|0))&&((child.segMask|0)&maskSlots))count++;\n   }\n  }\n  const eligible=submitted&&count===b.count&&maskSlots!==0;\n  const d=u.texDims.value,dim=d.x+'×'+d.y+'×'+d.z;\n  const actual={grid:dim,visibleSlots:maskSlots,step:u.stepSize.value,renderScale:offscreen?rs.eff:1,peripheral:offscreen&&fov?rs.per:1,\n   targetHz:hz,drawPath:offscreen?(fov?'foveated':'offscreen'):'direct',ct:b.ct,ctBright:b.ctBright,ctContrast:b.ctContrast,cap:b.cap,sliceOpacity:b.opacity,window:[b.vc,b.vw],parts:parts.length,partner:!!pair?.on};\n  if(b.actual&&Object.keys(actual).some(k=>k!=='window'&&actual[k]!==b.actual[k]))b.changed++;\n  if(!b.actual)b.actual=actual;\n  if(!eligible)b.missing++;\n  if(!b.firstFrame)b.firstFrame=frameNo;b.lastFrame=frameNo;\n  const moving=grabbing.size||controllers.some(c=>!!(c.userData.drag||c.userData.press?.dragPl))||parts.some(p=>p.held||p.anim);\n  const group=moving?b.moving:b.steady;\n  if(eligible&&b.last?.eligible&&b.last.moving===!!moving&&Number.isFinite(xrTs)&&xrTs>b.last.ts&&group.intervals.length<1536){\n   const dt=xrTs-b.last.ts;group.intervals.push(dt);group.cpu.push(now-js0);if(dt>1500/hz)group.late++;\n  }\n  b.last={ts:xrTs,moving:!!moving,eligible};\n  if(now-b.start>=8000)stopDedicatedBench();\n };\n const dedicatedBenchGpu=(kind,ms,frame,low)=>{\n  const b=dedicatedBench;if(!b||!b.firstFrame||frame<b.firstFrame||frame>b.lastFrame||b.gpu.length>=1536)return;\n  if(kind==='vol'){b.gpuVol={frame,ms};return}\n  if(!low)b.gpu.push(ms);else if(b.gpuVol?.frame===frame)b.gpu.push(ms+b.gpuVol.ms);\n  b.gpuVol=null;\n };\n"
+  ],
+  [
+   6017,
+   6017,
+   "  if(dedicatedBench){stopDedicatedBench(ja?'中断':'cancelled');return}\n"
+  ],
+  [
+   6018,
+   6018,
+   "  if(section.on&&planes.some(pl=>pl.target&&pl.obj.visible)&&startDedicatedBench())return;\n"
+  ],
+  [
+   6379,
+   6380,
+   "   btn(X,y0+640,460,L.bench,bench.active,()=>startBench(),{size:28});btn(X+480,y0+640,440,L.anBench,anBench.active,()=>startAnBench(),{size:28});if(ui.benchLine)label(X,y0+740,ui.benchLine,{size:26,color:'#9fb3c3'});label(X,y0+780,section.on&&planes.some(p=>p.target&&p.obj.visible)?(ja?'専用断面：設定を変更せず、静止と操作を分けて計測':'Targeted: measures still and moving separately, without changing settings'):L.benchHelp,{size:22,color:'#9fb3c3'});\n"
+  ],
+  [
+   6580,
+   6581,
+   "   const ms=ns/1e6;sums[kind]+=ms;counts[kind]++;if(dedicatedBench)dedicatedBenchGpu(kind,ms,frame,low);\n"
+  ],
+  [
+   6829,
+   6830,
+   "  if(!hasViewerPose){if(dedicatedBench)dedicatedBench.missing++;invalidateZoomWarning();frameNo++;lastT=performance.now();tickVrUploads();return}\n"
+  ],
+  [
+   7192,
+   7192,
+   "  let dedicatedSubmitted=false;\n"
+  ],
+  [
+   7383,
+   7383,
+   "   dedicatedSubmitted=drawnCutLimit>=0&&!n0.body&&!!xrCam?.cameras.length;\n"
+  ],
+  [
+   7399,
+   7399,
+   "  if(dedicatedBench)sampleDedicatedBench(xrTs,now,js0,frameHz,dedicatedSubmitted,rs.low,fov);\n"
+  ],
+  [
+   7444,
+   7444,
+   "   if(dedicatedBench)stopDedicatedBench(ja?'セッション終了':'session ended');\n"
+  ],
+  [
+   7712,
+   7713,
+   "    await prepareSectionLayouts(renderer,scWarm,gpuWarm,st.k,fourth,alive,!!Pn.half);\n"
+  ],
+  [
+   7854,
+   7855,
+   "   const nh=vk!=='full'&&!body&&!!hideFreeOf(msets.get(setKey),material.uniforms,vk,true);\n"
+  ],
+  [
+   8227,
+   8227,
+   "   segCut.requestedMask=0;for(const i of ded)segCut.requestedMask|=1<<i;\n"
+  ],
+  [
+   8234,
+   8235,
+   "    const rawFull=vk==='full'&&!!P?.half&&fullReady&&(settings.data|0)!==1&&u.vol.value===full?.v&&\n     u.sliceVol.value===full?.v&&u.bricks.value===full?.b&&!u.useCls.value&&!u.distInCls.value&&!u.useDist.value&&\n     !(settings.diag|0)&&!diagAn.noRegion;\n    if(rawFull){\n     slot=-1; // no coarse-grid distance is ever used with high-resolution raw HU\n     if(scS.mgr||scS.pendingField||scS.upTex)segCutDispose();\n    }else if(!t||!(u.distInCls.value>0)||!(u.useCls.value>0)||!P?.cls||!P?.dist)why=ja?'この表示では使えません（距離場なし）':'not with this display (no distance field)';\n"
+  ],
+  [
+   9705,
+   9706,
+   "   await prepareSectionLayouts(renderer,scWarm,gpuWarm,setKeyOf(P),P4(P),sectionAlive,!!P.half);\n"
+  ]
+ ],
+ "appHash": "a978541b2df71ab1f01ce30db6cd14b7361f1b80",
+ "html": "<!doctype html>\n<html lang=\"ja\" data-vrl-preview-edition=\"compare-1260\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\" />\n    <meta name=\"theme-color\" content=\"#0b0d0f\" />\n    <meta http-equiv=\"Cache-Control\" content=\"no-cache, no-store, must-revalidate\" />\n    <meta http-equiv=\"Pragma\" content=\"no-cache\" />\n    <meta http-equiv=\"Expires\" content=\"0\" />\n    <meta name=\"apple-mobile-web-app-capable\" content=\"yes\" />\n    <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\" />\n    <title>Virtual Rodent Lab — DICOM WebGPU Viewer</title>\n    <script>try{var t=localStorage.getItem('vrl-theme');t=({'light-cool':'light-gray','dark-navy':'dark-gray'})[t]||t;if(!/^(light|dark)-[a-z]+$/.test(t||''))t=matchMedia('(prefers-color-scheme: light)').matches?'light-standard':'dark-standard';document.documentElement.dataset.theme=t;document.documentElement.dataset.themeMode=t.indexOf('light')===0?'light':'dark'}catch(e){}</script>\n    <link rel=\"stylesheet\" href=\"./themes.css?v=20261215-build9022\" />\n    <link rel=\"stylesheet\" href=\"./style.css?v=20261215-build9022\" />\n  </head>\n  <body>\n    <div id=\"app\"></div>\n    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1260：専用断面の表示・負荷計測の修正候補。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1260.js?v=compare-1260\"></script>\n  </body>\n</html>",
+ "htmlHash": "b79d5fea074c834360e3da3fedba392713396598",
+ "viewHash": "16014c151234f06a4430332e7cea5bb4fdf124cb",
+ "orig": "6887810f2e58f8980dc868c26b168fbae559a46f",
+ "oldApp": "5e2652d55ac71cfd54092c11e46fbf7a8ac026d5"
+}
