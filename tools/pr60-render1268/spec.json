@@ -1,0 +1,108 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1267.js",
+   "dst": "vr-view-compare-1268.js",
+   "old": "3585e2061968d6f3b2d77eba47e5a63ae82827d1",
+   "new": "9c5b77cf866551919ff736d73e0ba090055632a4",
+   "edits": [
+    [
+     51,
+     53,
+     "import { createSegCutField } from './vr-segcut-field-compare-1268.js?v=compare-1268'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1268.js?v=compare-1268';\n"
+    ],
+    [
+     1145,
+     1147,
+     ""
+    ],
+    [
+     1169,
+     1170,
+     "  if(ci>=0){\n"
+    ],
+    [
+     1199,
+     1199,
+     "  }\n#ifdef VRL_SEGCUT\n  // A later cap is strictly behind capAt; it cannot be tied with the last\n  // slice once this cap has been processed. No successor is needed after\n  // the ray is terminal.\n  if(acc.a>ACC_STOP){ct=-1.0;cpi=-1;break;}\n  int pi;float ft=segFace(capAt,crossing,entering,pi);\n  ct=pi>=0&&ft<=endT?ft:-1.0;cpi=pi;\n#endif\n"
+    ],
+    [
+     8407,
+     8408,
+     "   if(!j||m.id!==j.id||m.input!==q.input||m.fieldJob!==q.fieldJob||q.source!==scS.src||q.field!==scS.tex||scS.texKey!==scS.want)return;\n"
+    ],
+    [
+     8502,
+     8503,
+     "     try{if(port.post({t:'sccells',id:j.id,input:q.input,fieldJob:q.fieldJob,chans}))return null}catch{}\n"
+    ],
+    [
+     8701,
+     8702,
+     "     if(source?.cells&&r.mask&&bytes.length===d[0]*d[1]*d[2])scS.skip={field:tex,mask:r.mask,source,cells:source.cells,input:r.input,fieldJob:r.fieldJob};\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-combo-rebuild-compare-1267.js",
+   "dst": "vr-combo-rebuild-compare-1268.js",
+   "old": "1354e39e4b9c4970e5d5992b228d28199f012abe",
+   "new": "a8474e281d6aa9375d476488f3865684c3b064f4",
+   "edits": [
+    [
+     23,
+     24,
+     "import { sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1268.js?v=compare-1268'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+    ],
+    [
+     63,
+     64,
+     "      sc.cellId=0;sc.proofJob=0; // supersedes a yielding proof for the earlier field\n"
+    ],
+    [
+     95,
+     95,
+     "        sc.proofJob=m.id;sc.proofChans=m.chans.slice();\n"
+    ],
+    [
+     106,
+     107,
+     "      if(!m.id||!cur||!cur.proofJob||m.fieldJob!==cur.proofJob||m.input!==cur.input||\n        !Array.isArray(ch)||ch.length!==cur.proofChans.length||!ch.every((v,i)=>v===cur.proofChans[i])||\n        cur.kidsAt!==n||G?.length!==n||\n"
+    ],
+    [
+     108,
+     110,
+     "        distCols.length<1||distCols.length>3||(!shared&&distCols.some((v,i)=>v?.length!==n||cur.received['d'+ch[i]]!==n))){\n        scope.postMessage({t:'sccells',id:m.id,input:m.input,fieldJob:m.fieldJob});return;\n"
+    ],
+    [
+     140,
+     141,
+     "      scope.postMessage({t:'sccells',id:m.id,input:m.input,fieldJob:m.fieldJob,grid,count,buf:count>=bits.length?bits.buffer:null},count>=bits.length?[bits.buffer]:[]);\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-segcut-field-compare-1267.js",
+   "dst": "vr-segcut-field-compare-1268.js",
+   "old": "91b05b909144618e317099ff8464097a93297d64",
+   "new": "6c0061a99deed764546ff159ec72c3544e744ecd",
+   "edits": [
+    [
+     117,
+     118,
+     "        result = { bytes: new Uint8Array(m.buf), mask: job.mask, input: m.input, fieldJob: m.id, workerMs: m.ms, totalMs: now() - job.t0 }; job = null; state = 'ready';\n"
+    ],
+    [
+     126,
+     127,
+     "        else if (job.resident && m.sharedInvalid === true && !(recoverUsed & (1 << job.mask))) {\n          recoverUsed |= 1 << job.mask; // the shared-to-private fallback uses the same retry budget\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "3175189e39a1cbbba412f44fd38a9b05b7dab952",
+ "app": "2c3592ce86ff5b4cb82f02cde4ff9dd759d47dd5",
+ "oldHtml": "218606728af0da20f91760c1d330e172a49c81f7",
+ "html": "c6889250be4a46a3eba58f84f63ed225937fa4d7",
+ "badge": "1268：断面描画の無駄とデータ再試行を改善"
+}
