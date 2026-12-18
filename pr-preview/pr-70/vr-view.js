@@ -2157,12 +2157,12 @@ const shownMask=()=>shownMaskOf(pageInputs);
 const vrPrecParam=typeof location!=='undefined'?(/[?&]vrprec=(mediump|highp)(&|$)/.exec(location.search)||[])[1]:undefined;
 // 設定 > デバッグ 'vrNoSkip' starts the session with the creep skip off (A/B on the device; the 詳細 menu switches it live; no URL form: the public gate rejects unknown URL keys)
 const VR_MEDIUMP=vrPrecParam==='mediump'||(vrPrecParam!=='highp'&&!effectiveFlag('vrHighp',false));
+const volumeDefines=(region,children)=>({...(VR_MEDIUMP?{VRL_MEDIUMP:''}:{}),...(region?{VRL_REGIONS:''}:{}),...(children?{VRL_CHILDREN:''}:{})}); // VRL_CHILDREN = child segments (own index texture childTex and look-up table childLut)
 // ?cutSpec=x (0..1, e.g. 0): a try-out switch for the flicker seen on the headset: the view-dependent highlight of the cut faces and the slice fill (lighting.js vrlRealCut) scaled by x (VRL_CUT_SPEC); absent: the default look, no define
 const vrCutSpec=(()=>{if(typeof location==='undefined')return null;const m=/[?&]cutSpec=([0-9.]+)(&|$)/.exec(location.search);const x=m?+m[1]:NaN;return Number.isFinite(x)&&x>=0&&x<1?x:null})();
-const volumeDefines=(region,children)=>({...(VR_MEDIUMP?{VRL_MEDIUMP:''}:{}),...(vrCutSpec!=null?{VRL_CUT_SPEC:vrCutSpec.toFixed(3)}:{}),...(region?{VRL_REGIONS:''}:{}),...(children?{VRL_CHILDREN:''}:{})}); // VRL_CHILDREN = child segments (own index texture childTex and look-up table childLut)
 // the program set of a prepared data: '-' (no results, no child segments), 'R' (results: VRL_REGIONS), 'C' (child segments: VRL_CHILDREN), 'RC' (both). Results and child segments are separate (own index texture and look-up table each).
 // A session without child segments never compiles or draws the child code (the sets are exactly the old '-' and 'R').
-const setKeyOf=Pn=>(Pn.region?.data?'R':'')+(Pn.child?.list?.length?'C':'')||'-',definesOfKey=k=>volumeDefines(k.includes('R'),k.includes('C'));
+const setKeyOf=Pn=>(Pn.region?.data?'R':'')+(Pn.child?.list?.length?'C':'')||'-',definesOfKey=k=>vrCutSpec!=null?{...volumeDefines(k.includes('R'),k.includes('C')),VRL_CUT_SPEC:vrCutSpec.toFixed(3)}:volumeDefines(k.includes('R'),k.includes('C'));
 const VARIANT_DEFS={full:{},combined:{VRL_NO_GENERAL:'',VRL_OPAQUE:''},noEvents:{VRL_NO_GENERAL:'',VRL_NO_EVENTS:'',VRL_OPAQUE:''}};
 // All volume variants already share live uniforms. Three r186's ordinary
 // ShaderMaterial clone deep-copies those uniforms before we discard the copy,
@@ -5655,7 +5655,7 @@ export async function startVrView({language='ja',mode='vr',rate90to72=false,onSt
  // the covered pixels (8-bit: steps of 4 samples)
  // the same variants without VRL_REGIONS (sharing the uniforms), built on first use by the analysis bench
  let plain=null;
- const plainSets=()=>{if(!plain){const base=material.clone();base.uniforms=material.uniforms;base.defines=volumeDefines(false,!!material.defines?.VRL_CHILDREN);const vars=materialVariants(base);plain={vars,ray:rayVariantsOf(vars)}}return plain};
+ const plainSets=()=>{if(!plain){const base=material.clone();base.uniforms=material.uniforms;base.defines=volumeDefines(false,!!material.defines?.VRL_CHILDREN);if(vrCutSpec!=null)base.defines.VRL_CUT_SPEC=vrCutSpec.toFixed(3);const vars=materialVariants(base);plain={vars,ray:rayVariantsOf(vars)}}return plain};
  // the VRL_CLS4 twin of each variant while four stored segments are drawn through the combined texture
  const variantKey=()=>{const u=material.uniforms,k=!(u.distInCls.value>0&&u.useCls.value>0)||(settings.diag|0)?'full':u.planeCount.value===0?'noEvents':'combined';return cls4On?k+'4':k};
  const probeTarget=new THREE.WebGLRenderTarget(48,48,{depthBuffer:false}),probePx=new Uint8Array(48*48*4);let probe=null,probeReq=null;
