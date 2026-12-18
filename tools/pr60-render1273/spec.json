@@ -1,0 +1,32 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1272.js",
+   "dst": "vr-view-compare-1273.js",
+   "old": "7edfaf10c47c0bd3e52310ccb623f7ce652aaf47",
+   "new": "0d69c2cb2cf29bc59b8ebd470dbdf691c8e2df32",
+   "edits": [
+    [
+     978,
+     978,
+     "#if !defined(VRL_SEGCUT_LIMIT) && !defined(VRL_NO_EVENTS) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_FIXED_CUT_QUEUE)\n#define VRL_ORDINARY_CROSS_RANGE\n// Ray-local endpoints of the actual ordinary crossings. Both are exact\n// values from crossT: only an interior value can need the exact scan.\nvec2 gOrdCrossRange=vec2(1e30,-1e30);\n#endif\n"
+    ],
+    [
+     995,
+     995,
+     "#ifdef VRL_ORDINARY_CROSS_RANGE\n if(ts>-1e30&&ts<1e30){\n  ordinary=ts==gOrdCrossRange.x||ts==gOrdCrossRange.y;\n  if(!ordinary&&ts>gOrdCrossRange.x&&ts<gOrdCrossRange.y){\n   for(int i=0;i<SECTION_PLANES;i++){if(i>=planeCount)break;if(segPlane[i]==0&&ct[i]==ts){ordinary=true;break;}}\n  }\n }else\n#endif\n"
+    ],
+    [
+     1353,
+     1353,
+     "#ifdef VRL_ORDINARY_CROSS_RANGE\n   // Do not absorb extreme/sentinel values into either range endpoint;\n   // these use the original exact scan if they reach the slice queue.\n   if(cross>-1e30&&cross<1e30){\n    gOrdCrossRange.x=min(gOrdCrossRange.x,cross);\n    gOrdCrossRange.y=max(gOrdCrossRange.y,cross);\n   }\n#endif\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "8436b7cfc736f0cfae62804c99f22b4b9d5565fa",
+ "app": "df90585c493b3d5eae8d3f85b3572499f40313e7",
+ "oldHtml": "db5520fbeeb04eb9082b1a6f0ddaf65deea92fcf",
+ "html": "a4f379f5d916f56c758bca4226b13bdf305e618b",
+ "badge": "1273：複数断面の前後判定を軽量化"
+}
