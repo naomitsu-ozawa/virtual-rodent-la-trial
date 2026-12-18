@@ -80,3 +80,18 @@ if(mode==='old'){
  assert.equal(v.split("cancelSceneBenchOnPoseChange();partBusy=true;flashMsg(PT.preparing").length,3);
  console.log('PASS rotated small-part sweep (six frames), temp deletion and throw, real undo, pending and new extraction guards');
 }
+if(mode!=='old'){
+ const fist=span(' const startFistSection=',' const updateFistDrag=');
+ for(const transient of [true,false]){
+  const result=new Function('transient',`
+    const trace=[],pl={obj:{position:{x:1,y:2,z:3},quaternion:{}},hand:''},planes=[pl],vrHalfExt=[1,1,1],c={userData:{}},section={selected:pl};
+    const draggedBy=()=>false,cancelSceneBenchOnPoseChange=()=>{trace.push('cancel');if(transient)planes.length=0};
+    const anchorInHolder=()=>{trace.push('anchor');return{p:{},q:{}}},drawHandle=()=>{},emit=()=>{},sectionFollowStart=()=>({}),pulse=()=>{},menu={refresh(){}},HAPTIC={select:{}};
+    ${fist}
+    return [startFistSection(c,pl),trace,!!c.userData.drag];
+  `)(transient);
+  assert.deepEqual(result,transient?[true,['cancel'],false]:[true,['cancel','anchor'],true]);
+ }
+ assert(v.includes("if(bench.active&&section.on&&section.selected&&scroll&&dt)cancelSceneBenchOnPoseChange();\n  const sp=section.selected;"));
+ console.log('PASS manual palm grab and scroll cannot edit the temporary benchmark frame');
+}

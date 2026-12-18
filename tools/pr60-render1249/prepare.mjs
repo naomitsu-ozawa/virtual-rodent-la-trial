@@ -3042,6 +3042,43 @@ const changes149=[
     ]
    ],
    [
+    5263,
+    5264,
+    [
+     "  if(!pl)return;cancelSceneBenchOnPoseChange();if(!planes.includes(pl))return;scene.updateMatrixWorld();\n"
+    ]
+   ],
+   [
+    5275,
+    5275,
+    [
+     "  cancelSceneBenchOnPoseChange();\n"
+    ]
+   ],
+   [
+    5443,
+    5443,
+    [
+     "  cancelSceneBenchOnPoseChange();\n",
+     "  if(!planes.includes(pl))return true; // the temporary plane was removed; consume this grab\n"
+    ]
+   ],
+   [
+    5476,
+    5477,
+    [
+     " const togglePlaneCut=pl=>{if(!pl)return;cancelSceneBenchOnPoseChange();if(!planes.includes(pl))return;pl.cut=!pl.cut;if(pl.cut&&settings.cut===2)chooseSide(pl);menu.refresh()};\n",
+     " const flipPlane=pl=>{if(canFlipPlane(pl)){cancelSceneBenchOnPoseChange();if(!planes.includes(pl))return;pl.side=-pl.side;pl.aFlash=performance.now()+ARROW_FLASH_MS}}; // the arrow shows for a moment after 「切り口反転」 (the laser is on the menu then, so the plane is not lit)\n"
+    ]
+   ],
+   [
+    5593,
+    5594,
+    [
+     "   case'section-clip':togglePlaneCut(section.selected);break;\n"
+    ]
+   ],
+   [
     5728,
     5730,
     [
@@ -3113,6 +3150,13 @@ const changes149=[
     ]
    ],
    [
+    6000,
+    6001,
+    [
+     "    btn(250,y,190,pl.cut?L.clipOn:L.clipOff,pl.cut,()=>togglePlaneCut(pl),{color:col,size:26});\n"
+    ]
+   ],
+   [
     6537,
     6537,
     [
@@ -3124,6 +3168,13 @@ const changes149=[
     6539,
     [
      "  if(benchMotion)benchPlacePlane();\n"
+    ]
+   ],
+   [
+    6666,
+    6666,
+    [
+     "  if(bench.active&&section.on&&section.selected&&scroll&&dt)cancelSceneBenchOnPoseChange();\n"
     ]
    ],
    [
@@ -3141,7 +3192,7 @@ const changes149=[
     ]
    ]
   ],
-  "818ef326de8b7b28d5a852abe8ac41d02ceb2a5c"
+  "e1f3dd0e94b3e5403bfa1cf600c14e77a46e5b2c"
  ]
 ];
 
