@@ -1,0 +1,427 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VRL 専用断面の初回保護を確認</title><style>
+:root{color-scheme:dark;--ink:#f0f6fc;--muted:#a4bbcf;--edge:#29435b;--panel:#142234;--mint:#7ee5c1}
+*{box-sizing:border-box}body{margin:0;background:#0d1724;color:var(--ink);font:16px/1.65 system-ui,-apple-system,sans-serif}
+main{max-width:780px;margin:auto;padding:35px 21px 52px}h1{font-size:clamp(24px,5vw,37px);line-height:1.25;margin:10px 0 12px}
+p{margin:0 0 14px}small,.muted{color:var(--muted)}.tag{display:inline-block;font-size:12px;letter-spacing:.06em;color:var(--mint);border:1px solid var(--edge);border-radius:100px;padding:3px 10px}
+.box{border:1px solid var(--edge);background:var(--panel);border-radius:16px;padding:18px;margin-top:15px}
+.banner{background:#21354b}.actions{display:flex;flex-wrap:wrap;gap:9px;margin:12px 0}
+button{background:#263a50;color:var(--ink);padding:9px 13px;border-radius:8px;font:inherit;border:1px solid var(--edge);cursor:pointer}
+button.primary{background:var(--mint);color:#102b24;font-weight:700}button:disabled{opacity:.43;cursor:default}
+button:focus-visible{outline:3px solid white;outline-offset:2px}strong{font-weight:700}.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}.state{color:var(--mint)}
+progress{width:100%;height:12px;display:block;margin:12px 0;accent-color:var(--mint)}
+footer{padding-top:16px;color:var(--muted);font-size:12px}ol{margin:0 0 0 21px;padding:0}li{margin:5px 0}
+</style>
+<main><span class="tag">VRL / #60　ブラウザー確認</span><h1>専用断面を出すときの保護</h1>
+<p class="muted">従来の断面や操作を維持したまま、対象の断面だけを準備完了まで保留する動作を確認できます。</p>
+<div class="box banner"><strong>これは動作のシミュレーションです。</strong><br>
+修正候補の判定処理を実行し、GPU転送・入力・データを模擬しています。3D描画、VR起動、Quest実機の性能測定は行いません。</div>
+<div class="box"><p><strong>確認手順</strong></p><ol>
+<li>「軟部組織の専用断面を追加」を押します。</li>
+<li>準備中に「操作を続ける」を押すと、操作は受付済みになり、転送の進捗は止まります。</li>
+<li>操作が終わると転送が再開し、完了後に対象断面が有効になります。</li></ol></div>
+<section class="box" aria-label="動作確認">
+<div class="row"><strong id="mode" aria-live="polite">専用断面なし</strong><span>通常断面：<strong class="state" id="ordinary">有効</strong></span></div>
+<p class="muted" id="detail">通常断面と操作は使えます。</p>
+<div class="actions"><button class="primary" id="open">軟部組織の専用断面を追加</button><button id="control">操作を続ける（3秒）</button><button id="close" disabled>専用断面を閉じる</button><button id="reset">最初に戻す</button></div>
+<div class="row"><span id="transfer">転送済み：0 / 12</span><span id="accepted">操作の受付：0 回</span></div>
+<progress aria-label="模擬転送の進捗" id="progress" value="0" max="12"></progress>
+<small>操作中は転送せず、操作が落ち着いた模擬フレームにつき最大1スライスずつ転送します。</small>
+</section><footer>修正候補の判定処理から抜粋 · ソース確認用識別子 2d5772d90687</footer></main>
+<script>
+function createUploadQueue({ copy, now = () => performance.now(), bytesPerTick: bytesStart = 2 << 20, budgetMs = 2, adaptive = false, minBytes = 128 << 10, maxBytes = 4 << 20 }) {
+  let bytesPerTick = bytesStart;
+  const jobs = [], waiters = new Map(), doneKeys = new Set(), failed = new Map();
+  // ok true = copied completely, false = dropped (clear), err = the copy threw (the waiters REJECT with it: the switch ends as failed instead of the render loop dying)
+  const finish = (key, ok, err) => { if (ok) doneKeys.add(key); if (err) failed.set(key, err); const w = waiters.get(key); if (w) { waiters.delete(key); w.forEach(([res, rej]) => (err ? rej(err) : res(ok))); } };
+  return {
+    add(job) { jobs.push({ ...job, next: 0 }); doneKeys.delete(job.key); failed.delete(job.key); },
+    tick() {
+      if (!jobs.length) return 0;
+      const t0 = now();
+      let bytes = 0, n = 0;
+      while (jobs.length) {
+        const j = jobs[0], per = Math.max(1, j.bytesPerSlice | 0), left = Math.max(per, bytesPerTick - bytes), z0 = j.next, z1 = Math.min(j.depth, z0 + Math.max(1, Math.floor(left / per)));
+        const tc = adaptive ? now() : 0;
+        try { copy(j, z0, z1); } catch (e) { // a copy that throws (a lost context, a destroyed texture) must not reach the render loop: this job fails, the others are dropped, the waiters reject
+          jobs.shift(); const rest = jobs.splice(0); finish(j.key, false, e); for (const r of rest) finish(r.key, false); return n; }
+        j.next = z1; bytes += (z1 - z0) * per; n++;
+        if (adaptive) { const dt = now() - tc; if (dt > budgetMs * 1.5) bytesPerTick = Math.max(minBytes, Math.floor(bytesPerTick / 2)); else if (dt < budgetMs / 3) bytesPerTick = Math.min(maxBytes, Math.floor(bytesPerTick * 1.5)); }
+        if (j.next >= j.depth) { jobs.shift(); finish(j.key, true); }
+        if (bytes >= bytesPerTick || now() - t0 >= budgetMs) break;
+      }
+      return n;
+    },
+    whenDone(key) {
+      if (failed.has(key)) return Promise.reject(failed.get(key));
+      if (doneKeys.has(key) || !jobs.some(j => j.key === key)) return Promise.resolve(doneKeys.has(key));
+      return new Promise((res, rej) => { const w = waiters.get(key) || []; w.push([res, rej]); waiters.set(key, w); });
+    },
+    clear() { const ks = jobs.map(j => j.key); jobs.length = 0; for (const k of ks) finish(k, false); doneKeys.clear(); failed.clear(); },
+    // drops the queued jobs whose key satisfies pred (their waiters get false); the others go on (the partner volume of a sample pair is let go without touching the switch's own uploads)
+    drop(pred) { const ks = jobs.filter(j => pred(j.key)).map(j => j.key); for (const k of ks) jobs.splice(jobs.findIndex(j => j.key === k), 1); for (const k of ks) finish(k, false); },
+    get pending() { return jobs.length; },
+    get bytesPerTickNow() { return bytesPerTick; },
+    get bytesLeft() { return jobs.reduce((a, j) => a + (j.depth - j.next) * j.bytesPerSlice, 0); },
+  };
+}
+
+
+function makeSimulation(){
+ let now=0, request=false, busy=false, programReady=false, copies=0, allocations=0, controller=0, prepareAge=0, lastCopies=0;
+ const session={visibilityState:'visible'},running={session};
+ const performance={now:()=>now},vrSaveGate={frame:{live:true,fast:13,last:0}},targetRate=()=>72,frameFault='';
+ const uploadQueue={pending:0},ui={swapBusy:false},hist={isOpen:false},bench={},anBench={},selfCheck={},pending=[],maxPendingTimers=13,shotRequested=false;
+ const gl={isContextLost:()=>false},sectionDirectTarget=()=>true,cellInputBusy=()=>busy,section={on:true},settings={cut:true,skipDiag:0};
+ const partLogEv=()=>{},setKey='C',gpu={segCutWarm:new Map([['C|combined',()=>programReady]])},dims=[2,2,12],len=dims.reduce((n,d)=>n*d,1);
+ const slabBox={min:{set(){}},max:{set(){}}},slabAt={set(){}};
+ const renderer={copyTextureToTexture(){copies++}},THREE={RedFormat:1,UnsignedByteType:1,LinearFilter:1,ClampToEdgeWrapping:1};
+ const P={cls:{data:new Uint8Array(len*2),C:2,chan:[0,1,-1,-1]},child:{rg:new Uint8Array(len*2)},dist:{}};
+ const comboT={dims,combo:{}},getRb=t=>t.rb??=( {segCutPort:()=>({})} );
+ const diagAn={},parts=[],msets=new Map(),hideFreeOf=()=>null,sectionWarmKey=(key,nh,part)=>key+(nh?'N':'')+(part?'|part':'');
+ const segCutMaterials=(key,nh,limit,uniforms)=>({vars:{full:{uniforms}},rays:{}});
+ const v=value=>({value}),cutPlanes=[{set(){throw Error('ordinary plane must not be parked')}},{set(){}}];
+ const unifs={planeCount:v(1),planeCut:v(1),cutPlanes:v(cutPlanes),segA:v([{w:1},{w:1},{w:0},{w:0}]),distInCls:v(1),useCls:v(1),capOn:v(1),useSkip:v(0)};
+ const material={uniforms:unifs},PLANE_PARK_W=-1e4,MAX_SECTION_PLANES=10,ja=true;
+ const planes=[{cut:true},{cut:true,target:{kind:'preset',key:'soft'}}],gpuSegmentOrder=()=>['soft','bone'],shownMask=()=>3;
+ const segAvail=Boolean,segmentState={soft:{},bone:{}},segMode={},childList=[{key:'child',segMask:1}],variantKey=()=>'combined';
+ const dummyEdit={},skipDummy=()=>null,cellAnswer=()=>{},cellSource=()=>null,dropCellUpload=()=>{},segCut={active:false,status:''};
+ let segCutDispose=()=>{},segCutDropUnused=()=>{},segCutTick=()=>{},segCutSet=()=>null;
+ // Fake worker only: its phase advances as the actual host requests or polls.
+ const createSegCutField=()=>{
+  let state='idle',mask=0,step=0;
+  return {get state(){return state},get kids(){return true},get fed(){return Math.min(step,2)/2},
+   request(m){mask=m;state='feeding';step=0;copies=0;},dispose(){state='error'},
+   tick(){if(state==='idle'||state==='ready'||state==='error')return null;step++;if(step===2)state='building';
+    if(step===4){state='ready';return {mask,workerMs:0,totalMs:0,bytes:new Uint8Array(len)}}return null;}
+  };
+ };
+ // Fake GL storage and transfer only. Use the actual upload queue/gates below.
+ const slicedTexture=(k,bytes,d,bpp,format,type,filter,made,reuse,q)=>{
+  const tex=reuse||{image:{width:d[0],height:d[1],depth:d[2]},dispose(){}};if(!reuse)allocations++;
+  q.add({key:k,dims:d,depth:d[2],bytesPerSlice:d[0]*d[1]*bpp,tex,src:{}});return tex;
+ };
+  const sectionUploadQueue=createUploadQueue({bytesPerTick:1,copy:(j,z0,z1)=>{
+   slabBox.min.set(0,0,z0);slabBox.max.set(j.dims[0],j.dims[1],z1);
+   slabAt.set(0,0,z0);renderer.copyTextureToTexture(j.src,j.tex,slabBox,slabAt);
+  }});
+  const scS={upDemand:'',mgr:null,src:null,gen:0,want:'',pendingField:null,seq:0,tex:null,texKey:'',farFailed:false,upTex:null,upKey:'',upSource:null,upFailKey:'',upRetryKey:'',upRetryAt:0,upRetryUsed:0,t0:0,lastMs:-1,sets:new Map(),ready:null,wasActive:false,cap:-1,skip:null,skipBound:false,mode:''};
+  const scUni=u=>{if(!u.segCutMask){u.segPlane={value:new Array(MAX_SECTION_PLANES).fill(0)};u.segKidsAll={value:0};u.segCutMask={value:0};u.segCutKids={value:0};u.segCutField={value:dummyEdit};u.segCutSkip={value:0};u.segCutSkipTex={value:skipDummy()}}};
+  const scFixedPlanes=[null,{value:new Int32Array(1)},{value:new Int32Array(2)},{value:new Int32Array(3)},{value:new Int32Array(4)}],scWarm=gpu?.segCutWarm??new Map();
+  const sectionAlive=()=>running?.session===session;
+  const scSelect=(vk,capture=false)=>{
+   // The generic cut program must match the current owning body and layout.
+   const pb=parts.length&&!diagAn.noRegion?partBodySet(vk):null,body=pb?.vars[pb.k].uniforms;
+   const nh=!body&&!!hideFreeOf(msets.get(setKey),material.uniforms,vk,true);
+   const k=sectionWarmKey(setKey,nh,!!body);
+   const warm=sectionDirectTarget(renderer)&&!gl.isContextLost()&&scWarm.get(k+'|'+vk)?.();
+   if(!warm&&!capture)return null;
+   let e=scS.sets.get(k);
+   if(body&&e&&e.vars.full.uniforms.partField!==body.partField)Object.assign(e.vars.full.uniforms,body,unifs);
+   if(!e){
+    scUni(unifs);
+    e={...segCutMaterials(setKey,nh,0,body?{...body,...unifs}:unifs,null,false,!!body),limit:0,exact:false,compiled:new Set()};
+    scS.sets.set(k,e);
+   }
+   if(warm&&!e.compiled.has(vk)){e.compiled.add(vk);partLogEv('segCutCompile','warm set='+k+' k='+vk)}
+   return e;
+  };
+  // Capture is a separate, explicit action; preserve its full-quality path.
+  segCutSet=(vk,capture=false)=>segCut.active&&(capture?material&&scSelect(vk,true):scS.ready?.compiled.has(vk)&&scS.ready)||null;
+
+  const disposeSegCutSkip=()=>{dropCellUpload(scS.skip);scS.skip?.texture?.dispose();scS.skip=null};
+  segCutDispose=()=>{scS.ready=null;scS.pendingField=null;scS.mgr?.dispose();scS.mgr=null;scS.src=null;scS.want='';sectionUploadQueue.clear();scS.upTex?.dispose();scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.upKey='';scS.upSource=null;scS.upFailKey='';scS.upRetryKey='';scS.upRetryAt=0;scS.upRetryUsed=0;disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};
+  // Before the queue advances, cancel only an unpublished
+  // field whose last possible parent cut has gone. The exact old field,
+  // sidecar and worker columns/kept-child distance remain reusable.
+  segCutDropUnused=()=>{
+   const k=scS.upKey,source=scS.upSource;
+   if(!k||!source)return;
+   if(section.on&&!bench.noSection&&settings.cut){
+    for(let i=0;i<planes.length;i++){
+     const pl=planes[i],tg=pl.target;
+     if(pl.cut&&tg?.kind==='preset'&&tg.key===source.slotKey)return;
+    }
+   }
+   const tex=scS.upTex;
+   scS.upKey='';scS.upTex=null;scS.upSource=null;
+   // Set no demand before drop resolves its waiter. Restoring the same
+   // cut can use the resident field or request the same mask again.
+   scS.want='';scS.upFailKey='';scS.upRetryKey='';scS.upRetryAt=0;
+   sectionUploadQueue.drop(x=>x===k);
+   if(tex&&tex!==scS.tex)tex.dispose();
+  };
+  // With neither another visible/planned slot nor children, the worker's
+  // seed-free field is 255 at every voxel. The shader samples normalized
+  // coordinates, so the same constant needs only one R8 texel.
+  const segCutFarOnly=(kids,other)=>{
+   if(kids||other||scS.farFailed)return false;
+   if(scS.texKey==='constant255'&&scS.tex)return true;
+   let tex=null;
+   try{
+    tex=new THREE.Data3DTexture(Uint8Array.of(255),1,1,1);
+    tex.format=THREE.RedFormat;tex.type=THREE.UnsignedByteType;
+    tex.minFilter=tex.magFilter=THREE.LinearFilter;
+    tex.wrapS=tex.wrapT=tex.wrapR=THREE.ClampToEdgeWrapping;
+    tex.unpackAlignment=1;tex.generateMipmaps=false;tex.needsUpdate=true;renderer.initTexture(tex);
+   }catch{
+    tex?.dispose();scS.farFailed=true;return false;
+   }
+   // Drop any obsolete upload/worker/skip state before publishing the tiny
+   // field. The normal completion callback already checks upTex identity.
+   segCutDispose();scS.tex=tex;scS.want=scS.texKey='constant255';scS.lastMs=-1;
+   return true;
+  };
+  const segCutUploadFailed=(key,source)=>{
+   if(scS.want!==key||scS.src!==source)return false;
+   scS.upFailKey=key;scS.upRetryAt=performance.now()+750;scS.upRetryKey='';
+   return true;
+  };
+  const segCutRetryIdle=t=>{
+   if(!sectionAlive()||frameFault||session.visibilityState==='hidden'||
+      uploadQueue.pending||t.rb?.busy||ui.swapBusy||shotRequested||hist.isOpen||
+      bench.active||anBench.active||selfCheck.active||selfCheck.measuring||
+      cellInputBusy()||pending.length>=maxPendingTimers-1)return false;
+   const f=vrSaveGate.frame,budget=1000/(targetRate()||72);
+   return f.live&&f.fast>0&&f.fast<=budget*1.2&&performance.now()-f.last<=budget*.45&&!gl.isContextLost();
+  };
+  const tickSegCutUpload=(key,t)=>{
+   if(!sectionUploadQueue.pending||scS.upSource!==scS.src||scS.upDemand!==key||!segCutRetryIdle(t))return;
+   sectionUploadQueue.tick();
+  };
+  const stageSegCutUpload=(r,t,kids)=>{
+   const prior=scS.upTex,oldKey=scS.upKey,d=t.dims,source=scS.src,{bytes}=r;
+   const kk=scS.want,t0=scS.t0,tu=performance.now();
+   let queued=false;
+   if(oldKey)sectionUploadQueue.drop(k=>k===oldKey?(queued=true):false);
+   // Reuse only a still-queued, unpublished R8 target owned by this source.
+   // This closure belongs to one renderer/session; source owns the exact grid.
+   const image=prior?.image;
+   const reuse=queued&&prior!==scS.tex&&scS.upSource===source&&source?.dims===d&&
+    image?.width===d[0]&&image.height===d[1]&&image.depth===d[2]&&
+    bytes instanceof Uint8Array&&bytes.length===d[0]*d[1]*d[2]?prior:null;
+   if(prior&&!reuse&&prior!==scS.tex)prior.dispose();
+   scS.upTex=null;scS.upKey='';scS.upSource=null;
+   const k='segCut'+(++scS.seq);
+   const made=[];
+   let tex,skip=null;
+   try{
+    tex=slicedTexture(k,bytes,d,1,THREE.RedFormat,THREE.UnsignedByteType,THREE.LinearFilter,made,reuse,sectionUploadQueue);
+    tex.wrapS=tex.wrapT=tex.wrapR=THREE.ClampToEdgeWrapping;
+    if(!kids&&t.combo)skip={field:tex,mask:r.mask,jobArgs:{data:t.combo.image.data,cls4:t.cls4?.image?.data,dims:Array.from(d),chan:Array.from(P.cls.chan),mask:r.mask,distance:bytes},job:null,texture:null};
+   }catch(e){
+    // Initializing a new texture may fail before slicedTexture returns.
+    sectionUploadQueue.drop(x=>x===k);
+    const failed=tex||reuse||made[0];
+    if(failed&&failed!==scS.tex){if(scS.skip?.field===failed)disposeSegCutSkip();failed.dispose()}
+    if(segCutUploadFailed(kk,source))console.warn('[VR] selective section field setup:',e);
+    return;
+   }
+   scS.upTex=tex;scS.upKey=k;scS.upSource=source;scS.upDemand=kk;
+   // Keep the one resident child proof until its replacement is published.
+   // Returning during the transfer reuses it with the usual source checks.
+   if(kids)dropCellUpload(scS.skip);else{disposeSegCutSkip();scS.skip=skip}
+   const finishFieldUpload=ok=>{
+    // A newer queue entry can own this same storage. Only the exact
+    // pending transfer may clear or dispose it.
+    if(scS.upTex!==tex||scS.upKey!==k||scS.upSource!==source)return false;
+    scS.upTex=null;scS.upKey='';scS.upSource=null;
+    const current=scS.src===source&&scS.want===kk;
+    if(!ok||!current){
+     if(!ok&&current)segCutUploadFailed(kk,source);
+     if(scS.skip?.field===tex)disposeSegCutSkip();
+     if(scS.tex!==tex)tex.dispose();
+     return current;
+    }
+    scS.upFailKey='';scS.upRetryAt=0;
+    // Transfer ownership only after the requested field has landed.
+    if(kids){
+     disposeSegCutSkip();
+     if(source?.cells&&r.mask&&bytes.length===d[0]*d[1]*d[2])scS.skip={field:tex,mask:r.mask,source,cells:source.cells};
+    }
+    scS.tex?.dispose();scS.tex=tex;scS.texKey=kk;
+    const tn=performance.now();scS.lastMs=tn-t0;
+    partLogEv('segCutField','done total='+Math.round(tn-t0)+'ms worker='+Math.round(r.workerMs)+'ms toWorker='+Math.round(r.totalMs-r.workerMs)+'ms upload='+Math.round(tn-tu)+'ms')
+    return true;
+   };
+   sectionUploadQueue.whenDone(k).then(finishFieldUpload,err=>{
+    if(finishFieldUpload(false))console.warn('[VR] selective section field upload:',err);
+   });
+  };
+  segCutTick=()=>{
+   // Controller input can remove the last cut after this frame's queue tick.
+   segCutDropUnused();
+   const u=material?.uniforms;if(!u)return;
+   let vis=0;for(let i=0;i<4;i++)if(u.segA.value[i].w>0.5)vis|=1<<i; // the slots the shader draws this frame
+   const prevStatus=segCut.status;scS.ready=null;let drawLimit=0,targetMask=0,visibleCuts=false,cellsWanted=false;
+   // the sections with a target this frame: their index = their uniform entry (the frame loop writes one per section, in order); a section whose clip is off cuts nothing (no planeCut bit), one held by the partner is parked in the body's uniforms (no bit)
+   const ded=[];for(let i=0,n=Math.min(u.planeCount.value|0,planes.length);i<n;i++)if(planes[i].target&&((u.planeCut.value>>i)&1))ded.push(i);
+   if(!ded.length){if(scS.pendingField)scS.want='';scS.pendingField=null;segCut.limit=0;if(u.segCutMask){u.segCutMask.value=0;u.segPlane.value.fill(0);u.segKidsAll.value=0;u.segCutSkip.value=0;u.segCutSkipTex.value=skipDummy()}segCut.active=false;segCut.status=''}
+   else{
+    scUni(u);
+    const t=comboT,kids=P?.child?.rg||null,slotKeys=gpuSegmentOrder(),slotOf=tg=>tg.kind==='preset'?slotKeys.indexOf(tg.key):-1;
+    let slot=-1;for(const i of ded){const s=slotOf(planes[i].target);if(s>=0&&s<4&&P?.cls&&P.cls.chan[s]>=0&&((vis>>s)&1)){slot=s;break}} // the field's slot (segCutMask): the first shown parent preset with a section of its own; none (only child segments): no field
+    const vk=variantKey();
+    let why='',fieldStatus='',fieldSlot=-1;
+    if(!t||!(u.distInCls.value>0)||!(u.useCls.value>0)||!P?.cls||!P?.dist)why=ja?'この表示では使えません（距離場なし）':'not with this display (no distance field)';
+    else if(P.cls.data.length!==t.dims[0]*t.dims[1]*t.dims[2]*P.cls.C)why=ja?'使えません（格子が合いません）':'grid mismatch';
+    const warmed=why?null:scSelect(vk);
+    if(!why&&!warmed)why=ja?'この表示では使用できません（専用断面の準備が完了していません）':'section unavailable in this view (programs are not ready)';
+    if(!why&&slot>=0){
+     // the other slots of the field = those drawn now AND those about to be drawn (shown, not yet in the combined texture's safe mask): built once for the shown set, not again when the combined texture's rebuild adds a shown slot
+     // (a field of more slots only shortens jumps on the cut side: never a missed sample)
+     let soon=0;{const sm=shownMask();for(let s=0;s<4;s++){const k=slotKeys[s];if(((sm>>s)&1)&&segAvail(segmentState[k])&&segMode[k]!==2)soon|=1<<s}}
+     const other=(vis|soon)&~(1<<slot)&15;
+     if(!segCutFarOnly(kids,other)){
+      if(!scS.mgr||scS.src.cls!==P.cls||scS.src.dist!==P.dist||scS.src.kids!==kids||scS.src.slot!==slot||scS.src.slotKey!==slotKeys[slot]||scS.src.dims!==t.dims||scS.src.rb!==t.rb){
+       segCutDispose();scS.gen++;const cellPort=getRb(t).segCutPort(cellAnswer);scS.mgr=createSegCutField({cls:P.cls,dist:P.dist,chan:P.cls.chan,slot,kidsRg:kids,dims:t.dims,port:cellPort,budgetMs:.45,slabBytes:128<<10});scS.src={cls:P.cls,dist:P.dist,kids,slot,slotKey:slotKeys[slot],dims:t.dims,rb:t.rb,cellPort,cells:cellSource(t,kids)}}
+      const key=scS.gen+'|'+other;
+      // Same child grid, anchor and exact visibility key: the published
+      // bytes never changed while another field was being built/uploaded.
+      const childResident=!!(kids&&scS.tex&&scS.texKey===key);
+      if(key!==scS.want){
+       scS.pendingField=null;scS.want=key;scS.upFailKey='';scS.upRetryKey='';scS.upRetryAt=0;
+       if(childResident){
+        const superseded=scS.upTex,oldKey=scS.upKey;
+        // A superseded worker may never answer. Rearm only the unfinished proof.
+        const prior=scS.skip;
+        if(prior?.workerJob){prior.workerJob=null;prior.workerTried=false}
+        scS.upTex=null;scS.upKey='';scS.upSource=null;
+        if(oldKey)sectionUploadQueue.drop(k=>k===oldKey);
+        if(superseded&&superseded!==scS.tex)superseded.dispose();
+       }else{
+        scS.t0=performance.now();scS.mgr.request(other);
+        partLogEv('segCutField','start slot='+slot+' others='+other+' kids='+(scS.mgr.kids?1:0)+' dims='+t.dims.join('x'));
+       }
+      }
+      // One retry per exact mask and source, using the worker's retained inputs,
+      // not the failed full-size upload buffer. Only resume in a quiet frame.
+      const retryBit=1<<other,canRetry=scS.upFailKey===key&&!(scS.upRetryUsed&retryBit)&&scS.mgr.state==='ready';
+      const retryDue=!childResident&&canRetry&&performance.now()>=scS.upRetryAt,retrying=scS.upRetryKey===key&&scS.mgr.state!=='error';
+      const retryQuiet=(retryDue||retrying)&&segCutRetryIdle(t);
+      if(retryDue&&retryQuiet){
+       scS.upRetryUsed|=retryBit;scS.upFailKey='';scS.upRetryKey=key;scS.upRetryAt=0;
+       scS.t0=performance.now();scS.mgr.request(other);
+       partLogEv('segCutField','retry slot='+slot+' others='+other);
+      }
+      // Do not allocate storage on the worker completion frame or while
+      // interaction, another upload, or an over-budget XR frame is active.
+      const r=childResident||(retrying&&!retryQuiet)||(scS.mgr.state==='feeding'&&!segCutRetryIdle(t))?null:scS.mgr.tick();
+      if(r&&r.mask===other&&scS.want===key){
+       scS.upRetryKey='';scS.pendingField={r,key,source:scS.src};
+      }
+      tickSegCutUpload(key,t);
+      const pendingField=scS.pendingField;
+      if(pendingField&&r!==pendingField.r&&segCutRetryIdle(t)){
+       scS.pendingField=null;
+       if(pendingField.source===scS.src&&pendingField.key===key&&scS.want===key&&!childResident)
+        stageSegCutUpload(pendingField.r,t,kids);
+      }
+      const skip=scS.skip;
+      if((skip?.job||skip?.jobArgs)&&skip.field===scS.tex&&scS.texKey===key&&(settings.skipDiag|0)!==0&&!cellInputBusy()){
+       try{
+        if(!skip.job){const args=skip.jobArgs;skip.jobArgs=null;skip.job=createSkipBuild(args)}
+        if(skip.job.tick(1.5)){
+         const proof=makeSkipTexture(skip.job.bits,skipGrid(t.dims));skip.texture=proof;skip.job=null;
+         // Do not let a never-rendered proof start its lazy upload mid-input.
+         proof.onUpdate=()=>{skip.uploaded=true;proof.onUpdate=null};
+        }
+       }catch(e){skip.jobArgs=null;skip.job=null;console.warn('[VR] optional section proof:',e)}
+      }
+      const st=scS.mgr.state;
+      if((st==='error'||scS.upFailKey===key&&!canRetry)&&!childResident)fieldStatus=ja?'使えません（場の作成に失敗）':'failed to build the field';
+      else if(scS.upFailKey===key&&!childResident)fieldStatus=ja?'準備中：操作が落ち着いたら再試行します':'preparing: will retry when idle';
+      else if(scS.pendingField)fieldStatus=ja?'準備中：操作が落ち着いたらGPUへ転送します':'preparing: waiting for an idle transfer frame';
+      else if(!(scS.tex&&scS.texKey===scS.want))fieldStatus=ja?(scS.upTex?'準備中：場をGPUへ転送中':st==='feeding'?'準備中：場の入力を送っています '+Math.floor(scS.mgr.fed*10)*10+'%':'準備中：場を作っています'):'preparing the field';
+     }
+    }
+    if(slot>=0&&!fieldStatus&&scS.tex)fieldSlot=slot;
+    if(slot<0&&scS.pendingField){scS.want='';scS.pendingField=null}
+    const count=u.planeCount.value;
+    segCut.limit=0;segCut.shared=false;
+    if(!why)scS.ready=warmed;
+    // A parent's missing field is a pending request, not a command to
+    // start a full-rate marching pass while its upload is under way.
+    if(slot>=0&&fieldSlot!==slot&&!why)why=fieldStatus||(ja?'準備中：断面の描画準備':'preparing the section field');
+    segCut.active=!!scS.ready&&(slot<0||fieldSlot===slot);
+    if(segCut.active){
+     drawLimit=scS.ready.limit;
+     // segCut.limit continues to describe the stock selection for alternate
+     // render variants (notably full-quality screenshots).
+     segCut.limit=scS.ready.exact?0:drawLimit;
+     visibleCuts=!!(segCut.shared&&drawLimit&&(vk==='combined'||vk==='combined4'));
+    }else{
+     // Never widen a pending target to a whole-body clip or slice. Keep ordinary clips.
+     for(const i of ded){
+      u.planeCut.value&=~(1<<i);
+      u.cutPlanes.value[i].set(1,0,0,PLANE_PARK_W);
+     }
+    }
+    // the hand-off to the shader (VRL_SEGCUT): segPlane[i] = 1 + slot (a parent preset) / 16 + child index (childTex, childList entry + 1) / 16 = nothing to cut (its target is not in this data); their clip bits cleared;
+    // segCutKids = the slots with child segments (a parent's section keeps them); segKidsAll = the slots whose every child has a section of its own; segCutMask = the field's slot
+    const sp=u.segPlane.value;sp.fill(0);u.segCutMask.value=0;u.segKidsAll.value=0;u.segCutKids.value=0;
+    u.segCutSkip.value=0;u.segCutSkipTex.value=skipDummy();
+    if(segCut.active){
+     let kidsM=0;if(kids)for(const e of childList)kidsM|=(e.segMask|0)&15;
+     const own=new Set();
+     for(const i of ded){const tg=planes[i].target;if(tg.kind==='preset'){const s=slotOf(tg);sp[i]=s>=0&&s<4?1+s:16}else{const j=childList.findIndex(e=>e.key===tg.key)+1;sp[i]=j>=1&&j<256?16+j:16;if(j>=1)own.add(tg.key)}u.planeCut.value&=~(1<<i)}
+     for(const i of ded)if(sp[i]>=1&&sp[i]<=4)targetMask|=1<<(sp[i]-1);
+     if(drawLimit)for(let i=0;i<drawLimit;i++)scFixedPlanes[drawLimit].value[i]=sp[i];
+     let all=0;for(let s=0;s<4;s++)if(((kidsM>>s)&1)&&childList.every(e=>!(((e.segMask|0)>>s)&1)||own.has(e.key)))all|=1<<s;
+     u.segCutKids.value=kidsM;u.segKidsAll.value=all;u.segCutMask.value=fieldSlot>=0?1<<fieldSlot:0;u.segCutField.value=fieldSlot>=0?scS.tex:dummyEdit;
+     const skip=scS.skip;
+     if(fieldSlot>=0&&!kids&&skip?.texture&&skip.field===scS.tex&&u.clsTex.value===t.combo&&(settings.skipDiag|0)!==0&&(vis&~(skip.mask|(1<<slot)))===0&&(skip.uploaded||!cellInputBusy())){
+      u.segCutSkip.value=1;u.segCutSkipTex.value=skip.texture;
+     }else if(kids&&skip?.cells&&fieldSlot>=0&&setKey==='C'&&(vk==='combined'||vk==='combined4')&&
+      count>=2&&ded.length===count&&ded.every(i=>sp[i]>=1&&sp[i]<=4||sp[i]>16)&&
+      (vis&(vis-1))!==0&&(vis&~(skip.mask|(1<<slot)))===0&&
+      !pair?.on&&!diagAn.noRegion&&!ui.swapBusy&&(u.clsTex.value===t.combo||partBakeOn()&&u.clsTex.value===partBakeTex()?.tex)&&
+      u.useSkip.value>0&&(settings.skipDiag|0)!==0&&u.childAnyHidden.value===0&&u.regionAnyHidden.value===0&&
+      (scS.ready===scS.sets.get(segCutProgramKey('C',true,0,false))||scS.ready.exact&&scS.ready.vars[vk].defines?.VRL_NOHIDE!==undefined)){
+      const spectator=vis&~targetMask,aim=vis&targetMask;
+      if(!spectator||((spectator&(spectator-1))===0&&aim!==0&&parts.length===0&&u.clsTex.value===t.combo)){
+       cellsWanted=true;
+       const tex=cellSkip(skip,t,u,spectator);
+       if(tex){u.segCutSkip.value=spectator?2|(spectator<<2):1;u.segCutSkipTex.value=tex}
+      }
+     }
+    }
+    segCut.status=segCut.active?(ja?'専用断面 '+ded.length+' 枚：対象のセグメントだけを切っています':ded.length+' section(s) with a target: each cuts its own segment only')+(slot>=0&&scS.lastMs>=0?(ja?'（場の作成 ':' (field ')+(scS.lastMs/1000).toFixed(1)+(ja?' 秒）':' s)'):'')+(why||fieldStatus?' / '+(why||fieldStatus):''):why;
+   }
+   if(!cellsWanted&&scS.skip?.cells)dropCellUpload(scS.skip);
+   if(segCut.active!==scS.wasActive){scS.wasActive=segCut.active;partLogEv('segCutActive',segCut.active?'1':'0')}
+   const mode=segCut.active?('planes='+u.planeCount.value+' dedicated='+ded.length+' slots='+vis+' targetMask='+targetMask+' single='+(drawLimit===1?1:0)+' limit='+drawLimit+' sharedInterval='+(segCut.shared&&drawLimit?1:0)+' visibleCuts='+(visibleCuts?1:0)):'';
+   if(mode!==scS.mode){scS.mode=mode;if(mode)partLogEv('segCutMode',mode)}
+   const skipBound=segCut.active&&(u.segCutSkip?.value>0);
+   if(skipBound!==scS.skipBound){scS.skipBound=skipBound;partLogEv('segCutSkip',skipBound?'1':'0')}
+   {const cap=segCut.active&&u.capOn?(u.capOn.value?1:0):-1;if(cap!==scS.cap){scS.cap=cap;if(cap>=0)partLogEv('segCutCap',String(cap))}} // the cut faces of the sections with a target: the ordinary slice and under it the ordinary cap (cap block, capT) while the cap setting is on
+   if(segCut.status!==prevStatus&&ui.open&&ui.tab===1)menu.refresh();
+  };
+
+ const snapshot=()=>({requested:request,busy,warm:programReady,active:!!segCut.active,ordinary:!!(unifs.planeCut.value&1),copies,total:dims[2],allocations,controller,lastCopies,status:segCut.status,exposedField:!!unifs.segCutMask?.value});
+ function frame(){now+=16;vrSaveGate.frame.last=now;if(request&&++prepareAge>=3)programReady=true;
+  unifs.planeCount.value=request?2:1;unifs.planeCut.value=request?3:1;
+  const c=copies;segCutTick();lastCopies=Math.max(0,copies-c);return snapshot();
+ }
+ return {snapshot,frame,requestCut(){request=true;prepareAge=0;},closeCut(){request=false;prepareAge=0;return frame()},
+  input(b=true){busy=b;if(b)controller++;return snapshot()}};
+}
+
+const $=id=>document.getElementById(id);
+const put=(id,text)=>{const e=$(id);if(e.textContent!==text)e.textContent=text;};
+let sim=makeSimulation(), busyUntil=0, timer=0;
+function show(s){
+ put('mode',!s.requested?'専用断面なし':s.active?'専用断面：有効':'専用断面：準備中');
+ put('ordinary',s.ordinary?'有効':'無効');
+ put('detail',s.busy?'操作を受け付けました。入力が落ち着くまで転送を待ちます。':s.active?'準備が完了したので、対象の断面だけを有効にしました。':!s.requested?'通常断面と操作は使えます。':!s.warm?'描画の準備を確認しています。':s.status||'描画の準備中です。');
+ put('transfer','転送済み：'+(s.requested?s.copies:0)+' / '+s.total);
+ put('accepted','操作の受付：'+s.controller+' 回');$('progress').max=s.total;$('progress').value=s.requested?s.copies:0;
+ $('open').disabled=s.requested;$('close').disabled=!s.requested;
+}
+function loop(){if(busyUntil&&Date.now()>=busyUntil){busyUntil=0;sim.input(false)}show(sim.frame());}
+$('open').addEventListener('click',()=>{sim.requestCut();loop()});
+$('control').addEventListener('click',()=>{busyUntil=Date.now()+3000;show(sim.input(true));});
+$('close').addEventListener('click',()=>show(sim.closeCut()));
+$('reset').addEventListener('click',()=>{busyUntil=0;sim=makeSimulation();show(sim.frame());});
+show(sim.snapshot());timer=setInterval(loop,220);
+</script></html>
