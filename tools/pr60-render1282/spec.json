@@ -1,0 +1,137 @@
+{
+ "comparison": 1282,
+ "badge": "1282：子の判定と準備キャンセルを改善（Quest未確認）",
+ "pinnedDeps": {
+  "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65",
+  "vr-volume-prep-compare-1279.js": "882ebde88b59ed55bbef35c234d7c825632b17e9"
+ },
+ "sources": [
+  {
+   "src": "1281.html",
+   "dst": "1282.html",
+   "old": "7c8b5c9ad3dd4544c62597437ef07c3aeb52684d",
+   "new": "81f6de05b891abe64c1c20fe280f2a1b4615a5d4",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1282\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1282：子セグメントの判定を共通化し、不要な準備を止める比較版。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1282.js?v=compare-1282\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1281.js",
+   "dst": "app-compare-1282.js",
+   "old": "a3337e44ed6d7849ddca60f8d9c54bb191173a8f",
+   "new": "9d2017192e0e5bca3212262dcccf3d2a03a120ec",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1282.js?v=compare-1282');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1281.js",
+   "dst": "vr-view-compare-1282.js",
+   "old": "4ebfa117ce117d8f3fe3ac63f80388e1ff67dc1e",
+   "new": "2f4adbcd9e2f44890dcf4bff9889f132be5573e8",
+   "edits": [
+    [
+     47,
+     48,
+     "import { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep-compare-1282.js?v=compare-1282'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker\n"
+    ],
+    [
+     850,
+     851,
+     "bool segCutAtHit(int slot,float tt,vec3 tc,vec3 pos,inout ivec2 ids,inout int owners,inout int kidCut){\n"
+    ],
+    [
+     853,
+     854,
+     " if(kk||ko){\n  if(ids.x<0)ids=childIdsAt(tc);\n  int j=ids.y;\n  if(owners<0)owners=j<1?0:(int(texelFetch(childLut,ivec2(j,1),0).b+0.5)>>4)&15;\n  if(((owners>>slot)&1)!=0){\n   if(kk)cut=false;\n   if(!cut&&ko){if(kidCut<0)kidCut=segKidCut(j,pos)?1:0;cut=kidCut!=0;}\n  }\n }\n"
+    ],
+    [
+     1188,
+     1188,
+     "#if defined(VRL_CHILDREN) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_PART)\n#define VRL_CUT_VOID\n#endif\n"
+    ],
+    [
+     1483,
+     1483,
+     "#if defined(VRL_C3_CELLS) || defined(VRL_CUT_VOID)\n // For every visible parent either keep starts later or already ended.\n // This proof uses no class/label copies. A zero nearest G is still\n // required for the current sample, with or without regions/hide.\n vec2 parentVoid=vec2(-1e30,1e30);\n"
+    ],
+    [
+     1484,
+     1488,
+     ""
+    ],
+    [
+     1489,
+     1489,
+     "#endif\n"
+    ],
+    [
+     1490,
+     1490,
+     "#ifdef VRL_C3_CELLS\n"
+    ],
+    [
+     1491,
+     1491,
+     "#endif\n"
+    ],
+    [
+     1494,
+     1494,
+     "#endif\n#ifdef VRL_C3_CELLS\n"
+    ],
+    [
+     1958,
+     1959,
+     "   int sampleOwners=-1,sampleKidCut=-1;\n   #define SAMPLE_CUT(s) segCutAtHit((s),t,tcO+tcD*t,o+dir*t,childIds,sampleOwners,sampleKidCut)\n"
+    ],
+    [
+     2397,
+     2397,
+     "#elif defined(VRL_CUT_VOID)\n   // Ordered events and R8 jump calculation already ran on this same step.\n   if(scF&&t>parentVoid.x&&t<parentVoid.y\n      &&(capT<0.0||capT>t+step)&&(sgNT<0.0||sgNT>t+step)){\n    childIds=childIdsAt(tcO+tcD*t);\n    if(childIds.y==0){prevValid=true;prevSkip=true;lastIndex=-1;prevHid=false;previousT=t;t+=step;continue;}\n   }\n"
+    ],
+    [
+     2408,
+     2409,
+     "   int sampleOwners=-1,sampleKidCut=-1;\n   #define SAMPLE_CUT(s) segCutAtHit((s),t,tcO+tcD*t,o+dir*t,childIds,sampleOwners,sampleKidCut)\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-volume-prep-compare-1281.js",
+   "dst": "vr-volume-prep-compare-1282.js",
+   "old": "65b0ee4c4134ffe0896df894fa54b533014006e2",
+   "new": "8d5af702656d548d3f0cdd9f6831dd994b77a253",
+   "edits": [
+    [
+     583,
+     584,
+     "  const pending = new Map(), localTimers = new Map(), stats = { worker: 0, local: 0 }; // stats: how many jobs ran in the worker / on this thread (a worker that could not start must be visible on the device)\n"
+    ],
+    [
+     600,
+     608,
+     "    if (!w) {\n      const timer = setTimeout(() => {\n        if (dead || !localTimers.has(id)) return;\n        try {\n          // Re-evaluate at execution time: immersive startup might have\n          // begun while this local job was queued.\n          const localJob = job.t === 'cls' && !mayCollectLocalChildPrefix() ? { ...job, id, collectChildPrefix: false } : { ...job, id };\n          if (dead) return;\n          stats.local++;\n          let out = null;\n          prepRun(localJob, m => {\n            if (dead) return;\n            if (m.t === 'progress') {\n              progress?.(m.done, m.total);\n              // A progress listener can dispose synchronously. Unwind the\n              // local job before it starts the next expensive channel.\n              if (dead) throw new Error('disposed');\n            } else out = m;\n          });\n          if (dead) return;\n          if (out && out.t === 'error') reject(new Error(out.message)); else resolve(out);\n        } catch (e) {\n          if (!dead) reject(e);\n        } finally { localTimers.delete(id); }\n      }, 0);\n      localTimers.set(id, { timer, reject });\n      return;\n    }\n"
+    ],
+    [
+     616,
+     617,
+     "    dispose() {\n      if (dead) return;\n      dead = true;\n      for (const p of localTimers.values()) { clearTimeout(p.timer); p.reject(new Error('disposed')); }\n      localTimers.clear();\n      for (const p of pending.values()) p.reject(new Error('disposed'));\n      pending.clear(); try { wk?.terminate(); } catch { /* none */ } wk = null;\n    },\n"
+    ]
+   ]
+  }
+ ]
+}
