@@ -102,6 +102,7 @@ jobs:
             node tools/pr60-render1254/withdraw.mjs "$site"
             node tools/pr60-freeze-check/emit.mjs "$site"
             node tools/pr60-render1256/emit.mjs "$site"
+            node tools/pr60-render1257/emit.mjs "$site"
           fi
           du -sh "$site"
       - name: Ignore stale or closed pull requests

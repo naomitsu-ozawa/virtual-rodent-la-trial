@@ -1,0 +1,13 @@
+{
+ "view": "cd9abe25814ed0e7c63b4795bbaa5c578ec68058",
+ "app": "8059298fc9c62cb7dfbc103c9bf35b2c4cfc0dc3",
+ "html": "<!doctype html>\n<html lang=\"ja\" data-vrl-preview-edition=\"compare-1257\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\" />\n    <meta name=\"theme-color\" content=\"#0b0d0f\" />\n    <meta http-equiv=\"Cache-Control\" content=\"no-cache, no-store, must-revalidate\" />\n    <meta http-equiv=\"Pragma\" content=\"no-cache\" />\n    <meta http-equiv=\"Expires\" content=\"0\" />\n    <meta name=\"apple-mobile-web-app-capable\" content=\"yes\" />\n    <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\" />\n    <title>Virtual Rodent Lab — DICOM WebGPU Viewer</title>\n    <script>try{var t=localStorage.getItem('vrl-theme');t=({'light-cool':'light-gray','dark-navy':'dark-gray'})[t]||t;if(!/^(light|dark)-[a-z]+$/.test(t||''))t=matchMedia('(prefers-color-scheme: light)').matches?'light-standard':'dark-standard';document.documentElement.dataset.theme=t;document.documentElement.dataset.themeMode=t.indexOf('light')===0?'light':'dark'}catch(e){}</script>\n    <link rel=\"stylesheet\" href=\"./themes.css?v=20261215-build9022\" />\n    <link rel=\"stylesheet\" href=\"./style.css?v=20261215-build9022\" />\n  </head>\n  <body>\n    <div id=\"app\"></div>\n    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1257：専用断面の準備が止まる問題の修正候補です。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1257.js?v=compare-1257\"></script>\n  </body>\n</html>",
+ "htmlHash": "d290d75f7fdece985bd3894f9276d473d47ff16f",
+ "edits": [
+  [
+   8124,
+   8126,
+   "   const f=vrSaveGate.frame,budget=1000/(targetRate()||72),age=performance.now()-f.last;\n   if(!f.live||!(f.fast>0)||gl.isContextLost())return false;\n   if(f.fast<=budget*1.2&&age<=budget*.45)return true;\n   // Some compositors stably deliver XR callbacks at half cadence.\n   // Refusing every such frame prevents this requested section from ever\n   // receiving its acceleration field. Accept only a stable, observable\n   // lower cadence; input, competing work and context-loss gates still win.\n   const slower=f.slow;\n   return f.n>=12&&slower>0&&slower<=42&&\n    Math.abs(f.fast-slower)<=slower*.12&&age<=Math.min(8,slower*.55);\n"
+  ]
+ ]
+}
