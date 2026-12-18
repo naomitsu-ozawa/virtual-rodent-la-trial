@@ -144,7 +144,7 @@ describe('vr-view.js: one drawing path, no gap while a field is built, nothing m
     expect(sig).toBeGreaterThan(0); expect(tick.indexOf("const mode=segCut.active?('planes='")).toBeGreaterThan(sig); expect(tick.indexOf('scS.diag=')).toBeGreaterThan(sig);
   });
   it('?cutSpec=x scales the cut faces\' highlight (VRL_CUT_SPEC); without it the lighting text compiles to the same program', () => {
-    expect(src).toContain("...(vrCutSpec!=null?{VRL_CUT_SPEC:vrCutSpec.toFixed(3)}:{})");
+    expect(src).toContain("definesOfKey=k=>vrCutSpec!=null?{...volumeDefines(k.includes('R'),k.includes('C')),VRL_CUT_SPEC:vrCutSpec.toFixed(3)}:volumeDefines(");
     const g = lightingGLSL();
     expect(g).toContain('#ifdef VRL_CUT_SPEC\n sp*=VRL_CUT_SPEC;');
     expect(g.replace(/#ifdef VRL_CUT_SPEC\n[^\n]*\n#endif\n/, '')).not.toContain('VRL_CUT_SPEC');
