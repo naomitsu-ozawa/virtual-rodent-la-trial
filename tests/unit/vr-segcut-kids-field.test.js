@@ -19,17 +19,18 @@ const volume = seed => {
 const coords = i => [i % W, Math.floor(i / W) % H, Math.floor(i / (W * H))];
 const far = (i, k) => { const a = coords(i), b = coords(k); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
 // the worker's inputs as createSegCutField names them (by stored channel = slot here): c<c> = the class bytes, kids = G, d<c> = the distance bytes
-const inputs = v => ({ c0: v.cls[0], c1: v.cls[1], c2: v.cls[2], kids: v.kids, d0: v.dist[0], d1: v.dist[1], d2: v.dist[2] });
+// (copies of the class bytes: the build takes them over as its scratch, as the worker's own arrays)
+const inputs = v => ({ c0: v.cls[0].slice(), c1: v.cls[1].slice(), c2: v.cls[2].slice(), kids: v.kids, d0: v.dist[0], d1: v.dist[1], d2: v.dist[2] });
 
 describe('the per-slot field with a child index (segCutBuild, the worker\'s build)', () => {
-  it('channel k = min(P field of its slot, the distance bytes of every other shown slot); channel 0 also alone; the creep-skip distance is channel 0 with 255 at the children', () => {
+  it('channel k = min(P field of its slot, the distance bytes of every other shown slot); the creep-skip distance is channel 0 with 255 at the children (no separate channel 0 with a child index)', () => {
     const v = volume(3), m = { kids: true, chans: [1, 2], groups: [[1, 2], [0, 2]], p: 'c0', ps: ['c0', 'c1'] }, cache = {};
     const r = segCutBuild(inputs(v), m, dims, cache);
     const ref = segCutMultiBytes([[v.dist[1], v.dist[2]], [v.dist[0], v.dist[2]]], dims, [segCutPBytes(v.cls[0], v.kids, dims), segCutPBytes(v.cls[1], v.kids, dims)]);
-    expect(r.out).toEqual(ref.out); expect(r.pri).toEqual(ref.pri);
-    for (let i = 0; i < n; i++) { expect(r.out[i * 2]).toBe(r.pri[i]); expect(r.skip[i]).toBe(v.kids[i] ? 255 : r.pri[i]); }
+    expect(r.out).toEqual(ref.out); expect(r.pri).toBe(null);
+    for (let i = 0; i < n; i++) expect(r.skip[i]).toBe(v.kids[i] ? 255 : ref.pri[i]);
     // channel 0 equals the one-field build of the same slot (the program without channels reads the same bytes)
-    expect(r.pri).toEqual(segCutFieldBytes(v.cls[0], v.kids, [v.dist[1], v.dist[2]], dims, null));
+    expect(ref.pri).toEqual(segCutFieldBytes(v.cls[0], v.kids, [v.dist[1], v.dist[2]], dims, null));
     // the P fields are made once and kept
     expect(cache.c0.pd).toBeTruthy(); expect(cache.c1.pd).toBeTruthy();
     const again = segCutBuild(inputs(v), m, dims, cache); expect(again.out).toEqual(r.out);
@@ -66,14 +67,39 @@ describe('the per-slot field with a child index (segCutBuild, the worker\'s buil
     const one = segCutBuild(inputs(v), { kids: false, p: 'c0', chans: [1, 2] }, dims, {});
     expect(one.out).toEqual(segCutFieldBytes(v.cls[0], null, [v.dist[1], v.dist[2]], dims, null)); expect(one.pri).toBe(null);
   });
-  it('the worker keeps only the P fields of the build it makes (the main slot changed: the former one\'s is dropped; without a child index none)', () => {
-    const v = volume(4), cache = {};
-    segCutBuild(inputs(v), { kids: true, p: 'c0', chans: [1, 2], groups: [[1, 2], [0, 2]], ps: ['c0', 'c1'] }, dims, cache);
-    expect(Object.keys(cache).sort()).toEqual(['c0', 'c1']);
-    const kept = cache.c1.pd, r = segCutBuild(inputs(v), { kids: true, p: 'c1', chans: [0, 2] }, dims, cache); // slot 1 is the main slot now, one field
-    expect(Object.keys(cache)).toEqual(['c1']); expect(cache.c1.pd).toBe(kept); // reused, not made again
+  it('a P field replaces its class bytes on the worker (n bytes a slot either way) and is reused by later builds, whichever slot is the main one', () => {
+    const v = volume(4), cache = {}, arr = inputs(v);
+    segCutBuild(arr, { kids: true, p: 'c0', chans: [1, 2], groups: [[1, 2], [0, 2]], ps: ['c0', 'c1'] }, dims, cache);
+    expect(Object.keys(cache).sort()).toEqual(['c0', 'c1']); expect(arr.c0).toBe(undefined); expect(arr.c1).toBe(undefined); expect(arr.c2).toBeTruthy();
+    const kept = cache.c1.pd, r = segCutBuild(arr, { kids: true, p: 'c1', chans: [0, 2] }, dims, cache); // slot 1 is the main slot now, one field
+    expect(cache.c1.pd).toBe(kept); // reused, not made again
     expect(r.out).toEqual(segCutFieldBytes(v.cls[1], v.kids, [v.dist[0], v.dist[2]], dims, null));
-    segCutBuild(inputs(v), { kids: false, p: 'c1', chans: [0, 2] }, dims, cache); expect(Object.keys(cache)).toEqual([]);
+    for (let i = 0; i < n; i++) expect(r.skip[i]).toBe(v.kids[i] ? 255 : r.out[i]);
+  });
+  it('three channels with a child index: the output is written in the work buffer of the P passes; the bytes are those of the reference', () => {
+    for (const seed of [6, 9]) {
+      const v = volume(seed), groups = [[1, 2], [0, 2], [0, 1]], r = segCutBuild(inputs(v), { kids: true, p: 'c0', chans: [1, 2], groups, ps: ['c0', 'c1', 'c2'] }, dims, {});
+      const ref = segCutMultiBytes(groups.map(g => g.map(c => v.dist[c])), dims, [0, 1, 2].map(s => segCutPBytes(v.cls[s], v.kids, dims)));
+      expect(r.out).toEqual(ref.out); expect(r.out.buffer.byteLength).toBe(n * 4);
+      for (let i = 0; i < n; i++) { expect(r.out[i * 4 + 3]).toBe(0); expect(r.skip[i]).toBe(v.kids[i] ? 255 : ref.pri[i]); }
+    }
+  });
+  it('segCutPBytes in a work buffer: the same bytes as with buffers of its own (the class bytes are its scratch then)', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const v = volume(seed);
+      for (const s of [0, 1, 2]) { const soft = v.cls[s].slice(); expect(segCutPBytes(soft, v.kids, dims, new ArrayBuffer(4 * n))).toEqual(segCutPBytes(v.cls[s], v.kids, dims)); }
+    }
+  });
+  it('the distance pass with Uint16 squared distances (and `a` = inside) gives the same bytes, far seeds included', () => {
+    const r = rnd(11);
+    for (const dd of [[300, 3, 2], [20, 280, 2], [9, 8, 270], [33, 31, 29]]) {
+      const m = dd[0] * dd[1] * dd[2];
+      for (const p of [0.0005, 0.02, 0.4]) {
+        const inside = Uint8Array.from({ length: m }, () => (r() < p ? 1 : 0)), ref = euclideanDistanceBytes(inside, dd, null);
+        const own = inside.slice(), got = euclideanDistanceBytes(own, dd, { D: new Uint16Array(m), a: own, b: new Uint8Array(m), dil: new Uint8Array(m) });
+        expect(got).toEqual(ref);
+      }
+    }
   });
 });
 

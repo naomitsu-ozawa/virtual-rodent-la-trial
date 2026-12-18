@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { segCutFieldBytes, createSegCutField } from '../../docs/vr-segcut-field.js';
+import { segCutFieldBytes, createSegCutField, SEGCUT_RETRY_MS } from '../../docs/vr-segcut-field.js';
 import { euclideanDistanceBytes } from '../../docs/distance-field.js';
 import { hiddenClassBytes } from '../../docs/vr-hide-field.js';
 
@@ -112,5 +112,29 @@ describe('createSegCutField', () => {
     expect(f.tick()).toBe(null); expect(builds().length).toBe(3);
     f.answer({ t: 'scfield', id: builds()[2].id, dims, buf: new Uint8Array(n).fill(3).buffer, ms: 1 });
     const r = f.tick(); expect(r.bytes[0]).toBe(3); expect(r.tag).toEqual({ mine: 1 }); expect(r.mask).toBe(0b10);
+  });
+  it('a failed build is tried again after a pause, from a fresh start, a limited number of times; an answer taken resets the count', () => {
+    const dims = [4, 4, 4], n = 64, posts = [];
+    let t = 0, refuse = 0;
+    const port = { gen: 1, ready: () => true, post: (m) => { if (refuse > 0) { refuse--; return false; } posts.push(m); return true; } };
+    const f = createSegCutField({ cls: { data: new Uint8Array(n * 2), C: 2 }, dist: { data: new Uint8Array(n * 2), C: 2 }, chan: [0, 1, -1, -1], dims, port, now: () => t, budgetMs: 1, slabBytes: 1 << 20 });
+    const builds = () => posts.filter(m => m.t === 'scbuild'), inits = () => posts.filter(m => m.t === 'scinit').length;
+    f.request(0b10, [0]); f.tick();
+    f.answer({ t: 'scerror', id: builds()[0].id, message: 'x' }); // the worker failed
+    expect(f.state).toBe('error'); expect(f.fails).toBe(1);
+    t += SEGCUT_RETRY_MS[0] - 1; f.tick(); expect(builds().length).toBe(1); expect(f.state).toBe('error'); // not before the pause
+    f.request(0b10, [0]); expect(f.state).toBe('error'); // a request while failed waits for the next try
+    t += 1; f.tick(); expect(inits()).toBe(2); expect(builds().length).toBe(2); expect(f.state).toBe('building'); // from a fresh start
+    f.answer({ t: 'scerror', id: builds()[1].id }); expect(f.fails).toBe(2);
+    t += SEGCUT_RETRY_MS[1]; refuse = 1; f.tick(); expect(f.state).toBe('error'); expect(f.fails).toBe(3); // the post is refused: another failure
+    t += SEGCUT_RETRY_MS[2]; f.tick(); expect(builds().length).toBe(3);
+    f.answer({ t: 'scfield', id: builds()[2].id, dims, buf: new Uint8Array(n).fill(4).buffer, ms: 1 });
+    expect(f.tick().bytes[0]).toBe(4); expect(f.fails).toBe(0); // taken: the count starts again
+    // failures in a row past the last pause: failed for good (until a new builder)
+    f.request(0b10, [0]); f.tick();
+    for (let k = 0; k <= SEGCUT_RETRY_MS.length; k++) { f.answer({ t: 'scerror', id: builds()[builds().length - 1].id }); t += 1e6; f.tick(); }
+    const last = builds().length; t += 1e9; for (let k = 0; k < 5; k++) f.tick();
+    expect(f.state).toBe('error'); expect(builds().length).toBe(last); expect(f.fails).toBe(SEGCUT_RETRY_MS.length + 1);
+    f.dispose(); f.request(0b10, [0]); t += 1e9; f.tick(); expect(builds().length).toBe(last);
   });
 });

@@ -102,19 +102,20 @@ describe('createSegCutField with more slots', () => {
 
 describe('createSegCutField with a child index on a grid above the voxel limit', () => {
   it('one field only (the main slot\'s), and the worker keeps only the inputs of the current build', () => {
-    const big = [256, 256, 65], nb = big[0] * big[1] * big[2];
+    const big = [256, 256, 273], nb = big[0] * big[1] * big[2];
     expect(nb).toBeGreaterThan(SEGCUT_KIDS_MULTI_MAX_VOXELS); expect(segCutMultiFits(true, nb)).toBe(false); expect(segCutMultiFits(false, nb)).toBe(true); expect(segCutMultiFits(true, SEGCUT_KIDS_MULTI_MAX_VOXELS)).toBe(true);
+    expect(segCutMultiFits(true, 256 * 256 * 256)).toBe(true); expect(segCutMultiFits(true, 256 * 256 * 272)).toBe(true); // a 256^3 grid (and a few more slices) keeps the per-slot field with child segments
     const posts = [], port = { gen: 1, ready: () => true, post: m => { posts.push(m); return true; } };
-    const f = createSegCutField({ cls: { data: new Uint8Array(nb * 3), C: 3 }, dist: { data: new Uint8Array(nb * 3), C: 3 }, chan: [0, 1, 2, -1], kidsRg: new Uint8Array(nb), dims: big, port, now: () => 0, budgetMs: 1, slabBytes: 1 << 22 });
+    const f = createSegCutField({ cls: { data: new Uint8Array(nb * 2), C: 2 }, dist: { data: new Uint8Array(nb * 2), C: 2 }, chan: [0, 1, -1, -1], kidsRg: new Uint8Array(nb), dims: big, port, now: () => 0, budgetMs: 1, slabBytes: 1 << 25 });
     const slabs = () => posts.filter(m => m.t === 'scslab' && m.at === 0).map(m => m.name), builds = () => posts.filter(m => m.t === 'scbuild');
     expect(f.multiOk).toBe(false);
-    f.request(0b110, [0, 1]); for (let i = 0; i < 20; i++) f.tick();
-    expect(slabs()).toEqual(['c0', 'kids', 'd1', 'd2']); expect(builds()[0].groups).toBe(undefined);
+    f.request(0b10, [0, 1]); for (let i = 0; i < 20; i++) f.tick();
+    expect(slabs()).toEqual(['c0', 'kids', 'd1']); expect(builds()[0].groups).toBe(undefined);
     f.answer({ t: 'scfield', id: builds()[0].id, dims: big, buf: new Uint8Array(nb).buffer, skip: new Uint8Array(nb).buffer, ms: 1 });
     expect(f.tick().layout).toEqual([0]);
-    f.request(0b101, [1]); for (let i = 0; i < 20; i++) f.tick();
+    f.request(0b01, [1]); for (let i = 0; i < 20; i++) f.tick();
     expect(posts.filter(m => m.t === 'scdrop').map(m => m.names)).toEqual([['c0', 'd1']]);
-    expect(slabs().slice(4)).toEqual(['c1', 'd0']);
+    expect(slabs().slice(3)).toEqual(['c1', 'd0']);
   });
 });
 
