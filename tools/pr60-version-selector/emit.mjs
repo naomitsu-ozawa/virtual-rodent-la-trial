@@ -4,7 +4,7 @@ import {join} from 'node:path';
 const site=process.argv[2];
 assert(site&&process.env.PR_NUMBER==='60','PR 60 only');
 const files=readdirSync(site);
-const numbers=files.filter(v=>/^12[0-9]{2}\.html$/.test(v)).sort().reverse();
+const numbers=files.filter(v=>/^[1-9][0-9]*\.html$/.test(v)).sort((a,b)=>b.length-a.length||b.localeCompare(a));
 const older=files.filter(v=>/^compare-[a-z0-9-]+\.html$/.test(v)).sort();
 assert(numbers.includes('1217.html')&&numbers.includes('1242.html')&&numbers.includes('1258.html'));
 const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
