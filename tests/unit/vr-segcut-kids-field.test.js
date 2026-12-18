@@ -1,0 +1,157 @@
+import { describe, it, expect } from 'vitest';
+import { segCutBuild, segCutPBytes, segCutMultiBytes, segCutFieldBytes, segCutSkipBytes, segCutSafeChannels, segCutDrawPhase } from '../../docs/vr-segcut-field.js';
+import { euclideanDistanceBytes } from '../../docs/distance-field.js';
+import { createSkipBuild, skipGrid } from '../../docs/vr-skip-occupancy.js';
+
+// The per-slot field (VRL_SEGCUT_MULTI) and the cut side's creep skip on data WITH child segments: built by the pure functions the worker runs (segCutBuild), checked against a brute-force distance.
+const rnd = seed => () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
+const dims = [14, 12, 10], [W, H, D] = dims, n = W * H * D, at = (x, y, z) => (z * H + y) * W + x;
+// a random volume: 3 slots of a few boxes each (class byte 255 inside), the child index G: some boxes inside slots 0 and 1 are children (G = 1, 2)
+const volume = seed => {
+  const r = rnd(seed), cls = [0, 1, 2].map(() => new Uint8Array(n)), kids = new Uint8Array(n);
+  const box = (a, fill) => { const x0 = Math.floor(r() * (W - 3)), y0 = Math.floor(r() * (H - 3)), z0 = Math.floor(r() * (D - 3)), w = 2 + Math.floor(r() * 3), h = 2 + Math.floor(r() * 3), d = 2 + Math.floor(r() * 3);
+    for (let z = z0; z < Math.min(D, z0 + d); z++) for (let y = y0; y < Math.min(H, y0 + h); y++) for (let x = x0; x < Math.min(W, x0 + w); x++) fill(at(x, y, z)); };
+  for (let s = 0; s < 3; s++) for (let k = 0; k < 2; k++) box(s, i => { cls[s][i] = 255; });
+  for (let s = 0; s < 2; s++) box(s, i => { if (cls[s][i]) kids[i] = s + 1; }); // a child: part of its parent's voxels
+  const dist = cls.map(c => euclideanDistanceBytes(c, dims, null)); // the stored distance bytes of each slot
+  return { cls, kids, dist };
+};
+const coords = i => [i % W, Math.floor(i / W) % H, Math.floor(i / (W * H))];
+const far = (i, k) => { const a = coords(i), b = coords(k); return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); };
+// the worker's inputs as createSegCutField names them: soft = slot 0's class bytes, s1 = slot 1's, kids = G, d<c> = slot c's distance bytes (stored channel = slot here)
+const inputs = v => ({ soft: v.cls[0], s1: v.cls[1], kids: v.kids, d0: v.dist[0], d1: v.dist[1], d2: v.dist[2] });
+
+describe('the per-slot field with a child index (segCutBuild, the worker\'s build)', () => {
+  it('channel k = min(P field of its slot, the distance bytes of every other shown slot); channel 0 also alone; the creep-skip distance is channel 0 with 255 at the children', () => {
+    const v = volume(3), m = { kids: true, chans: [1, 2], groups: [[1, 2], [0, 2]], ps: ['soft', 's1'] }, cache = {};
+    const r = segCutBuild(inputs(v), m, dims, cache);
+    const ref = segCutMultiBytes([[v.dist[1], v.dist[2]], [v.dist[0], v.dist[2]]], dims, [segCutPBytes(v.cls[0], v.kids, dims), segCutPBytes(v.cls[1], v.kids, dims)]);
+    expect(r.out).toEqual(ref.out); expect(r.pri).toEqual(ref.pri);
+    for (let i = 0; i < n; i++) { expect(r.out[i * 2]).toBe(r.pri[i]); expect(r.skip[i]).toBe(v.kids[i] ? 255 : r.pri[i]); }
+    // channel 0 equals the one-field build of the same slot (the program without channels reads the same bytes)
+    expect(r.pri).toEqual(segCutFieldBytes(v.cls[0], v.kids, [v.dist[1], v.dist[2]], dims, null));
+    // the P fields are made once and kept
+    expect(cache.soft.pd).toBeTruthy(); expect(cache.s1.pd).toBeTruthy();
+    const again = segCutBuild(inputs(v), m, dims, cache); expect(again.out).toEqual(r.out);
+  });
+  it('no child voxel is jumped over: from every voxel that is not kept, every channel is at most the distance to each kept voxel (its own slot\'s children, every other shown slot)', () => {
+    let checked = 0, kidPairs = 0, tighter = 0, bad = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const v = volume(seed), r = segCutBuild(inputs(v), { kids: true, chans: [1, 2], groups: [[1, 2], [0, 2]], ps: ['soft', 's1'] }, dims, {});
+      const noP = segCutMultiBytes([[v.dist[1], v.dist[2]], [v.dist[0], v.dist[2]]], dims); // the same channels without the children's seeds (what a field without P would read)
+      for (const [k, X] of [[0, 0], [1, 1]]) {
+        const kept = []; for (let i = 0; i < n; i++) { if (v.kids[i] && v.cls[X][i]) kept.push([i, true]); else for (let s = 0; s < 3; s++) if (s !== X && v.cls[s][i]) { kept.push([i, false]); break; } }
+        const isKept = new Uint8Array(n); for (const [j] of kept) isKept[j] = 1;
+        for (let i = 0; i < n; i++) {
+          if (isKept[i]) continue; // a kept voxel is a hit itself (a ray reaches it through its boundary, where the field is small)
+          const f = r.out[i * 2 + k];
+          let dmin = Infinity, dkid = Infinity; for (const [j, kid] of kept) { const dd = far(i, j); if (dd < dmin) dmin = dd; if (kid && dd < dkid) dkid = dd; }
+          if (f > dmin) bad++;
+          if (dkid < Infinity) { kidPairs++; if (noP.out[i * 2 + k] > dkid) tighter++; }
+          checked++;
+        }
+      }
+    }
+    expect(bad).toBe(0); expect(checked).toBeGreaterThan(12 * n); expect(kidPairs).toBeGreaterThan(1000);
+    expect(tighter).toBeGreaterThan(0); // without the children's seeds the field would pass over them: the P seeds matter
+  });
+  it('a slot whose class bytes hold no child gives 255 (no distance pass), the same bytes as the distance field of an empty set', () => {
+    const v = volume(5), soft = v.cls[2];
+    expect(segCutPBytes(soft, v.kids, dims)).toEqual(euclideanDistanceBytes(new Uint8Array(n), dims, null));
+    expect(segCutPBytes(soft, v.kids, dims).every(b => b === 255)).toBe(true);
+  });
+  it('without a child index the build is the one of before (no P, no creep-skip bytes of its own)', () => {
+    const v = volume(7), r = segCutBuild(inputs(v), { kids: false, chans: [1, 2], groups: [[1, 2], [0, 2]] }, dims, {});
+    expect(r.out).toEqual(segCutMultiBytes([[v.dist[1], v.dist[2]], [v.dist[0], v.dist[2]]], dims).out); expect(r.skip).toBe(null);
+    const one = segCutBuild(inputs(v), { kids: false, chans: [1, 2] }, dims, {});
+    expect(one.out).toEqual(segCutFieldBytes(v.cls[0], null, [v.dist[1], v.dist[2]], dims, null)); expect(one.pri).toBe(null);
+  });
+});
+
+describe('the cut side\'s creep skip with a child index', () => {
+  it('no cell with a corner in a child gets a bit; cells away from every child and every other slot still do', () => {
+    let withBits = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const v = volume(seed), r = segCutBuild(inputs(v), { kids: true, chans: [1, 2] }, dims, {});
+      const data = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { data[i * 4] = v.cls[0][i]; data[i * 4 + 1] = v.cls[1][i]; data[i * 4 + 2] = v.cls[2][i]; data[i * 4 + 3] = 255; }
+      const job = createSkipBuild({ data, dims, chan: [0, 1, 2, -1], mask: 0b110, distance: r.skip }); job.tick(1e9, () => 0);
+      const [bx, by] = skipGrid(dims);
+      for (let z = 0; z < D - 1; z++) for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
+        const w = (((z >> 2) * by + (y >> 2)) * bx + (x >> 2)) * 2 + ((z & 3) >> 1), b = ((x & 3) | ((y & 3) << 2)) + (((z & 3) & 1) << 4), set = (job.bits[w] >>> b) & 1;
+        let kid = false, otherIn = false, far2 = true;
+        for (let c = 0; c < 8; c++) { const i = at(x + (c & 1), y + ((c >> 1) & 1), z + (c >> 2)); if (v.kids[i]) kid = true; if (v.cls[1][i] >= 128 || v.cls[2][i] >= 128) otherIn = true; if (r.skip[i] > 2) far2 = false; }
+        if (kid || otherIn || !far2) expect(set, 'seed ' + seed + ' cell ' + [x, y, z]).toBe(0);
+        else { expect(set).toBe(1); withBits++; }
+      }
+    }
+    expect(withBits).toBeGreaterThan(0);
+  });
+});
+
+describe('the field kept while another is built', () => {
+  it('a channel is safe while its seeds cover every slot that can be hit now but its own, for the same data', () => {
+    // built for main slot 0 with other slots 1 and 2 (all = 0b111), channels [0, 1]
+    expect(segCutSafeChannels([0, 1], 0b111, 4, 4, 0b111)).toBe(0b11);
+    expect(segCutSafeChannels([0, 1], 0b111, 4, 4, 0b011)).toBe(0b11); // a slot hidden: more seeds than needed, still safe
+    expect(segCutSafeChannels([0, 1], 0b111, 4, 4, 0b1111)).toBe(0); // slot 3 shown: not a seed of any channel
+    expect(segCutSafeChannels([0, 1], 0b011, 4, 4, 0b111)).toBe(0); // slot 2 shown, not a seed
+    expect(segCutSafeChannels([0, 1], 0b111, 3, 4, 0b111)).toBe(0); // other data
+    expect(segCutSafeChannels([0], 0b101, 4, 4, 0b111)).toBe(0); // slot 1 shown (the field of slot 0 lacks it)
+    expect(segCutSafeChannels([0], 0b111, 4, 4, 0b110)).toBe(0b1); // the main slot itself hidden: its channel is still a lower bound (its other slots are seeds)
+    expect(segCutSafeChannels(null, 0, 4, 4, 1)).toBe(0);
+  });
+  it('the phase: the field of this set, an older one that covers it, none (built / failed: drawn without a field)', () => {
+    expect(segCutDrawPhase(true, true, false)).toBe(0); expect(segCutDrawPhase(true, false, true)).toBe(1);
+    expect(segCutDrawPhase(false, false, false)).toBe(2); expect(segCutDrawPhase(false, true, true)).toBe(3);
+  });
+  it('the creep-skip bytes: 255 where the child index has an item, the field elsewhere', () => {
+    expect(Array.from(segCutSkipBytes(Uint8Array.from([0, 1, 2, 3]), Uint8Array.from([0, 5, 0, 1])))).toEqual([0, 255, 2, 255]);
+  });
+});
+
+// ---- the host (docs/vr-view.js is a WebXR file, not run in node): its source ----
+describe('vr-view.js: one drawing path, no gap while a field is built, nothing made per frame, the try-out switch and the log', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { lightingGLSL } = await import('../../docs/lighting.js');
+  const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+  const a = src.indexOf('  segCutTick=()=>{'), tick = src.slice(a, src.indexOf('\n  };\n', a));
+  it('a field that is missing or being built never turns the sections with a target into ordinary ones: they draw without it (segCutMask 0 / zero field / segCutHas 0)', () => {
+    expect(tick).toContain('segCut.active=!why;');
+    expect(tick).toContain("phase=segCutDrawPhase(bind,scS.texBase===base,st==='error');");
+    expect(tick).not.toMatch(/why=ja\?'使えません（場の作成に失敗）'|why=ja\?\(scS\.upTex/);
+    expect(tick).toContain('if(scS.tex)safeHas=segCutSafeChannels(scS.texLayout,scS.texAll,scS.texDgen,scS.dgen,cur);');
+    expect(tick).toContain('u.segCutMask.value=slot>=0&&(bind||drawShared||drawMulti)?1<<slot:0;');
+    expect(tick).toContain('u.segCutField.value=bind||(drawMulti&&safeHas&&scS.tex)?scS.tex:dummyEdit;');
+    expect(tick).toContain('if((safeHas>>x)&1){has[x]=1;mp[j*4+x]=1}');
+  });
+  it('a change of the main slot replaces the builder only: the bound texture, its upload and its skip bits stay (a data change drops them)', () => {
+    expect(tick).toContain('if(!scS.mgr||scS.src.slot!==slot){segCutMgrReset();scS.gen++;');
+    const reset = src.split('\n').find(l => l.includes('const segCutMgrReset=()=>'));
+    expect(reset).toBeTruthy(); expect(reset).not.toContain('tex'); expect(reset).not.toContain('skip');
+    expect(tick).toContain('d.cls!==P.cls||d.dist!==P.dist||d.kids!==kids||d.dims!==t.dims||d.rb!==t.rb){segCutDispose();scS.dgen++;');
+  });
+  it('the creep skip of the cut side with a child index: built from the bytes with the children at 255, bound only with the main slot\'s field', () => {
+    expect(tick).toContain('if(t.combo&&(!kids||r.skip))scS.skip=');
+    expect(tick).toContain('if(bind&&skip?.texture&&skip.field===scS.tex&&');
+    expect(tick).not.toContain('!kids&&skip');
+  });
+  it('per frame: no Set, no filter / every / findIndex, the request key and the text lines only when their inputs change', () => {
+    for (const part of ['new Set(', '.filter(', '.every(', 'findIndex(', '.slice(']) expect(tick, part).not.toContain(part);
+    const guard = tick.indexOf('if(scS.rqGen!==scS.gen||scS.rqOther!==other||scS.rqFp!==fp||scS.rqTex!==scS.texSeq||scS.rqWant!==scS.wantSeq){');
+    expect(guard).toBeGreaterThan(0); expect(tick.indexOf('segCutFieldKey(')).toBeGreaterThan(guard);
+    expect(tick).toContain("if(ss!==scS.statusSig||segCut.status===''){scS.statusSig=ss;segCut.status=scStatusText(");
+    const sig = tick.indexOf('if(mA!==scS.mA||mB!==scS.mB||mH!==scS.mH||segCut.status!==scS.mStatus){');
+    expect(sig).toBeGreaterThan(0); expect(tick.indexOf("const mode=segCut.active?('planes='")).toBeGreaterThan(sig); expect(tick.indexOf('scS.diag=')).toBeGreaterThan(sig);
+  });
+  it('?cutSpec=x scales the cut faces\' highlight (VRL_CUT_SPEC); without it the lighting text compiles to the same program', () => {
+    expect(src).toContain("...(vrCutSpec!=null?{VRL_CUT_SPEC:vrCutSpec.toFixed(3)}:{})");
+    const g = lightingGLSL();
+    expect(g).toContain('#ifdef VRL_CUT_SPEC\n sp*=VRL_CUT_SPEC;');
+    expect(g.replace(/#ifdef VRL_CUT_SPEC\n[^\n]*\n#endif\n/, '')).not.toContain('VRL_CUT_SPEC');
+  });
+  it('the diagnostic log carries the drawing path once a second (sc=[...], next to vol= the GPU time)', () => {
+    expect(src).toContain('compSkip:compSkips,sc:scDiag()});');
+    expect(tick.startsWith('  segCutTick=()=>{')).toBe(true);
+    expect(src).toContain("scS.diag=segCut.active?'on prog='+(e?e.key:'?')+' limit='+drawLimit+' shared='+(drawShared?1:0)+' multi='+(drawMulti?1:0)+' chans='+chanN+' field='");
+  });
+});

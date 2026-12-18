@@ -9,27 +9,29 @@ const base = ['VRL_CHILDREN', 'VRL_SEGCUT', 'VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL
 const text = (limit, extra = []) => preprocess(tpl, new Set([...base, 'VRL_SEGCUT_LIMIT ' + limit, 'SECTION_PLANES ' + limit, ...extra]));
 
 describe('fixed-count section programs with child segments', () => {
-  it('the host no longer keeps a set with child segments on the general program, and never shares the interval or splits the field with children', () => {
-    const line = src.split('\n').find(l => l.includes('segCut.limit=slot>=0&&count<=4'));
+  it('the host keeps every set on the fixed-count programs (any target kind), never shares the interval with children, and splits the field per slot with children too', () => {
+    const line = src.split('\n').find(l => l.includes('segCut.limit=count<=4&&ded.length===count?count:0;'));
     expect(line).toBeTruthy();
-    expect(line).not.toContain("includes('C')");
-    expect(src).toContain("segCut.shared=segCut.limit>1&&!setKey.includes('C')&&sharedSectionInterval(");
-    expect(src).toContain('const fields=segCut.limit>1&&!segCut.shared&&!kids?');
+    expect(line).not.toContain("includes('C')"); expect(line).not.toContain("'preset'");
+    expect(src).toContain("segCut.shared=segCut.limit>1&&slot>=0&&!setKey.includes('C')&&sharedSectionInterval(");
+    expect(src).toContain('if(segCut.limit>1&&!segCut.shared){for(let k=0;k<fieldSlots.length&&k<4;k++)fields.push(fieldSlots[k])}else if(slot>=0)fields.push(slot);');
+    expect(src).not.toContain('&&!kids?fieldSlots');
   });
-  it('the page warms the plain 1..4-plane programs for child sets too, without the shared-interval or per-slot field programs', () => {
-    expect(src).toContain("for(const limit of [0,1,2,3,4])for(const [shared,multi] of limit>1&&!own.includes('C')?");
+  it('the page warms the plain 1..4-plane programs and the per-slot field programs for child sets too, without the shared-interval ones', () => {
+    expect(src).toContain("for(const limit of [0,1,2,3,4])for(const [shared,multi] of limit>1?(own.includes('C')?[[false,false],[false,true]]:[[true,false],[false,false],[false,true]]):[[false,false]])");
     expect(src).not.toContain("own.includes('C')?[0]:");
   });
   it('while a fixed-count program links, a child set asks for the general program in parallel', () => {
     expect(src).toContain("const general=scEnsure(vk,setKey.includes('C'));");
   });
-  it('every limit 1..4 compiles the child handling of the general program (segCutAt reads childHideIdAt), and never the per-slot field channels', () => {
+  it('every limit 1..4 compiles the child handling of the general program (segCutAt reads childHideIdAt); the per-slot field channels and the creep skip with child segments too', () => {
     for (const n of [1, 2, 3, 4]) {
       const t = text(n);
       expect(t).toContain('int j=childHideIdAt(tc);');
       expect(t).toContain('bool segKidCut(int c,vec3 pos)');
       expect(t).toContain('const int planeCount=SECTION_PLANES;');
-      expect(text(n, ['VRL_SEGCUT_MULTI'])).not.toContain('uniform vec4 segCutHas;');
+      expect(text(n, ['VRL_SEGCUT_MULTI'])).toContain('uniform vec4 segCutHas;'); // VRL_FIELD_SLOTS without a shared interval, children or not (the host makes it for limit > 1 only)
+      expect(t).toContain('uniform highp usampler3D segCutSkipTex;'); expect(t).toContain('if(cutSkip)skBits|=texelFetch(segCutSkipTex,sb,0).rg;');
     }
   });
   it('a slice that is not shown computes no colour; in segment-only mode only the childLook effect stays', () => {
@@ -41,7 +43,7 @@ describe('fixed-count section programs with child segments', () => {
       expect(t.includes('childVis(p,partCapVis(p,CHILD_REG_VIS(')).toBe(part);
     }
   });
-  it('with child segments the limit N text equals the general text except the two plane-count lines (2..4 planes: the ray end past every cut slot, which a slot with children never takes)', () => {
+  it('with child segments the limit N text equals the general text except the two plane-count lines (2..4 planes: the ray end past every cut slot, which a slot with children never takes) and the cap pre-test', () => {
     const gen = extra => preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', ...extra]));
     const lim = (n, extra) => preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', 'VRL_SEGCUT_LIMIT ' + n, 'SECTION_PLANES ' + n, ...extra]));
     const strip = t => t.split('\n').filter(l => !/^#define SECTION_PLANES (\d+|VRL_SEGCUT_LIMIT)$/.test(l) && l !== 'const int planeCount=SECTION_PLANES;' && l !== 'uniform int planeCount;');
@@ -52,13 +54,23 @@ describe('fixed-count section programs with child segments', () => {
       expect(block[1]).toContain('((segCutKids>>s)&1)==1)allCut=false');
       return { l: [...l.slice(0, i), ...l.slice(i + 3)], found: true };
     };
+    // the cap pre-test (not with VRL_PART): the tissue at a cap crossing is looked up only where the main slot's interval is cut before and kept after; only while every dedicated plane cuts the main slot (sgM == segCutMask)
+    // and none cuts a child (!sgK). The general text's check below it (segCutAt before / after) rejects every crossing the pre-test rejects, children included (a kept child is kept on both sides): the same ci.
+    const capBlock = l => {
+      const i = l.indexOf('bool canDrawCap=true;'), j = l.indexOf('if(canDrawCap)ci=segmentIndexAt(texCoord(cp));');
+      if (i < 0) { expect(j).toBe(-1); return { l, found: false }; }
+      expect(l.slice(i, j + 1)).toEqual(['bool canDrawCap=true;', 'if(segCutMask!=0&&sgM==segCutMask&&!sgK)', '{', 'float dl=0.01*step;', 'bool cutBefore=capAt-dl<cutS||capAt-dl>cutE;', 'bool cutAfter=capAt+dl<cutS||capAt+dl>cutE;', 'canDrawCap=cutBefore&&!cutAfter;', '}', 'int ci=-1;', 'if(canDrawCap)ci=segmentIndexAt(texCoord(cp));']);
+      return { l: [...l.slice(0, i), 'int ci=segmentIndexAt(texCoord(cp));', ...l.slice(j + 1)], found: true };
+    };
     let checked = 0;
     for (const regions of [false, true]) for (const hide of [false, true]) for (const cls4 of [false, true]) for (const opaque of [false, true]) for (const events of [false, true]) for (const part of [false, true]) {
       const extra = ['VRL_NO_GENERAL', ...(regions ? ['VRL_REGIONS'] : []), ...(hide ? ['VRL_NOHIDE'] : []), ...(cls4 ? ['VRL_CLS4'] : []), ...(opaque ? ['VRL_OPAQUE'] : []), ...(events ? [] : ['VRL_NO_EVENTS']), ...(part ? ['VRL_PART'] : [])];
       const g = strip(gen(extra));
       expect(endBlock(g).found).toBe(false);
       for (const n of [1, 2, 3, 4]) {
-        const { l, found } = endBlock(strip(lim(n, extra)));
+        const c = capBlock(strip(lim(n, extra)));
+        expect(c.found).toBe(events && !part); // the cap block (with events: the section code), not in the VRL_PART programs
+        const { l, found } = endBlock(c.l);
         expect(found).toBe(n > 1);
         expect(l).toEqual(g);
         checked++;

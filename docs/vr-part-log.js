@@ -13,6 +13,8 @@
 //                                        flavour (only when one is drawn): the ordinary program's copy, b = VRL_CLSBOX (box-sized texture), h = VRL_NOHIDE, hb = both
 // a row may end with hz=<the target frame rate> auto=<the auto resolution on: 1> compSkip=<composites left out since the last row> (only when the caller gives them)
 // and lt=<long tasks of the page since the last row: count/ms> n0=<what the diagnostic leaves out of the drawing: body, u<id>, or ->
+// and, while a section has a target, sc=[on prog=<the VRL_SEGCUT program's key> limit= shared= multi= chans=<slots read with a field> field=exact|older|none-preparing|none-failed|none safe=<slot bits of the safe
+// channels> skip=<creep skip bound> kids= planes= targets=<preset keys, c:<child key>>] (or [off why=<the 断面 tab's line>]): the drawing path of that second; vol= is its GPU time (the timer query, ms a frame)
 
 export const PART_LOG_MAX_ROWS = 600;
 export const PART_LOG_MAX_EVENTS = 5000; // a session makes 500-600 events; ~142 bytes each (measured); the worst case is ~0.9 MB
@@ -55,7 +57,8 @@ export function formatRow(tMs, row) {
     + ' bodyBound=' + bit(r.bodyBound) + ' bodyReady=' + bit(r.bodyReady) + ' partBytes=' + Math.max(0, Math.round(+r.bytes || 0))
     + (r.hz != null ? ' hz=' + num(r.hz, 0) : '') + (r.auto != null ? ' auto=' + bit(r.auto) : '') + (r.compSkip != null ? ' compSkip=' + Math.max(0, Math.round(+r.compSkip || 0)) : '')
     + (r.lt != null ? ' lt=' + clean(r.lt) : '') + (r.n0 != null ? ' n0=' + clean(r.n0) : '')
-    + (r.timing ? ' ' + clean(r.timing) : '');
+    + (r.timing ? ' ' + clean(r.timing) : '')
+    + (r.sc ? ' sc=[' + clean(r.sc) + ']' : '');
 }
 
 // Observes the material and resolution actually drawn, not requested settings.

@@ -72,10 +72,15 @@ describe('createSegCutField with more slots', () => {
     expect(slabs()).toEqual(['soft', 'd1', 'd2', 'd0']);
     expect(builds()[1].groups).toEqual([[1, 2], [0, 2]]);
   });
-  it('with a child index the extra slots are ignored (the field of P is one field)', () => {
-    const { f, builds } = mk({ kidsRg: new Uint8Array(n * 2) });
+  it('with a child index the extra slots get a field of their own too: their class bytes are fed (their P), each channel names its class input', () => {
+    const { f, builds, slabs } = mk({ kidsRg: new Uint8Array(n * 2) });
     f.request(0b110, [0, 1]); run(f);
-    expect(builds()[0].groups).toBe(undefined); expect(builds()[0].kids).toBe(true);
+    expect(slabs()).toEqual(['soft', 'kids', 'd1', 'd2', 'd0', 's1']);
+    expect(builds()[0].groups).toEqual([[1, 2], [0, 2]]); expect(builds()[0].kids).toBe(true); expect(builds()[0].ps).toEqual(['soft', 's1']);
+    f.answer({ t: 'scfield', id: builds()[0].id, buf: new Uint8Array(n * 2).buffer, pri: new Uint8Array(n).buffer, skip: new Uint8Array(n).fill(9).buffer, ms: 1 });
+    const r = f.tick(); expect(r.layout).toEqual([0, 1]); expect(r.skip[0]).toBe(9);
+    f.request(0b110, [0, 1, 2]); run(f); // only the new slot's class bytes are added
+    expect(slabs().slice(6)).toEqual(['s2']); expect(builds()[1].ps).toEqual(['soft', 's1', 's2']);
   });
 });
 
@@ -87,10 +92,11 @@ describe('vr-view.js: the per-slot field program and the ray end of the fixed-si
     expect(src).toContain("const segCutProgramKey=(set,nh,limit,shared,multi=false)=>set+(nh?'N':'')+(limit||'')+(shared?'S':'')+(multi?'M':'');");
     expect(src).toContain("...(multi?{VRL_SEGCUT_MULTI:''}:{})");
     expect(src).toContain('multi=multi&&limit>1&&!shared;');
-    expect(src).toContain("for(const [shared,multi] of limit>1&&!own.includes('C')?[[true,false],[false,false],[false,true]]:[[false,false]])");
+    expect(src).toContain("for(const [shared,multi] of limit>1?(own.includes('C')?[[false,false],[false,true]]:[[true,false],[false,false],[false,true]]):[[false,false]])");
   });
-  it('the shader reads the field per slot only with VRL_FIELD_SLOTS (fixed size, not shared, no children); every other program keeps its lines', () => {
-    expect(src).toContain('#if defined(VRL_SEGCUT_MULTI)&&defined(VRL_SEGCUT_LIMIT)&&!defined(VRL_SHARED_INTERVAL)&&!defined(VRL_CHILDREN)');
+  it('the shader reads the field per slot only with VRL_FIELD_SLOTS (fixed size, not shared; with or without children); every other program keeps its lines', () => {
+    expect(src).toContain('#if defined(VRL_SEGCUT_MULTI)&&defined(VRL_SEGCUT_LIMIT)&&!defined(VRL_SHARED_INTERVAL)\n');
+    expect(src).not.toContain('defined(VRL_SEGCUT)&&!defined(VRL_CHILDREN)'); // the creep skip of the cut side with children too
     expect(count(src, '#define VRL_FIELD_SLOTS')).toBe(1);
     expect(count(src, 'vec4 scCb=')).toBe(2); // both tight loops
     expect(count(src, 'bool scA=segCutMask!=0&&(t<cutS||t>cutE);')).toBe(2);
@@ -112,12 +118,11 @@ describe('vr-view.js: the per-slot field program and the ray end of the fixed-si
   });
   it('the host: the decisions go through the tested helpers, the layout and the shown set are kept apart', () => {
     expect(src).toContain('segCutNeedsRequest({tex:stex,want:scS.want,base,fields})');
-    expect(src).toContain('if(r&&!segCutAcceptAnswer(scS.wantBase,base))scS.want=\'\';');
-    expect(src).toContain('segCutFieldPhase({error:st===\'error\',usable:texOk})');
+    expect(src).toContain('if(r&&!segCutAcceptAnswer(scS.wantBase,base)){scS.want=\'\';scS.wantSeq++}');
     expect(src).toContain('scS.mgr.request(other,fields)');
-    expect(src).toContain('const fields=segCut.limit>1&&!segCut.shared&&!kids?fieldSlots.slice(0,4):slot>=0?[slot]:[];');
-    expect(src).toContain('distance:r.pri||r.bytes');
-    expect(src).toContain('segCut.multi=segCut.limit>1&&!segCut.shared&&chanSlots.length>=2;');
+    expect(src).toContain('if(segCut.limit>1&&!segCut.shared){for(let k=0;k<fieldSlots.length&&k<4;k++)fields.push(fieldSlots[k])}else if(slot>=0)fields.push(slot);');
+    expect(src).toContain('distance:r.skip||r.pri||r.bytes');
+    expect(src).toContain('segCut.multi=segCut.limit>1&&!segCut.shared&&chanN>=2;');
     expect(src).not.toContain('scS.texKey===key'); // nothing compares the texture with the full key (layout included) any more
   });
 });
