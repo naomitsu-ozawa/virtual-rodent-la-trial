@@ -26,7 +26,8 @@ export function morph3(src,dst,dims,op){
   prevL=prevL||new Uint8Array(wh);prevL.set(layBuf)}
 }
 // inside: Uint8Array (non-zero = inside), dims [w,h,d]; returns Uint8Array
-// scratch: optional {D:Int32Array(n), a, b, dil: Uint8Array(n)} reused across channels
+// scratch: optional {D:Int32Array(n), a, b, dil: Uint8Array(n)} reused across channels. D may be a Uint16Array(n) (half the memory): the squared distances are then capped at 65535 instead of 65536, which
+// changes no byte (every squared distance >= 255^2 = 65025 gives 255 either way, and a capped value never lowers another below that). a may be `inside` itself (it is rewritten to 0 / 1 in place)
 // Self-contained (no outer names): it is also part of the workers' sources.
 export function euclideanDistanceBytes(inside,dims,scratch=null){
  const [w,h,d]=dims,n=w*h*d,wh=w*h,D=scratch?.D||new Int32Array(n);
@@ -38,7 +39,7 @@ export function euclideanDistanceBytes(inside,dims,scratch=null){
  morph3(a,b,dims,1); // b = dilate(inside)
  const dil=scratch?.dil||new Uint8Array(n);dil.set(b);morph3(a,b,dims,0); // b = erode(inside)
  // squared distances, capped at CAP2 (> 255^2: such a voxel is 255 anyway; capping before a pass changes only values that would be capped after it)
- const CAP2=65536;
+ const CAP2=D.BYTES_PER_ELEMENT===2?65535:65536;
  for(let i=0;i<n;i++)D[i]=(dil[i]&&!b[i])?0:CAP2;
  // pass 1 (x): the squared distance to the nearest seed of the row, a forward and a backward sweep
  for(let z=0;z<d;z++)for(let y=0;y<h;y++){const r=z*wh+y*w;let last=-1;

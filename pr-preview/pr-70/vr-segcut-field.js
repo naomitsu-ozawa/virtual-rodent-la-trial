@@ -13,8 +13,8 @@
 // createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick; named by stored channel, so a change of
 // the main slot sends only what the worker lacks), keeps them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
 // is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); unit-tested (tests/unit/vr-segcut-field.test.js).
-import { euclideanDistanceBytes } from './distance-field.js?v=20261218-build885';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261218-build885';
+import { euclideanDistanceBytes } from './distance-field.js?v=20261218-build886';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261218-build886';
 
 // the field bytes. soft: Uint8Array(n) the cut slot's class bytes (>= 128 inside), kids: Uint8Array(n) the child index's hide byte (G) or null (no child: every voxel of the slot is cut),
 // dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. keep: an object the caller holds for the same soft / kids (or null): keep.pd = the distance field of P, made once and reused by the
@@ -35,21 +35,24 @@ export function segCutFieldBytes(soft, kids, dists, dims, keep = null) {
 // the distance field of P of one cut slot (soft: its class bytes, kids: the child index's hide byte G): P = the slot's voxels that a child keeps (G != 0) + the air voxels beside its cut voxels (hiddenClassBytes, entry 0 hidden).
 // These are the seeds of the slot's own kept tissue on its cut side: a field that takes them never jumps over a kept child voxel. A slot with no kept voxel (P empty) gives 255 everywhere without the distance pass
 // (euclideanDistanceBytes of an empty set is 255 everywhere: the same bytes). Self-contained apart from hiddenClassBytes / euclideanDistanceBytes (part of the worker's source). A new array.
-export function segCutPBytes(soft, kids, dims) {
+// work: optional ArrayBuffer of at least 4n bytes the passes run in (no other allocation of n bytes but the result): the class pass's three buffers and P in it, then the distance pass's squared distances (Uint16: the same
+// bytes, distance-field.js) and two of its byte buffers; `soft` itself is its third (its bytes are lost: the caller drops it, the result replaces it). Without it the passes allocate their own buffers, soft is left as it is.
+export function segCutPBytes(soft, kids, dims, work = null) {
   const n = dims[0] * dims[1] * dims[2], bits = new Uint8Array(256); bits[0] = 1; // entry 0 (no child) hidden on slot 0 of the one-channel view below
-  const P = hiddenClassBytes({ data: soft, C: 1 }, 0, dims, [{ ids: kids, bits }], 0, new Uint8Array(n));
+  const D = work ? new Uint16Array(work, 0, n) : null, P = work ? new Uint8Array(work, 2 * n, n) : new Uint8Array(n), hd = work ? new Uint8Array(work, 3 * n, n) : null;
+  hiddenClassBytes({ data: soft, C: 1 }, 0, dims, [{ ids: kids, bits }], 0, P, work ? { sh: new Uint8Array(work, 0, n), dl: new Uint8Array(work, n, n), hd } : null);
   let any = false; for (let i = 0; i < n; i++) if (P[i]) { any = true; break; }
-  return any ? euclideanDistanceBytes(P, dims, null) : new Uint8Array(n).fill(255);
+  return any ? euclideanDistanceBytes(P, dims, work ? { D, a: P, b: soft, dil: hd } : null) : new Uint8Array(n).fill(255);
 }
 
 // Several cut slots: one field per slot X, each the minimum of the distance bytes of every shown slot but X and, with a child index, of the distance field of X's own P (segCutPBytes: X's kept child voxels; without a
 // child index every voxel of a cut slot is cut and P is empty). groups[k] = [Uint8Array(n)] the distance bytes the field of channel k takes the minimum of (empty: 255 everywhere), at most 4 channels; pds[k] = the
 // P field of channel k's slot (null / missing: none, the bytes without a child index). out = the fields interleaved: one byte a voxel for one channel, otherwise
 // 2 channels -> stride 2, 3 or 4 channels -> stride 4 (a channel that is not used stays 0: no jump); pri = channel 0 alone, one byte a voxel (null with one channel: out is that byte array already).
-// Self-contained (part of the worker's source). Both arrays are new (transferable).
-export function segCutMultiBytes(groups, dims, pds = null) {
+// Self-contained (part of the worker's source). Both arrays are new (transferable), out is `into` when given.
+export function segCutMultiBytes(groups, dims, pds = null, into = null) {
   const n = dims[0] * dims[1] * dims[2], K = groups.length, stride = K <= 1 ? 1 : K === 2 ? 2 : 4;
-  const out = new Uint8Array(n * stride);
+  const out = into && into.byteLength === n * stride ? new Uint8Array(into).fill(0) : new Uint8Array(n * stride); // into: an ArrayBuffer of exactly the output's size to write it in (a worker's work buffer)
   let pri = null;
   for (let k = 0; k < K; k++) {
     const g = groups[k], pd = pds && pds[k] && pds[k].length === n ? pds[k] : null;
@@ -78,25 +81,43 @@ export function segCutSkipBytes(field, kids) {
 
 // one build on the worker (vr-combo-rebuild.js comboWorkerMain, message scbuild): arr = the fed inputs by name, named by the STORED CHANNEL, not by the slot (c<c> = the class bytes of stored channel c, d<c> = its distance
 // bytes, kids = the G bytes), m = {kids, p, chans, groups?, ps?} (createSegCutField's message: p = the class input of channel 0's P, ps = that of each channel), cache = {} kept with the inputs: the P field of a class input,
-// by its name. Only the P fields this build uses are kept (the others are dropped first: at most one per channel of this build in memory, never one for a slot that was the main slot before).
-// -> {out, pri, skip}: the field bytes, channel 0 alone (several channels), the creep-skip distance (with a child index; else null: the field itself is it). Pure (unit-tested); self-contained apart from the functions above.
+// by its name. The P field REPLACES its class bytes: once it is made, arr[name] is dropped (the child index does not change for a builder: a new one sends everything again), so a slot holds n bytes on the worker either way.
+// The memory (bytes a voxel, n voxels): resident = kids 1 + every distance array (up to 4) + per class input its class bytes or its P (up to 4) = at most 9. While a P is made, one work buffer of 4 (segCutPBytes: the class
+// pass, then the distance pass with Uint16 squared distances, the class bytes as its third byte buffer) and the P itself (1): at most 14. The output reuses that work buffer for 3 / 4 channels (4) or takes its own
+// (1 / 2), plus channel 0 / the creep-skip bytes (1): at most 14 as well. With a child index there is no `pri` (the host reads the skip bytes: channel 0 with 255 at the children).
+// -> {out, pri, skip}: the field bytes, channel 0 alone (several channels without a child index), the creep-skip distance (with a child index; else null: the field itself is it). Pure (unit-tested); self-contained apart from the functions above.
 export function segCutBuild(arr, m, dims, cache) {
-  const kids = m.kids ? arr.kids : null, used = kids ? (m.groups ? m.ps : [m.p]) : [];
-  for (const name of Object.keys(cache)) if (!used.includes(name)) delete cache[name];
-  const pdOf = name => { const k = cache[name] || (cache[name] = {}); if (!k.pd) k.pd = segCutPBytes(arr[name], kids, dims); return k.pd; };
-  let out, pri = null;
-  if (m.groups) { const r = segCutMultiBytes(m.groups.map(g => g.map(c => arr['d' + c])), dims, kids ? m.ps.map(pdOf) : null); out = r.out; pri = r.pri; }
-  else out = segCutFieldBytes(kids ? arr[m.p] : null, kids, m.chans.map(c => arr['d' + c]), dims, kids ? cache[m.p] || (cache[m.p] = {}) : null);
-  return { out, pri, skip: kids ? segCutSkipBytes(pri || out, kids) : null };
+  const n = dims[0] * dims[1] * dims[2], kids = m.kids ? arr.kids : null;
+  let work = null;
+  const pdOf = name => {
+    const k = cache[name] || (cache[name] = {});
+    if (!k.pd) { work = work || new ArrayBuffer(4 * n); k.pd = segCutPBytes(arr[name], kids, dims, work); delete arr[name]; }
+    return k.pd;
+  };
+  if (!kids) {
+    if (!m.groups) return { out: segCutFieldBytes(null, null, m.chans.map(c => arr['d' + c]), dims), pri: null, skip: null };
+    const r = segCutMultiBytes(m.groups.map(g => g.map(c => arr['d' + c])), dims);
+    return { out: r.out, pri: r.pri, skip: null };
+  }
+  let out, ch0;
+  if (m.groups) {
+    const pds = m.ps.map(pdOf), stride = m.groups.length <= 1 ? 1 : m.groups.length === 2 ? 2 : 4;
+    const r = segCutMultiBytes(m.groups.map(g => g.map(c => arr['d' + c])), dims, pds, stride === 4 && work ? work : null); work = null;
+    out = r.out; ch0 = r.pri;
+  } else {
+    const pd = pdOf(m.p); work = null;
+    out = pd.slice(); for (const c of m.chans) { const d = arr['d' + c]; for (let i = 0; i < n; i++) if (d[i] < out[i]) out[i] = d[i]; }
+    ch0 = out.slice();
+  }
+  for (let i = 0; i < n; i++) if (kids[i]) ch0[i] = 255; // the creep-skip distance (segCutSkipBytes, in place)
+  return { out, pri: null, skip: ch0 };
 }
 
-// The per-slot field WITH a child index on a large grid: the worker would hold the class bytes of every cut slot, the child index and every distance byte array (up to 9 bytes a voxel) and, while it builds, a P field per
-// channel (up to 4), the distance pass's scratch while one P is made (about 9 bytes a voxel: P, Int32 D, three byte arrays, its output) and the output (4 + 1 + 1): about 22 bytes a voxel at its peak, some 370 MB on a 256^3 grid. The Quest Browser publishes no
-// per-tab limit; a tab that grows too far is killed without an exception (the immersive session ends), the headset's 6 / 8 GB are shared with the OS and the GPU, and this page already holds the volume several times over
-// (textures, the class / distance / combined bytes). So the per-slot field with a child index is kept to grids of at most 2^22 voxels (e.g. 256 x 256 x 64, about 160^3): at most about 90 MB at the worker's peak, well under
-// the one-field build's own peak on a 256^3 grid (about 15 bytes a voxel, some 250 MB), so it never raises the worker's high-water mark. Above it the sections use the one field of the main slot (as before the per-slot
-// field), and the worker keeps only the inputs of the current build (createSegCutField drops the class bytes of a former main slot). Without a child index there is no limit (no P, no distance pass on the worker).
-export const SEGCUT_KIDS_MULTI_MAX_VOXELS = 1 << 22;
+// The per-slot field WITH a child index on a large grid: at most about 14 bytes a voxel on the worker at its peak (segCutBuild), under the one-field build's former peak (about 15 bytes a voxel, some 250 MB on a 256^3
+// grid), which is the budget this keeps: the Quest Browser publishes no per-tab limit, a tab that grows too far is killed without an exception (the immersive session ends), the headset's 6 / 8 GB are shared with the OS
+// and the GPU, and this page already holds the volume several times over. 14 bytes a voxel stay within 15 x 2^24 bytes up to 15/14 x 2^24 voxels: the limit is 2^24 + 2^20 (256^3 and some 16 slices more). Above it (the
+// 512 grid) the sections use the one field of the main slot, and the worker keeps only the inputs of the current build (createSegCutField drops the others). Without a child index there is no limit (no P, no distance pass).
+export const SEGCUT_KIDS_MULTI_MAX_VOXELS = (1 << 24) + (1 << 20);
 export const segCutMultiFits = (kids, n) => !kids || n <= SEGCUT_KIDS_MULTI_MAX_VOXELS;
 
 // The host's decisions about the bound field texture (vr-view.js segCutTick), pure so that they are unit-tested.
@@ -133,6 +154,9 @@ export const segCutDrawPhase = (bound, exact, error) => bound ? (exact ? 0 : 1) 
 // tag: anything the caller wants back with the answer (what the request was made for: the data generation, the shown set), recorded at the request.
 // The id of a build is unique across every builder of the page (segCutIds): an answer that a former builder's build gets on the same worker, or one of another grid's worker, never matches a newer builder's job; an
 // answer is taken only for the job posted last and only with the grid of this builder (dims, byte lengths).
+// A failed build (no worker, a post refused, the worker's error) is tried again after SEGCUT_RETRY_MS[k] (the k-th failure in a row), from a fresh start on the worker (scinit, every input sent again); after the
+// last one the builder stays failed until the data changes (a new builder). An answer taken resets the count.
+export const SEGCUT_RETRY_MS = [1000, 4000, 15000];
 let segCutIds = 0;
 export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, now = () => performance.now(), budgetMs = 2, slabBytes = 1 << 20 }) {
   const n = dims[0] * dims[1] * dims[2];
@@ -143,7 +167,8 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
   const sent = new Set(); // the inputs the worker holds whole
   let queue = [], at = 0, drops = []; // queue: the inputs still to send (the first one is being sent, `at` bytes of it so far); drops: the inputs to drop on the worker (lean)
   let gen = -1, job = null, state = 'idle', result = null, inflight = 0; // inflight: the id of the scbuild posted and not answered yet (the next one waits for its answer)
-  const fail = () => { state = 'error'; job = null; inflight = 0; };
+  let fails = 0, retryAt = Infinity, disposed = false; // failures in a row, when the next try starts (Infinity: none left)
+  const fail = () => { state = 'error'; inflight = 0; gen = -1; if (job) { job.posted = false; job.id = ++segCutIds; } retryAt = fails < SEGCUT_RETRY_MS.length ? now() + SEGCUT_RETRY_MS[fails] : Infinity; fails++; };
   const post = (msg, tr) => { if (!port.post(msg, tr)) { fail(); return false; } return true; };
   // one slab of the first queued input (copied out of the interleaved bytes), transferred
   const sendSlab = () => {
@@ -178,6 +203,7 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
     get state() { return state; },
     get kids() { return kidStride > 0; },
     get multiOk() { return multiOk; },
+    get fails() { return fails; },
     get fed() { if (!job || !job.need.length) return 1; let k = 0; for (const x of job.need) if (sent.has(x)) k++; return (k + (queue.length && job.need.includes(queue[0]) ? at / n : 0)) / job.need.length; },
     answer(m) {
       if (!m) return;
@@ -186,25 +212,26 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       if (m.t === 'scerror') { fail(); return; }
       if (m.t !== 'scfield') return;
       const stride = job.slots.length <= 1 ? 1 : job.slots.length === 2 ? 2 : 4;
-      if (!sameGrid(m) || !m.buf || m.buf.byteLength !== n * stride || (stride > 1 ? !m.pri || m.pri.byteLength !== n : !!m.pri) || (kidStride ? !m.skip || m.skip.byteLength !== n : !!m.skip)) {
+      if (!sameGrid(m) || !m.buf || m.buf.byteLength !== n * stride || (stride > 1 && !kidStride ? !m.pri || m.pri.byteLength !== n : !!m.pri && m.pri.byteLength !== n) || (kidStride ? !m.skip || m.skip.byteLength !== n : !!m.skip)) {
         gen = -1; job.posted = false; job.id = ++segCutIds; return; // the worker's inputs are not this builder's (another grid): everything is sent again and the build asked again (a new id: a late answer of this one is not taken)
       }
       result = { bytes: new Uint8Array(m.buf), pri: m.pri ? new Uint8Array(m.pri) : null, skip: m.skip ? new Uint8Array(m.skip) : null, layout: job.slots, mask: job.mask, tag: job.tag, workerMs: m.ms, totalMs: now() - job.t0 };
-      job = null; state = 'ready';
+      job = null; state = 'ready'; fails = 0;
     },
     request(mask, slots, tag = null) {
-      if (state === 'error') return;
+      if (disposed) return;
       const list = typeof slots === 'number' ? [slots] : slots || [];
       // the main slot first, then the further slots: distinct, with a stored channel, at most 4 fields in all (one with a child index above the voxel limit)
       const all = list.filter((s, i) => s >= 0 && s < 4 && chan[s] >= 0 && list.indexOf(s) === i).slice(0, multiOk ? 4 : 1);
       if (!all.length) return;
       job = { id: ++segCutIds, mask, slots: all, tag, need: needOf(all), t0: now(), posted: false }; result = null;
       plan();
-      state = !queue.length && gen === port.gen ? 'building' : 'feeding';
+      if (state !== 'error') state = !queue.length && gen === port.gen ? 'building' : 'feeding'; // a failed builder keeps its state until its next try (the newest request is the one tried)
     },
     tick() {
       if (result) { const r = result; result = null; return r; }
-      if (state === 'error' || !job) return null;
+      if (!job || disposed) return null;
+      if (state === 'error') { if (now() < retryAt) return null; state = 'feeding'; } // the next try: from a fresh start (gen -1: scinit below)
       if (!port.ready()) { fail(); return null; } // makes the worker when there is none yet
       if (gen !== port.gen) { // a new worker (the first one, or the combined-texture rebuild replaced a failed one): what this job needs is sent to it again
         gen = port.gen; sent.clear(); queue = job.need.slice(); at = 0; drops = []; job.posted = false; inflight = 0; state = 'feeding';
@@ -223,6 +250,6 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       if (post(msg)) { state = 'building'; job.posted = true; inflight = job.id; }
       return null;
     },
-    dispose() { job = null; result = null; state = 'error'; inflight = 0; },
+    dispose() { job = null; result = null; state = 'error'; inflight = 0; disposed = true; },
   };
 }
