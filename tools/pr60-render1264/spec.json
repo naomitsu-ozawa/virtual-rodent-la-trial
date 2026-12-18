@@ -86,8 +86,8 @@
   {
    "src": "vr-data-switch.js",
    "dst": "vr-data-switch-compare-1264.js",
-   "old": "55e81b59590de8f1af0f1b9025f7cbd052874e51",
-   "new": "00dd0a8900f731f6ca1ac4432691d1efa936b192",
+   "old": "d0b7b61bb475e03009b06508923ebcad6d4c23a4",
+   "new": "4fb25de4f5527e88fcd719eeae8b6019d9ab24ae",
    "edits": [
     [
      90,
