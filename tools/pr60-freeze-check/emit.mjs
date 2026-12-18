@@ -1,0 +1,16 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+const out=process.argv[2];
+if(!out||process.env.PR_NUMBER!=='60')throw Error('PR 60 only');
+const source=readFileSync(new URL('./1255.html',import.meta.url),'utf8');
+const old=readFileSync(join(out,'1254.html'),'utf8');
+const stub=readFileSync(join(out,'app-compare-1254.js'),'utf8');
+if(!old.includes('停止中')||!stub.startsWith('// Preview 1254 withdrawn.'))throw Error('withdrawal missing');
+if(/navigator\s*\.\s*xr|requestSession\s*\(|<script\b[^>]*\bsrc\s*=/i.test(source))throw Error('browser-only fixture expected');
+const indexFile=join(out,'index.html');
+const index=readFileSync(indexFile,'utf8');
+const marker='</body>';
+if(index.split(marker).length!==2||index.includes('href="./1254.html"')||index.includes('href="./1255.html"'))throw Error('unexpected preview navigation');
+const note='<aside style="position:fixed;right:12px;bottom:74px;z-index:2147483647;background:#13243a;color:#fff;border:1px solid #6c8eb5;border-radius:8px;padding:10px 14px;font:14px system-ui"><a style="color:#cce8ff" href="./1255.html">1255：断面の準備・転送をブラウザーで確認（VRなし）</a></aside>';
+writeFileSync(join(out,'1255.html'),source,{flag:'wx'});
+writeFileSync(indexFile,index.replace(marker,note+'\n'+marker));
