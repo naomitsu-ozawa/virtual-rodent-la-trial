@@ -1,0 +1,14 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+const site=process.argv[2];
+if(!site||process.env.PR_NUMBER!=='60')throw Error('withdraw applies only to PR 60');
+const html="<!doctype html>\n<html lang=\"ja\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><meta http-equiv=\"Cache-Control\" content=\"no-store\"><title>VRL 比較版1254 停止中</title><body><main><h1>比較版1254は停止中です</h1><p>比較版1254はVR/ARで操作不能になる報告があったため停止中です。ヘッドセットでの再試行は不要です。</p></main></body></html>\n";
+const moduleBody="// Preview 1254 withdrawn. No viewer or XR code is loaded.\nconst host=document.getElementById('app');\nif(host){const p=document.createElement('p');p.textContent=\"比較版1254はVR/ARで操作不能になる報告があったため停止中です。ヘッドセットでの再試行は不要です。\";host.replaceChildren(p);}\n";
+const placeholder="<aside id=\"vrl-preview-withdrawn\" role=\"status\" style=\"position:fixed;right:12px;bottom:12px;z-index:2147483647;background:#13243a;color:#fff;border:1px solid #6c8eb5;border-radius:8px;padding:10px 14px;font:14px system-ui\">比較版1254はVR/ARで操作不能になる報告があったため停止中です。ヘッドセットでの再試行は不要です。</aside>";
+const nav=join(site,'index.html');
+const before=readFileSync(nav,'utf8');
+const after=before.replace(/<a id="vrl-open-comparison" href="\.\/1254\.html"[^>]*>[^<]*<\/a>/g,placeholder);
+if(after.includes('href="./1254.html"'))throw Error('unsafe preview still linked');
+writeFileSync(join(site,'1254.html'),html);
+writeFileSync(join(site,'app-compare-1254.js'),moduleBody);
+if(before!==after)writeFileSync(nav,after);
