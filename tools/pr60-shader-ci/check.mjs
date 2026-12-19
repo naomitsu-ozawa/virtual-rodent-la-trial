@@ -131,21 +131,46 @@ function validate(args, label) {
 }
 const canonical = s => s.replace(/^\s*#\s*line\b[^\n]*$/gm,'').replace(/\s+/g,' ').trim();
 const queues = new Set(['sliceT','crossT']);
-const tokens = s => s.replace(/^\s*#[^\n]*$/gm,'').match(/[A-Za-z_][A-Za-z_0-9]*|!=|==|<=|>=|\+\+|--|[+*/%-]=|[^\s]/g) ?? [];
+const tokens = s => s.replace(/^\s*#[^\n]*$/gm,'').match(/[A-Za-z_][A-Za-z_0-9]*|!=|==|<=|>=|\+\+|--|<<=|>>=|[+*/%&|^\-]=|[^\s]/g) ?? [];
+function afterBrackets(words, start) {
+  let j=start;
+  while(words[j]==='['){
+    let n=1;
+    for(j++;j<words.length&&n;j++){
+      if(words[j]==='[')n++;
+      if(words[j]===']')n--;
+    }
+    assert.equal(n,0,'unclosed GLSL subscript');
+  }
+  return j;
+}
+const updates = new Set(['++','--']);
+const assignment = new Set(['=','+=','-=','*=','/=','%=','&=','|=','^=','<<=','>>=','++','--']);
+function queueWrites(words) {
+  let count=0;
+  for(let i=0;i<words.length;i++){
+    if(!queues.has(words[i]))continue;
+    let left=i-1,right=afterBrackets(words,i+1);
+    while(words[left]==='('&&words[right]===')'){left--;right++;}
+    if(updates.has(words[left])||assignment.has(words[right]))count++;
+  }
+  return count;
+}
 function findQueueDeclarations(words) {
   const found = [];
   let depth = 0;
   for(let i=0;i<words.length;i++){
     if(words[i]==='{')depth++;
     if(words[i]==='}')depth--;
-    if(words[i]!=='float' || !/^[A-Za-z_]/.test(words[i+1]??''))continue;
-    if(words[i+2]==='(')continue; // a function declaration, not a variable list
+    if(words[i]!=='float')continue;
+    const start=afterBrackets(words,i+1), arrayType=start!==i+1;
+    if(!/^[A-Za-z_]/.test(words[start]??'')||words[start+1]==='(')continue;
     let nest=0, expectName=true;
-    for(let j=i+1;j<words.length;j++){
+    for(let j=start;j<words.length;j++){
       const w=words[j];
       if(!nest && ([';',')','{','}'].includes(w)))break;
       if(!nest && expectName){
-        if(queues.has(w)&&words[j+1]==='[')found.push({name:w,depth});
+        if(queues.has(w)&&(arrayType||words[j+1]==='['||depth>0))found.push({name:w,depth});
         expectName=false;
       }
       if(w==='('||w==='[')nest++;
@@ -177,8 +202,10 @@ function orderedInvariants(prepared, label, expectWitness) {
   const drain=body(s,'drainSectionEvents'), main=body(s,'main');
   const first=main.search(/\bdrainSectionEvents\s*\(/);
   assert(first>=0,label+' / missing ordered drain call');
-  const write=/\b(?:sliceT|crossT)\s*\[[^\]]+\]\s*(?:(?:[+*/%\-]=|\+\+|--)|=(?!=))/;
-  assert(!write.test(drain)&&!write.test(main.slice(first)),label+' / ordered geometry is mutated after setup');
+  const setupEnd=main.search(/\bfloat\s+previousT\s*=\s*t\s*;/);
+  assert(setupEnd>=0&&setupEnd<first,label+' / missing ordered geometry setup boundary');
+  assert.equal(queueWrites(words),queueWrites(tokens(main.slice(0,setupEnd))),
+    label+' / ordered geometry is mutated outside main setup');
   assert(/\bsliceAt\s*<=\s*capAt\b/.test(drain),label+' / equal-depth slice priority changed');
   if(expectWitness)assert(/if\s*\(\s*crossT\s*\[\s*i\s*\]\s*!=\s*sliceAt\s*\)\s*continue\s*;/.test(drain),
     label+' / dedicated slice witness comparator changed');
@@ -187,10 +214,18 @@ function orderedInvariants(prepared, label, expectWitness) {
 function mutationControls(s,label) {
   const shadow=s.replace(/\bvoid\s+main\s*\(\s*\)\s*\{/,'$& float temp,crossT[10];');
   const witness=s.replace(/(crossT\s*\[\s*i\s*\]\s*)!=([ \t]*sliceAt)/,'$1==$2');
-  assert.notEqual(shadow,s,'shadow negative control must change source');
-  assert.notEqual(witness,s,'witness negative control must change source');
-  assert.throws(()=>orderedInvariants(shadow,label,true),/queue shadow: crossT/);
-  assert.throws(()=>orderedInvariants(witness,label,true),/witness comparator changed/);
+  const typedShadow=s.replace(/\bvoid\s+main\s*\(\s*\)\s*\{/,'$& float[10] crossT;');
+  const increment=s.replace(/\bfloat\s+previousT\s*=\s*t\s*;/,'$& ++crossT[0];');
+  const helper=s.replace(/\bvoid\s+main\s*\(\s*\)\s*\{/,'void badCrossWrite(){crossT[0]=0.0;} $& badCrossWrite();');
+  for (const [candidate, expected] of [
+    [shadow,/queue shadow: crossT/], [typedShadow,/queue shadow: crossT/],
+    [witness,/witness comparator changed/],
+    [increment,/ordered geometry is mutated outside main setup/],
+    [helper,/ordered geometry is mutated outside main setup/],
+  ]) {
+    assert.notEqual(candidate,s,'ordered negative control must change source');
+    assert.throws(()=>orderedInvariants(candidate,label,true),expected);
+  }
 }
 try {
   const v = join(dir,'volume.vert'), f = join(dir,'volume.frag'), p = join(dir,'baseline.frag');
@@ -201,7 +236,9 @@ try {
     validate(['-l', v, f], edition + ' / ' + name);
     const pp=validate(['-E', f], name);
     const expectWitness=Object.hasOwn(def,'VRL_SEGCUT');
-    if(orderedInvariants(pp,name,expectWitness)){
+    const ordered=orderedInvariants(pp,name,expectWitness);
+    assert.equal(ordered,!Object.hasOwn(def,'VRL_NO_EVENTS'),name+' / ordered check coverage changed');
+    if(ordered){
       orderedCount++;
       if(!mutations&&expectWitness){mutationControls(pp,name);mutations=true;}
     }
@@ -216,7 +253,7 @@ try {
   }
   assert(orderedCount>0&&mutations,'missing ordered mutation controls');
   console.log(edition + ': ' + variants.length + ' emitted GLSL ES factory-key combinations compiled and linked; '+
-    orderedCount+' ordered geometry/witness checks; 2 mutation controls rejected'+
+    orderedCount+' ordered geometry/witness checks; 5 mutation controls rejected'+
     (before ? '; ' + protectedCount + ' protected fragments vs ' + previous + '; ' + changed +' changed' : ''));
 } finally {
   rmSync(dir,{recursive:true,force:true});
