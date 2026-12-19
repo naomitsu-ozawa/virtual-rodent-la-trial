@@ -242,6 +242,23 @@ function body(s,name) {
   assert.equal(nest,0,'unterminated '+name+' body');
   return s.slice(begin+1,end);
 }
+function slicePriority(drain,label) {
+  const start=/\bfloat\s+sliceAt\s*=[^;]+,\s*capAt\s*=[^;]+;\s*if\s*\(\s*sliceAt\s*<=\s*capAt\s*\)\s*\{/.exec(drain);
+  const bad=label+' / equal-depth slice priority changed';
+  assert(start,bad);
+  const from=start.index+start[0].length;
+  let depth=1,i=from;
+  for(;i<drain.length&&depth;i++){
+    if(drain[i]==='{')depth++;
+    if(drain[i]==='}')depth--;
+  }
+  assert.equal(depth,0,bad);
+  const slice=drain.slice(from,i-1).replace(/\s+/g,'');
+  const cap=drain.slice(i).replace(/\s+/g,'');
+  assert(slice.startsWith('if(!(sliceAt<=min(through,endT+1e-5)))break;')&&
+    slice.endsWith('acc=vec4(acc.rgb+sc.rgb*a,acc.a+a);continue;')&&
+    cap.startsWith('if(!(capAt<=min(through,endT)))break;'),bad);
+}
 function orderedInvariants(prepared, label, expectWitness) {
   const s=prepared.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/[^\n]*/g,'');
   if(!/\bvoid\s+drainSectionEvents\s*\(/.test(s))return false;
@@ -259,7 +276,7 @@ function orderedInvariants(prepared, label, expectWitness) {
   assert(setupEnd>=0&&setupEnd<first,label+' / missing ordered geometry setup boundary');
   assert.equal(queueWrites(words),queueWrites(tokens(main.slice(0,setupEnd))),
     label+' / ordered geometry is mutated outside main setup');
-  assert(/\bsliceAt\s*<=\s*capAt\b/.test(drain),label+' / equal-depth slice priority changed');
+  slicePriority(drain,label);
   if(expectWitness)assert(/if\s*\(\s*crossT\s*\[\s*i\s*\]\s*!=\s*sliceAt\s*\)\s*continue\s*;/.test(drain),
     label+' / dedicated slice witness comparator changed');
   return true;
@@ -276,7 +293,9 @@ function mutationControls(s,label) {
     'void badQueueCell(inout float x){x=0.0;} void badQueueBridge(inout float a[10]){badQueueCell(a[0]);} $&')
     .replace(/\bfloat\s+previousT\s*=\s*t\s*;/,'$& badQueueBridge(crossT);');
   const builtinAlias=s.replace(/\bfloat\s+previousT\s*=\s*t\s*;/,'$& modf(1.5,crossT[0]);');
+  const reversePriority=s.replace(/\bif\s*\(\s*sliceAt\s*<=\s*capAt\s*\)\s*\{/,'if(!(sliceAt<=capAt)){');
   for (const [candidate, expected] of [
+    [reversePriority,/equal-depth slice priority changed/],
     [shadow,/queue shadow: crossT/], [typedShadow,/queue shadow: crossT/],
     [witness,/witness comparator changed/],
     [increment,/ordered geometry is mutated outside main setup/],
@@ -313,7 +332,7 @@ try {
   }
   assert(orderedCount>0&&mutations,'missing ordered mutation controls');
   console.log(edition + ': ' + variants.length + ' emitted GLSL ES factory-key combinations compiled and linked; '+
-    orderedCount+' ordered geometry/witness checks; 8 mutation controls rejected'+
+    orderedCount+' ordered geometry/witness checks; 9 mutation controls rejected'+
     (before ? '; ' + protectedCount + ' protected fragments vs ' + previous + '; ' + changed +' changed' : ''));
 } finally {
   rmSync(dir,{recursive:true,force:true});
