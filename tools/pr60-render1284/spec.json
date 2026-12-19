@@ -7,8 +7,13 @@
    "src": "1283.html",
    "dst": "1284.html",
    "old": "66ae69eadaeb38b1d77007bf0ca8d503c40ad803",
-   "new": "a27182449199d49a2818a9dc4c14720994a065bb",
+   "new": "1c3b87281b6ee783852693de0b885a12fdb3a696",
    "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1284\">\n"
+    ],
     [
      18,
      20,
