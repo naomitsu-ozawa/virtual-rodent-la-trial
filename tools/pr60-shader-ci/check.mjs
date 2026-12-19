@@ -151,10 +151,62 @@ function queueWrites(words) {
   for(let i=0;i<words.length;i++){
     if(!queues.has(words[i]))continue;
     let left=i-1,right=afterBrackets(words,i+1);
-    while(words[left]==='('&&words[right]===')'){left--;right++;}
+    while(words[left]==='('&&words[right]===')'){left--;right=afterBrackets(words,right+1);}
     if(updates.has(words[left])||assignment.has(words[right]))count++;
   }
   return count;
+}
+function callArgs(words, start) {
+  const args=[];let depth=0,head=start+1;
+  for(let i=head;i<words.length;i++){
+    const w=words[i];
+    if(depth===0&&(w===','||w===')')){
+      if(i>head||args.length||w===',')args.push(words.slice(head,i));
+      if(w===')')return {args,end:i+1};
+      head=i+1;
+    }else if(w==='('||w==='[')depth++;
+    else if(w===')'||w===']')depth--;
+  }
+  assert.fail('unterminated GLSL call');
+}
+function queueLvalue(arg) {
+  const i=arg.findIndex(x=>queues.has(x));
+  if(i<0)return false;
+  let left=i-1,right=afterBrackets(arg,i+1);
+  while(arg[left]==='('&&arg[right]===')'){left--;right=afterBrackets(arg,right+1);}
+  return left===-1&&right===arg.length;
+}
+function queueAliases(words) {
+  const writes=new Map([
+    ['modf/2',new Set([1])], ['frexp/2',new Set([1])],
+    ['uaddCarry/3',new Set([2])], ['usubBorrow/3',new Set([2])],
+    ['umulExtended/4',new Set([2,3])], ['imulExtended/4',new Set([2,3])],
+  ]);
+  let depth=0;
+  for(let i=0;i<words.length;i++){
+    if(words[i]==='{')depth++;
+    else if(words[i]==='}')depth--;
+    else if(!depth&&/^[A-Za-z_]/.test(words[i])&&words[i+1]==='('){
+      const {args,end}=callArgs(words,i+1);
+      if(words[end]==='{'||words[end]===';'){
+        const key=words[i]+'/'+args.length;
+        args.forEach((a,j)=>{
+          if(a.includes('out')||a.includes('inout')){
+            if(!writes.has(key))writes.set(key,new Set());
+            writes.get(key).add(j);
+          }
+        });
+      }
+    }
+  }
+  const names=new Set([...writes.keys()].map(k=>k.split('/')[0]));
+  for(let i=0;i<words.length;i++){
+    if(words[i+1]!=='('||!names.has(words[i]))continue;
+    const {args}=callArgs(words,i+1);
+    for(const j of writes.get(words[i]+'/'+args.length)??[])
+      if(queueLvalue(args[j]))return words[i]+' argument '+(j+1);
+  }
+  return null;
 }
 function findQueueDeclarations(words) {
   const found = [];
@@ -199,6 +251,7 @@ function orderedInvariants(prepared, label, expectWitness) {
     assert.equal(declarations.filter(x=>x.depth===0).length,1,label+' / expected exactly one global '+q);
     assert(!declarations.some(x=>x.depth>0),label+' / queue shadow: '+q);
   }
+  assert.equal(queueAliases(words),null,label+' / geometry passed to writable GLSL parameter');
   const drain=body(s,'drainSectionEvents'), main=body(s,'main');
   const first=main.search(/\bdrainSectionEvents\s*\(/);
   assert(first>=0,label+' / missing ordered drain call');
@@ -217,11 +270,18 @@ function mutationControls(s,label) {
   const typedShadow=s.replace(/\bvoid\s+main\s*\(\s*\)\s*\{/,'$& float[10] crossT;');
   const increment=s.replace(/\bfloat\s+previousT\s*=\s*t\s*;/,'$& ++crossT[0];');
   const helper=s.replace(/\bvoid\s+main\s*\(\s*\)\s*\{/,'void badCrossWrite(){crossT[0]=0.0;} $& badCrossWrite();');
+  const outAlias=s.replace(/\bvoid\s+main\s*\(\s*\)\s*\{/,'void badQueueOut(out float x){x=0.0;} $&')
+    .replace(/\bfloat\s+previousT\s*=\s*t\s*;/,'$& badQueueOut(((crossT)[0]));');
+  const inoutAlias=s.replace(/\bvoid\s+main\s*\(\s*\)\s*\{/,
+    'void badQueueCell(inout float x){x=0.0;} void badQueueBridge(inout float a[10]){badQueueCell(a[0]);} $&')
+    .replace(/\bfloat\s+previousT\s*=\s*t\s*;/,'$& badQueueBridge(crossT);');
+  const builtinAlias=s.replace(/\bfloat\s+previousT\s*=\s*t\s*;/,'$& modf(1.5,crossT[0]);');
   for (const [candidate, expected] of [
     [shadow,/queue shadow: crossT/], [typedShadow,/queue shadow: crossT/],
     [witness,/witness comparator changed/],
     [increment,/ordered geometry is mutated outside main setup/],
     [helper,/ordered geometry is mutated outside main setup/],
+    ...[outAlias,inoutAlias,builtinAlias].map(candidate=>[candidate,/geometry passed to writable GLSL parameter/]),
   ]) {
     assert.notEqual(candidate,s,'ordered negative control must change source');
     assert.throws(()=>orderedInvariants(candidate,label,true),expected);
@@ -253,7 +313,7 @@ try {
   }
   assert(orderedCount>0&&mutations,'missing ordered mutation controls');
   console.log(edition + ': ' + variants.length + ' emitted GLSL ES factory-key combinations compiled and linked; '+
-    orderedCount+' ordered geometry/witness checks; 5 mutation controls rejected'+
+    orderedCount+' ordered geometry/witness checks; 8 mutation controls rejected'+
     (before ? '; ' + protectedCount + ' protected fragments vs ' + previous + '; ' + changed +' changed' : ''));
 } finally {
   rmSync(dir,{recursive:true,force:true});
