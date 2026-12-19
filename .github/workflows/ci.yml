@@ -133,7 +133,7 @@ jobs:
             node tools/pr60-render1285/emit.mjs "$site"
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends glslang-tools
-            node tools/pr60-shader-ci/check.mjs "$site" 1285 1284 ordinary-noEvents-- ordinary-noEvents-R ordinary-noEvents-C ordinary-noEvents-RC box-noEvents3
+            node tools/pr60-shader-ci/check.mjs "$site" 1285 1284 --protect-noevents
             node tools/pr60-version-selector/emit.mjs "$site"
           fi
           du -sh "$site"

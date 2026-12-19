@@ -43,45 +43,73 @@ async function getSources(n) {
   assert(start >= 0 && end > start, 'cannot find emitted CLSBOX factory');
   const box = Function('fragmentShader', src.slice(start, end + 3) + '\nreturn clsBoxFragment();')(original);
   assert(typeof box === 'string' && box.includes('vec3 clsBox('), 'emitted CLSBOX rewrite failed');
-  const variant = capture(src, /^const VARIANT_DEFS=([^\n]+);$/gm, 'material variant definitions');
-  return {vertex:shader('vertexShader'), original, box, defs:Function('return (' + variant + ')')()};
+  function lineExpr(name) {
+    return capture(src, new RegExp('^const ' + name + '=([^\\n]+?);(?:[ \t]*//[^\\n]*)?$', 'gm'), name);
+  }
+  const hideFree = capture(src, /^const hideFreeBase=(.*?),NH_KEYS=/gm, 'hide-free factory');
+  const cutStart = src.indexOf('const segCutMaterials=');
+  const cutEnd = src.indexOf('\n};', cutStart);
+  assert(cutStart >= 0 && cutEnd > cutStart, 'cannot find emitted section material factory');
+  // Fail closed on new or changed live calls: historical LIMIT, SHARED,
+  // FIXED variants are not made by either site in this edition. Do not
+  // silently test only the current shape if a future caller enables one.
+  const cutCalls = [...src.matchAll(/\bsegCutMaterials\(([^)\n]*)\)/g)].map(m=>m[1]);
+  assert.equal(cutCalls.length, 2, 're-audit live section material call sites');
+  const allowed = new Set([
+    'set,nh,0,{},null,false,part',
+    'setKey,nh,0,body?{...body,...unifs}:unifs,null,false,!!body',
+  ]);
+  for (const call of cutCalls) assert(allowed.delete(call.replace(/\s/g,'')),
+    're-audit section material arguments: ' + call);
+  assert.equal(allowed.size, 0, 'expected both section material call shapes');
+  const factory = Function('VR_MEDIUMP', 'original', 'box', [
+    // These stubs only observe material defines and source. No renderer/DOM.
+    'const makeVolumeBase=(defines,uniforms,fragmentShader=original)=>',
+    '  ({defines,uniforms,fragmentShader,clone(){return {...this}}});',
+    'const THREE={NoBlending:0};',
+    'const volumeDefines=' + lineExpr('volumeDefines') + ';',
+    'const definesOfKey=k=>volumeDefines(k.includes("R"),k.includes("C"));',
+    'const VARIANT_DEFS=' + lineExpr('VARIANT_DEFS') + ';',
+    'const materialVariants=' + lineExpr('materialVariants') + ';',
+    'const rayMaterialOf=' + lineExpr('rayMaterialOf') + ';',
+    'const rayVariantsOf=' + lineExpr('rayVariantsOf') + ';',
+    'const partBaseOf=' + lineExpr('partBaseOf') + ';',
+    'const hideFreeBase=' + hideFree + ';',
+    src.slice(cutStart, cutEnd + 3),
+    'return (set,route)=>{',
+    '  if(route.startsWith("section"))return segCutMaterials(set,route==="section-hidefree",0,{},null,false,route==="section-part");',
+    '  const base=route==="hidefree"?hideFreeBase(set,{}):route==="part"?partBaseOf(set,{}):route.startsWith("box")?',
+    '    makeVolumeBase({...definesOfKey(set),...(route==="box-hidefree"?{VRL_NOHIDE:""}:{}),VRL_CLSBOX:""},{},box):',
+    '    makeVolumeBase(definesOfKey(set),{});',
+    '  const vars=materialVariants(base);return {vars,rays:rayVariantsOf(vars)};',
+    '};',
+  ].join('\n'));
+  return {vertex:shader('vertexShader'), original, box, factory};
 }
 
 function cases(assets) {
   const variants = [];
-  function add(label, set, kind, opts = {}) {
-    assert(Object.hasOwn(assets.defs, kind), 'emitted material does not define ' + kind);
-    const def = {...assets.defs[kind]};
-    if (!opts.highp) def.VRL_MEDIUMP = '';
-    if (set.includes('R')) def.VRL_REGIONS = '';
-    if (set.includes('C')) def.VRL_CHILDREN = '';
-    for (const [on, key] of [[opts.four,'VRL_CLS4'],[opts.noHide,'VRL_NOHIDE'],[opts.cut,'VRL_SEGCUT'],[opts.part,'VRL_PART'],[opts.box,'VRL_CLSBOX']]) {
-      if (on) def[key] = '';
-    }
-    variants.push([label, def, opts.box ? assets.box : assets.original]);
-  }
-  // Warmed section layouts are limit=0 / shared=false / exact=false.
-  // Cover -, R, C and RC, visible and dynamic-hide, arranged independently
-  // of sample identity and of the number of section planes.
-  for (const set of ['-', 'R', 'C', 'RC']) {
-    for (const four of [false,true]) {
-      const label = set + (four ? '4' : '3');
-      add('section-' + label, set, 'combined', {cut:true,four});
-      if (set !== '-') {
-        add('hidefree-section-' + label, set, 'combined', {cut:true,noHide:true,four});
-        add('part-section-' + label, set, 'combined', {cut:true,part:true,four});
+  const shapes = ['full', 'full4', 'combined', 'combined4', 'noEvents', 'noEvents4'];
+  for (const medium of [false,true]) {
+    const materials=assets.factory(medium,assets.original,assets.box);
+    for (const set of ['-', 'R', 'C', 'RC']) {
+      const routes=['ordinary','part','box','section','section-part'];
+      if(set!=='-')routes.push('hidefree','box-hidefree','section-hidefree');
+      for(const route of routes) {
+        const {vars,rays}=materials(set,route);
+        assert.deepEqual(Object.keys(vars).sort(),shapes.slice().sort(),'material variants changed');
+        for(const shape of shapes) {
+          const v=vars[shape],r=rays[shape];
+          assert.deepEqual(r.defines,v.defines,'offscreen program defines diverged');
+          assert.equal(r.fragmentShader,v.fragmentShader,'offscreen fragment diverged');
+          const name=[medium?'mediump':'highp',set,route,shape].join('/');
+          // Conservative envelope of actual factory keys. Some specific
+          // sessions cannot select all keys (e.g. a warmed cut must exist).
+          variants.push([name,v.defines,v.fragmentShader]);
+        }
       }
     }
-    add('ordinary-combined-' + set, set, 'combined');
-    add('ordinary-noEvents-' + set, set, 'noEvents', {four:true});
   }
-  add('raw-section', 'C', 'full', {cut:true});
-  add('raw-part-section', 'RC', 'full', {cut:true,part:true});
-  add('capture-section4', 'RC', 'full', {cut:true,four:true});
-  add('capture-part-section4', 'RC', 'full', {cut:true,part:true,four:true});
-  add('precision-highp', 'RC', 'combined', {cut:true,four:true,highp:true});
-  add('box-combined4', 'RC', 'combined', {box:true,four:true});
-  add('box-noEvents3', 'R', 'noEvents', {box:true,noHide:true});
   return variants;
 }
 const header = '#version 300 es\n';
@@ -89,36 +117,107 @@ const vPrefix = 'precision highp float;\nin vec3 position;\nuniform mat4 modelMa
 const defines = d => Object.entries(d).map(([k,v]) => '#define ' + k + (v === '' ? '' : ' ' + v) + '\n').join('');
 const current = await getSources(edition);
 const variants = cases(current);
-assert(new Set(same).size === same.length && same.every(name => variants.some(([n]) => n === name)), 'unknown or repeated unchanged case');
+assert(new Set(same).size === same.length && same.every(name => name === '--protect-noevents' || variants.some(([n]) => n === name)), 'unknown or repeated unchanged case');
+const protectNoEvents = same.includes('--protect-noevents');
+assert(!protectNoEvents || previous, '--protect-noevents needs a baseline edition');
 const baseline = previous ? await getSources(previous) : null;
 const before = baseline ? new Map(cases(baseline).map(([n,d,f]) => [n,header+defines(d)+f])) : null;
 const glslang = process.env.GLSLANG_VALIDATOR || 'glslangValidator';
 const dir = mkdtempSync(join(tmpdir(),'vrl-glsl-'));
 function validate(args, label) {
   const r = spawnSync(glslang, args, {encoding:'utf8', timeout:30000, maxBuffer:4*1024*1024});
-  assert(r.status === 0, label + ': ' + (r.error ?? '') + '\n' + (r.stderr ?? '') + (r.stdout ?? ''));
+  assert(r.status === 0, label + ': ' + (r.error ?? '') + '\n' + (r.stderr ?? '') + '\n' + (r.stdout ?? ''));
   return r.stdout;
 }
-// Ignore preprocessor line markers and purely textual wrapping. Tokens and
-// directive text remain compared, including dead GLSL that was not #if'd out.
 const canonical = s => s.replace(/^\s*#\s*line\b[^\n]*$/gm,'').replace(/\s+/g,' ').trim();
+const queues = new Set(['sliceT','crossT']);
+const tokens = s => s.replace(/^\s*#[^\n]*$/gm,'').match(/[A-Za-z_][A-Za-z_0-9]*|!=|==|<=|>=|\+\+|--|[+*/%-]=|[^\s]/g) ?? [];
+function findQueueDeclarations(words) {
+  const found = [];
+  let depth = 0;
+  for(let i=0;i<words.length;i++){
+    if(words[i]==='{')depth++;
+    if(words[i]==='}')depth--;
+    if(words[i]!=='float' || !/^[A-Za-z_]/.test(words[i+1]??''))continue;
+    if(words[i+2]==='(')continue; // a function declaration, not a variable list
+    let nest=0, expectName=true;
+    for(let j=i+1;j<words.length;j++){
+      const w=words[j];
+      if(!nest && ([';',')','{','}'].includes(w)))break;
+      if(!nest && expectName){
+        if(queues.has(w)&&words[j+1]==='[')found.push({name:w,depth});
+        expectName=false;
+      }
+      if(w==='('||w==='[')nest++;
+      if(w===')'||w===']')nest--;
+      if(!nest&&w===',')expectName=true;
+    }
+  }
+  return found;
+}
+function body(s,name) {
+  const p=s.search(new RegExp('\\bvoid\\s+'+name+'\\s*\\('));
+  assert(p>=0,'missing '+name);
+  const begin=s.indexOf('{',p);
+  assert(begin>=0,'missing '+name+' body');
+  let nest=1,end=begin;
+  while(nest&&++end<s.length){if(s[end]==='{')nest++;if(s[end]==='}')nest--;}
+  assert.equal(nest,0,'unterminated '+name+' body');
+  return s.slice(begin+1,end);
+}
+function orderedInvariants(prepared, label, expectWitness) {
+  const s=prepared.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\/\/[^\n]*/g,'');
+  if(!/\bvoid\s+drainSectionEvents\s*\(/.test(s))return false;
+  const words=tokens(s);
+  for(const q of queues){
+    const declarations=findQueueDeclarations(words).filter(x=>x.name===q);
+    assert.equal(declarations.filter(x=>x.depth===0).length,1,label+' / expected exactly one global '+q);
+    assert(!declarations.some(x=>x.depth>0),label+' / queue shadow: '+q);
+  }
+  const drain=body(s,'drainSectionEvents'), main=body(s,'main');
+  const first=main.search(/\bdrainSectionEvents\s*\(/);
+  assert(first>=0,label+' / missing ordered drain call');
+  const write=/\b(?:sliceT|crossT)\s*\[[^\]]+\]\s*(?:(?:[+*/%\-]=|\+\+|--)|=(?!=))/;
+  assert(!write.test(drain)&&!write.test(main.slice(first)),label+' / ordered geometry is mutated after setup');
+  assert(/\bsliceAt\s*<=\s*capAt\b/.test(drain),label+' / equal-depth slice priority changed');
+  if(expectWitness)assert(/if\s*\(\s*crossT\s*\[\s*i\s*\]\s*!=\s*sliceAt\s*\)\s*continue\s*;/.test(drain),
+    label+' / dedicated slice witness comparator changed');
+  return true;
+}
+function mutationControls(s,label) {
+  const shadow=s.replace(/\bvoid\s+main\s*\(\s*\)\s*\{/,'$& float temp,crossT[10];');
+  const witness=s.replace(/(crossT\s*\[\s*i\s*\]\s*)!=([ \t]*sliceAt)/,'$1==$2');
+  assert.notEqual(shadow,s,'shadow negative control must change source');
+  assert.notEqual(witness,s,'witness negative control must change source');
+  assert.throws(()=>orderedInvariants(shadow,label,true),/queue shadow: crossT/);
+  assert.throws(()=>orderedInvariants(witness,label,true),/witness comparator changed/);
+}
 try {
   const v = join(dir,'volume.vert'), f = join(dir,'volume.frag'), p = join(dir,'baseline.frag');
-  let changed = 0;
+  let protectedCount=0, orderedCount=0, changed=0, mutations=false;
   for (const [name, def, fs] of variants) {
     writeFileSync(v, header + defines(def) + vPrefix + current.vertex);
     writeFileSync(f, header + defines(def) + fs);
     validate(['-l', v, f], edition + ' / ' + name);
-    if (before) {
+    const pp=validate(['-E', f], name);
+    const expectWitness=Object.hasOwn(def,'VRL_SEGCUT');
+    if(orderedInvariants(pp,name,expectWitness)){
+      orderedCount++;
+      if(!mutations&&expectWitness){mutationControls(pp,name);mutations=true;}
+    }
+    if (before && (same.includes(name)||protectNoEvents&&Object.hasOwn(def,'VRL_NO_EVENTS'))) {
+      assert(before.has(name),'protected baseline variant missing: '+name);
       writeFileSync(p, before.get(name));
-      const differs = canonical(validate(['-E', f], name)) !== canonical(validate(['-E', p], previous + ' / ' + name));
+      const differs = canonical(pp) !== canonical(validate(['-E', p], previous + ' / ' + name));
       if (differs) changed++;
-      assert(!differs || !same.includes(name), 'unexpected preprocessed change: ' + name);
+      protectedCount++;
+      assert(!differs, 'unexpected preprocessed change: ' + name);
     }
   }
-  console.log(edition + ': ' + variants.length + ' emitted GLSL ES combinations compiled and linked' +
-     (before ? '; ' + changed + ' preprocessed fragments changed vs ' + previous + '; ' + same.length + ' protected' : ''));
+  assert(orderedCount>0&&mutations,'missing ordered mutation controls');
+  console.log(edition + ': ' + variants.length + ' emitted GLSL ES factory-key combinations compiled and linked; '+
+    orderedCount+' ordered geometry/witness checks; 2 mutation controls rejected'+
+    (before ? '; ' + protectedCount + ' protected fragments vs ' + previous + '; ' + changed +' changed' : ''));
 } finally {
   rmSync(dir,{recursive:true,force:true});
 }
-
