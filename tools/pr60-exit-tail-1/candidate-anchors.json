@@ -1,0 +1,14 @@
+[
+  [
+    "float segShownW(int s){return segA[s].w;}",
+    "float segShownW(int s){return segA[s].w;}\n#if defined(VRL_SEGCUT) && defined(VRL_OPAQUE) && defined(VRL_NO_GENERAL) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_PART) && !defined(VRL_NO_EVENTS)\n#define VRL_VISIBLE_EXIT_TAIL\nfloat shownExitEnd(float fullEnd){\n float lastExit=-1e30;bool anyShown=false;\n for(int s=0;s<4;s++)if(segShownW(s)>0.5){\n  if(((sgM>>s)&1)==0)return fullEnd;\n  anyShown=true;lastExit=max(lastExit,sgE[s]);\n }\n return anyShown?min(fullEnd,lastExit):fullEnd;\n}\n#endif"
+  ],
+  [
+    "#if defined(VRL_SEGCUT) && defined(VRL_OPAQUE) && defined(VRL_NO_GENERAL) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_PART) && !defined(VRL_NO_EVENTS)\n // For two different EXIT planes, none of the shown tissue can contribute\n // after the last kept endpoint. Preserve the exact sample lattice in front,\n // and let the existing final drain process any remaining CT slice(s).\n // No cap may be pending (a jump can overshoot a cap and draw it later).\n if(diag==0&&planeCount==2&&planeCut==0&&segEntering==0&&!sgK&&\n    (sgM&(sgM-1))!=0&&(sgM&segCutKids)==0&&capT<0.0&&sgNT<0.0&&sliceOpacity<=0.75){\n  float lastExit=-1e30;bool anyShown=false;\n  for(int s=0;s<4;s++)if(segShownW(s)>0.5){\n   anyShown=true;\n   if(((sgM>>s)&1)==0){lastExit=1e30;break;}\n   lastExit=max(lastExit,sgE[s]);\n  }\n  if(anyShown)endT=min(endT,lastExit);\n }\n#endif",
+    "#ifdef VRL_VISIBLE_EXIT_TAIL\n // The empty suffix can't produce a body hit or a new cap. With at most\n // one pending slice the final drain is equivalent at any opacity. With\n // two pending slices the original in-loop batch must be preserved: a\n // rounded-up alpha could stop the final drain between them.\n if(diag==0&&planeCount==2&&planeCut==0&&segEntering==0&&!sgK&&\n    (sgM&(sgM-1))!=0&&(sgM&segCutKids)==0&&capT<0.0&&sgNT<0.0&&\n    (sliceOpacity<=0.75||nSlice<=1))endT=shownExitEnd(endT);\n#endif"
+  ],
+  [
+    "    VRL_MP float contribution=(1.0-acc.a)*sliceOpacity*sc.a;acc=vec4(acc.rgb+sc.rgb*contribution,acc.a+contribution);\n#ifdef VRL_SINGLE_PLAIN_CUT\n    // A rounded-up alpha",
+    "    VRL_MP float contribution=(1.0-acc.a)*sliceOpacity*sc.a;acc=vec4(acc.rgb+sc.rgb*contribution,acc.a+contribution);\n#ifdef VRL_VISIBLE_EXIT_TAIL\n    // The first slice still runs at the original iteration. Only then may\n    // the sole remaining slice move to the final drain.\n    if(nextSlice==1&&nSlice==2&&sliceOpacity>0.75&&diag==0&&planeCount==2&&planeCut==0&&\n       segEntering==0&&!sgK&&(sgM&(sgM-1))!=0&&(sgM&segCutKids)==0&&capT<0.0&&sgNT<0.0)\n     endT=shownExitEnd(endT);\n#endif\n#ifdef VRL_SINGLE_PLAIN_CUT\n    // A rounded-up alpha"
+  ]
+]

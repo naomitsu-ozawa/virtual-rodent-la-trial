@@ -1,0 +1,101 @@
+{
+ "comparison": 1288,
+ "badge": "1288：専用断面の表示継続を修正（Quest未計測）",
+ "pinnedDeps": {},
+ "sources": [
+  {
+   "src": "1287.html",
+   "dst": "1288.html",
+   "old": "09318afce862bfbade6c77669793d180811d9b13",
+   "new": "9cbd8b5e5edfd4aaebc6007f5a93469fefe7843e",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1288\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1288：専用断面の表示継続を修正（Quest未計測）</aside>\n    <script type=\"module\" src=\"./app-compare-1288.js?v=compare-1288\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1287.js",
+   "dst": "app-compare-1288.js",
+   "old": "a6c1860d5dba5316c0b2af115685c89da043b771",
+   "new": "c4dafcac90eca7238189b3f09eeff7f386896bef",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1288.js?v=compare-1288');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1287.js",
+   "dst": "vr-view-compare-1288.js",
+   "old": "4c44bbed51134f61307be68634621dfed4b14343",
+   "new": "5bcf416578ae96c4883ce152c93ac4ed27224bb5",
+   "edits": [
+    [
+     3932,
+     3934,
+     " let last=NaN,at=0,count=0,ageLimit=-1,slowCount=0;\n function reset(){last=NaN;at=0;count=0;ageLimit=-1;slowCount=0}\n"
+    ],
+    [
+     3941,
+     3943,
+     "   if(!(dt>0&&dt<=42)){at=0;count=0;slowCount=dt>42?Math.min(samples.length,slowCount+1):0;return}\n   slowCount=0;samples[at]=dt;at=(at+1)&7;if(count<samples.length)count++;\n"
+    ],
+    [
+     3944,
+     3944,
+     "  sustainedSlow(){return slowCount===samples.length;},\n"
+    ],
+    [
+     9041,
+     9041,
+     "  const sectionCodes=new Uint16Array(MAX_SECTION_PLANES),sectionOwners=new Uint8Array(MAX_SECTION_PLANES);\n"
+    ],
+    [
+     9500,
+     9502,
+     "    const t=comboT,kids=P?.child?.rg||null,slotKeys=gpuSegmentOrder();\n    let visibleOwners=vis;\n    if(u.useCls.value>0)for(let s=0;s<4;s++)if(u.clsChan.value.getComponent(s)<0)visibleOwners&=~(1<<s);\n    const available=[],childRows=kids&&u.childLut.value?.image?.data;\n    sectionCodes.fill(0);sectionOwners.fill(0);\n    let slot=-1;\n    for(const i of ded){\n     const tg=planes[i].target;let code=0,owners=0;\n     if(tg.kind==='preset'){\n      const s=slotKeys.indexOf(tg.key);\n      if(s>=0&&s<4&&(visibleOwners&(1<<s))){\n       code=1+s;owners=1<<s;\n       if(slot<0&&P?.cls?.chan[s]>=0)slot=s;\n      }\n     }else if(tg.kind==='child'&&childRows){\n      const j=childList.findIndex(e=>e.key===tg.key)+1,at=(256+j)*4;\n      // Effective GPU LUT row 1: immutable owners minus shape-hidden slots.\n      if(j>=1&&j<256&&at+3<childRows.length){\n       const classified=(Math.floor(childRows[at+2]+0.5)>>4)&15;\n       const hidden=Math.floor(childRows[at+3]+0.5)&15;\n       owners=visibleOwners&classified&~hidden;\n       if(owners)code=16+j;\n      }\n     }\n     if(code){sectionCodes[i]=code;sectionOwners[i]=owners;available.push(i)}\n    }\n    for(const [p,state] of presentedCuts){\n     const i=planes.indexOf(p),owners=i<0?0:sectionOwners[i];\n     // Program readiness is not identity/visibility. Forget only invalid targets.\n     if(!owners||p.target!==state.target||(owners&~state.owners))presentedCuts.delete(p);\n     else state.owners=owners;\n    }\n"
+    ],
+    [
+     9512,
+     9512,
+     "    if(!why&&!available.length)why=ja?'表示できる専用断面の対象がありません':'no visible dedicated section target';\n"
+    ],
+    [
+     9586,
+     9586,
+     "      // Diagnose a queue gated by sustained slow frames; the transfer gates stay unchanged.\n      const deferred=st==='feeding'||scS.pendingField||scS.upTex&&scS.upSource===scS.src&&scS.upDemand===key||scS.upFailKey===key;\n      if(!resident&&!fieldUpdateFailed&&deferred&&performance.now()-scS.t0>=750&&sectionCadence.sustainedSlow())\n       fieldStatus=ja?'フレーム間隔が長いため、距離場の処理は描画が安定するまで待機中':'distance-field work waiting for stable frame timing';\n"
+    ],
+    [
+     9602,
+     9604,
+     "    const shown=!scS.ready?[]:fieldPending?available.filter(i=>presentedCuts.has(planes[i])):available;\n    segCut.active=shown.length>0;drawnCount=shown.length;\n"
+    ],
+    [
+     9612,
+     9613,
+     "    if(shown.length!==ded.length)for(const i of ded)if(!shown.includes(i)){\n"
+    ],
+    [
+     9616,
+     9617,
+     "    // VRL_SEGCUT uses 1 + parent slot or 16 + child ID for eligible planes; invalid/hidden targets are parked.\n"
+    ],
+    [
+     9623,
+     9624,
+     "     for(const i of shown){\n      const p=planes[i],tg=p.target,code=sectionCodes[i];\n      sp[i]=code;if(code>16)own.add(tg.key);\n      if(!presentedCuts.has(p))presentedCuts.set(p,{target:tg,owners:sectionOwners[i]});\n      u.planeCut.value&=~(1<<i);\n     }\n"
+    ]
+   ]
+  }
+ ]
+}

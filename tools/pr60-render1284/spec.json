@@ -1,0 +1,61 @@
+{
+ "comparison": 1284,
+ "badge": "1284：未使用の分類読み出しを省略（Quest未確認）",
+ "pinnedDeps": {},
+ "sources": [
+  {
+   "src": "1283.html",
+   "dst": "1284.html",
+   "old": "66ae69eadaeb38b1d77007bf0ca8d503c40ad803",
+   "new": "1c3b87281b6ee783852693de0b885a12fdb3a696",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1284\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1284：表示中に使わない分類の読み出しを省く比較版。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1284.js?v=compare-1284\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1283.js",
+   "dst": "app-compare-1284.js",
+   "old": "6a8d4b74098f4f18e00c98f987f596c72ccdbfeb",
+   "new": "8ffed919e921ba018ed4b589652e2ad3a6078a1b",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1284.js?v=compare-1284');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1283.js",
+   "dst": "vr-view-compare-1284.js",
+   "old": "be613a8e5d931f12200088b9e87dae03b1ece620",
+   "new": "febfd6b77dc03a7c97c08f2bb6a788ef2ebc4d87",
+   "edits": [
+    [
+     1839,
+     1839,
+     "#ifdef VRL_CLS4\n  // Derived from the current draw's one-hot selectors, not saved state.\n  // A hidden/reassigned slot cannot leave this decision stale. Identical\n  // for every ray in the draw; the loop reads no per-pixel visibility data.\n  bool marchReadsClass4=max(max(sel0.a,sel1.a),max(sel2.a,sel3.a))>0.5;\n#endif\n"
+    ],
+    [
+     1976,
+     1977,
+     "   if(marchReadsClass4){q.a=texture(cls4Tex,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999))).r;} // leave the march's distance alpha untouched when no enabled selector uses it\n"
+    ],
+    [
+     2456,
+     2457,
+     "   if(marchReadsClass4){q.a=texture(cls4Tex,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999))).r;} // leave the march's distance alpha untouched when no enabled selector uses it\n"
+    ]
+   ]
+  }
+ ]
+}

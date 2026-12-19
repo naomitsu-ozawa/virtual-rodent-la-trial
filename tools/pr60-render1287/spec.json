@@ -1,0 +1,101 @@
+{
+ "comparison": 1287,
+ "badge": "1287：専用断面の表示を維持（Quest未計測）",
+ "pinnedDeps": {},
+ "sources": [
+  {
+   "src": "1286.html",
+   "dst": "1287.html",
+   "old": "c614c7b083e44bb5adc5817546daae01798a3a84",
+   "new": "09318afce862bfbade6c77669793d180811d9b13",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1287\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1287：専用断面の表示を維持（Quest未計測）</aside>\n    <script type=\"module\" src=\"./app-compare-1287.js?v=compare-1287\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1286.js",
+   "dst": "app-compare-1287.js",
+   "old": "238c891fba36f0e2098bb114144b1948d178e8c4",
+   "new": "a6c1860d5dba5316c0b2af115685c89da043b771",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1287.js?v=compare-1287');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1286.js",
+   "dst": "vr-view-compare-1287.js",
+   "old": "bf2fff963333a1a9a0c080480569c9b708cd840a",
+   "new": "4c44bbed51134f61307be68634621dfed4b14343",
+   "edits": [
+    [
+     9038,
+     9038,
+     "  // Remember only cuts that were submitted through a ready dedicated program.\n  // Plane identity survives reordering; a retarget creates a new frozen target.\n  const presentedCuts=new Map();let presentedSource=null;\n"
+    ],
+    [
+     9489,
+     9490,
+     "   const prevStatus=segCut.status;scS.ready=null;let drawLimit=0,targetMask=0,drawnCount=0,visibleCuts=false,cellsWanted=false;\n"
+    ],
+    [
+     9493,
+     9493,
+     "   if(presentedSource!==P||!ded.length){presentedCuts.clear();presentedSource=P}\n"
+    ],
+    [
+     9515,
+     9516,
+     "     if(segCutFarOnly(kids,other))fieldSlot=slot;\n     else{\n"
+    ],
+    [
+     9588,
+     9589,
+     ""
+    ],
+    [
+     9593,
+     9597,
+     "    // A lost/rebuilding field never turns an existing cut into an ordinary\n    // full-body clip. Keep only already drawn, unchanged cuts on the same data;\n    // cold and retargeted cuts still wait for a validated field.\n    const fieldPending=slot>=0&&fieldSlot!==slot;\n    if(fieldPending&&!why)why=fieldStatus||(ja?'準備中：断面の描画準備':'preparing the section field');\n    const shown=!scS.ready?[]:fieldPending?ded.filter(i=>presentedCuts.get(planes[i])===planes[i].target):ded;\n    segCut.active=shown.length>0;drawnCount=shown.length;presentedCuts.clear();\n"
+    ],
+    [
+     9603,
+     9609,
+     "    }\n    // Never widen a pending target to a whole-body clip or slice. Keep ordinary clips.\n    if(shown!==ded)for(const i of ded)if(!shown.includes(i)){\n     u.planeCut.value&=~(1<<i);\n     u.cutPlanes.value[i].set(1,0,0,PLANE_PARK_W);\n"
+    ],
+    [
+     9617,
+     9619,
+     "     for(const i of shown){const tg=planes[i].target;if(tg.kind==='preset'){const s=slotOf(tg);sp[i]=s>=0&&s<4?1+s:16}else{const j=childList.findIndex(e=>e.key===tg.key)+1;sp[i]=j>=1&&j<256?16+j:16;if(j>=1)own.add(tg.key)}if(sp[i]!==16)presentedCuts.set(planes[i],tg);u.planeCut.value&=~(1<<i)}\n     for(const i of shown)if(sp[i]>=1&&sp[i]<=4)targetMask|=1<<(sp[i]-1);\n"
+    ],
+    [
+     9640,
+     9641,
+     "    const buildTime=!fieldPending&&!showingPreviousField&&slot>=0&&scS.lastMs>=0?(ja?'（場の作成 ':' (field ')+(scS.lastMs/1000).toFixed(1)+(ja?' 秒）':' s)'):'';\n"
+    ],
+    [
+     9643,
+     9644,
+     "    const waitingDetail=segCut.active&&fieldPending?(ja?'表示済みの断面を維持中（距離場による加速なし）':'keeping existing sections visible without distance-field acceleration'):'';\n    segCut.status=segCut.active?(ja?'専用断面 '+drawnCount+' 枚：対象のセグメントだけを切っています':drawnCount+' section(s) with a target: each cuts its own segment only')+buildTime+(waitingDetail?' / '+waitingDetail:'')+(statusDetail?' / '+statusDetail:''):why;\n"
+    ],
+    [
+     9647,
+     9648,
+     "   const mode=segCut.active?('planes='+u.planeCount.value+' dedicated='+drawnCount+' slots='+vis+' targetMask='+targetMask+' single='+(drawLimit===1?1:0)+' limit='+drawLimit+' sharedInterval='+(segCut.shared&&drawLimit?1:0)+' visibleCuts='+(visibleCuts?1:0)):'';\n"
+    ]
+   ]
+  }
+ ]
+}

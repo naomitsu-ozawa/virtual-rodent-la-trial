@@ -1,0 +1,261 @@
+{
+ "comparison": 1286,
+ "badge": "1286：断面の交点データを共通化（Quest未計測）",
+ "pinnedDeps": {},
+ "sources": [
+  {
+   "src": "1285.html",
+   "dst": "1286.html",
+   "old": "e7edea9100c6c919cf25983b77a2e94b13ca5947",
+   "new": "c614c7b083e44bb5adc5817546daae01798a3a84",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1286\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1286：断面の交点データを共通化。Quest実機は未計測です。</aside>\n    <script type=\"module\" src=\"./app-compare-1286.js?v=compare-1286\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1285.js",
+   "dst": "app-compare-1286.js",
+   "old": "c945c4f31a159a289b4fad9f27224a6eb56f32f9",
+   "new": "238c891fba36f0e2098bb114144b1948d178e8c4",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1286.js?v=compare-1286');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1285.js",
+   "dst": "vr-view-compare-1286.js",
+   "old": "b88f3305765097d007da5590ae90a9b491d53039",
+   "new": "bf2fff963333a1a9a0c080480569c9b708cd840a",
+   "edits": [
+    [
+     812,
+     812,
+     "\n// Ordered layouts share one immutable per-fragment crossing schedule.\n// Leave the input signatures intact for legacy and no-events layouts.\n#if !defined(VRL_SEGCUT_LIMIT) && !defined(VRL_NO_EVENTS) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_FIXED_CUT_QUEUE)\n#define VRL_ORDERED_CUT\nfloat sliceT[SECTION_PLANES],crossT[SECTION_PLANES];\n#define VRL_CROSS_PARAM(name)\n#define VRL_CROSS_ARG(name)\n#define VRL_CROSS_VALUE(name) crossT\n#else\n#define VRL_CROSS_PARAM(name) ,float name[SECTION_PLANES]\n#define VRL_CROSS_ARG(name) ,name\n#define VRL_CROSS_VALUE(name) name\n#endif\n"
+    ],
+    [
+     889,
+     890,
+     "int childSectionCutPair(int child,float tt,vec3 o,vec3 dir VRL_CROSS_PARAM(crossing)){\n"
+    ],
+    [
+     898,
+     899,
+     "   float cr=VRL_CROSS_VALUE(crossing)[i];\n"
+    ],
+    [
+     908,
+     909,
+     "ivec4 sectionSideOwners(int first,float tt,vec3 tc,vec3 o,vec3 dir VRL_CROSS_PARAM(crossing),int sides){\n"
+    ],
+    [
+     929,
+     930,
+     "    if(childGate!=0&&childCut<0)childCut=childSectionCutPair(child,tt,o,dir VRL_CROSS_ARG(crossing));\n"
+    ],
+    [
+     941,
+     942,
+     "int sectionCapSlot(vec3 p,float tt,vec3 o,vec3 dir VRL_CROSS_PARAM(crossing),bool ordinary){\n"
+    ],
+    [
+     944,
+     945,
+     " ivec4 owners=sectionSideOwners(first,tt,tc,o,dir VRL_CROSS_ARG(crossing),2);\n"
+    ],
+    [
+     948,
+     949,
+     "bool sectionCutsSide(int s,float tt,vec3 tc,vec3 o,vec3 dir VRL_CROSS_PARAM(crossing),bool after){\n"
+    ],
+    [
+     967,
+     968,
+     "     float cr=VRL_CROSS_VALUE(crossing)[i];\n"
+    ],
+    [
+     978,
+     981,
+     "int sectionSideSlot(int first,float tt,vec3 tc,vec3 o,vec3 dir VRL_CROSS_PARAM(crossing),bool after){\n if(first<0||!sectionCutsSide(first,tt,tc,o,dir VRL_CROSS_ARG(crossing),after))return first;\n for(int s=first+1;s<4;s++)if(sectionSlotMember(s,tc)&&!sectionCutsSide(s,tt,tc,o,dir VRL_CROSS_ARG(crossing),after))return s;\n"
+    ],
+    [
+     983,
+     984,
+     "int sectionCapSlot(vec3 p,float tt,vec3 o,vec3 dir VRL_CROSS_PARAM(crossing),bool ordinary){\n"
+    ],
+    [
+     986,
+     988,
+     " int si=sectionSideSlot(first,tt,tc,o,dir VRL_CROSS_ARG(crossing),true);\n return si>=0&&sectionCutsSide(si,tt,tc,o,dir VRL_CROSS_ARG(crossing),false)?si:-1;\n"
+    ],
+    [
+     1002,
+     1003,
+     "float segFace(float tmin VRL_CROSS_PARAM(crossings),int entering,out int pi){\n"
+    ],
+    [
+     1005,
+     1006,
+     " for(int i=0;i<SECTION_PLANES;i++){if(i>=planeCount)break;if((entering&(1<<i))==0)continue;float cr=VRL_CROSS_VALUE(crossings)[i];if(cr>tmin&&cr<best){best=cr;pi=i;}}\n"
+    ],
+    [
+     1077,
+     1078,
+     "bool segSliceShown(float ts,vec3 o,vec3 dir,float dl VRL_CROSS_PARAM(ct),out int rawSlot\n"
+    ],
+    [
+     1102,
+     1103,
+     "   for(int i=0;i<SECTION_PLANES;i++){if(i>=planeCount)break;if(segPlane[i]==0&&VRL_CROSS_VALUE(ct)[i]==ts){ordinary=true;break;}}\n"
+    ],
+    [
+     1106,
+     1107,
+     " for(int i=0;i<SECTION_PLANES;i++){if(i>=planeCount)break;if(segPlane[i]==0&&VRL_CROSS_VALUE(ct)[i]==ts){ordinary=true;break;}}\n"
+    ],
+    [
+     1115,
+     1116,
+     "    ivec4 owns=sectionSideOwners(ci,ts,tc,o,dir VRL_CROSS_ARG(ct),2);\n"
+    ],
+    [
+     1128,
+     1129,
+     "  for(int i=0;i<SECTION_PLANES;i++){if(i>=planeCount)break;if(VRL_CROSS_VALUE(ct)[i]==ts&&segPlane[i]>0&&segPlane[i]!=16){tied=true;break;}}\n"
+    ],
+    [
+     1133,
+     1134,
+     " ivec4 owners=sectionSideOwners(ci,ts,tc,o,dir VRL_CROSS_ARG(ct),3);\n"
+    ],
+    [
+     1139,
+     1141,
+     " int before=sectionSideSlot(ci,ts,tc,o,dir VRL_CROSS_ARG(ct),false);\n int after=sectionSideSlot(ci,ts,tc,o,dir VRL_CROSS_ARG(ct),true);\n"
+    ],
+    [
+     1142,
+     1144,
+     " if(after>=0&&sectionCutsSide(after,ts,tc,o,dir VRL_CROSS_ARG(ct),false)){rawSlot=after;return true;}\n if(before>=0&&sectionCutsSide(before,ts,tc,o,dir VRL_CROSS_ARG(ct),true)){rawSlot=before;return true;}\n"
+    ],
+    [
+     1150,
+     1153,
+     "vec4 segSliceColorAndCap(float ts,vec3 o,vec3 dir,float dl VRL_CROSS_PARAM(ct),out int rawSlot,bool wantCapOwner,out int tiedCapOwner){\n#else\nvec4 segSliceColorWithSlot(float ts,vec3 o,vec3 dir,float dl VRL_CROSS_PARAM(ct),out int rawSlot){\n"
+    ],
+    [
+     1158,
+     1159,
+     " bool showSlice=segSliceShown(ts,o,dir,dl VRL_CROSS_ARG(ct),rawSlot\n"
+    ],
+    [
+     1179,
+     1180,
+     "vec4 segSliceColorWithSlot(float ts,vec3 o,vec3 dir,float dl VRL_CROSS_PARAM(ct),out int rawSlot){\n"
+    ],
+    [
+     1181,
+     1186,
+     " return segSliceColorAndCap(ts,o,dir,dl VRL_CROSS_ARG(ct),rawSlot,false,unused);\n}\n#endif\nvec4 segSliceColor(float ts,vec3 o,vec3 dir,float dl VRL_CROSS_PARAM(ct)){\n int rawSlot;return segSliceColorWithSlot(ts,o,dir,dl VRL_CROSS_ARG(ct),rawSlot);\n"
+    ],
+    [
+     1193,
+     1195,
+     "#ifdef VRL_ORDERED_CUT\n"
+    ],
+    [
+     1248,
+     1249,
+     ""
+    ],
+    [
+     1271,
+     1272,
+     "   VRL_MP vec4 sc=segSliceColorAndCap(sliceAt,o,dir,dl VRL_CROSS_ARG(crossT),rawSlot,sameCap,tiedCapOwner);\n"
+    ],
+    [
+     1273,
+     1274,
+     "   VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,dl VRL_CROSS_ARG(crossT));\n"
+    ],
+    [
+     1304,
+     1307,
+     "  int ci=capAt==lastSlice&&tiedCapOwner>=-1?tiedCapOwner:sectionCapSlot(cp,capAt,o,dir VRL_CROSS_ARG(crossT),segPlane[plane]==0);\n#else\n  int ci=sectionCapSlot(cp,capAt,o,dir VRL_CROSS_ARG(crossT),segPlane[plane]==0);\n"
+    ],
+    [
+     1370,
+     1371,
+     "  int pi;float ft=segFace(capAt VRL_CROSS_ARG(crossT),entering,pi);\n"
+    ],
+    [
+     1421,
+     1422,
+     "bool prefixOpaqueCap(float cap,int plane,vec3 o,vec3 dir VRL_CROSS_PARAM(crossing)){\n"
+    ],
+    [
+     1424,
+     1425,
+     " int ci=sectionCapSlot(p,cap,o,dir VRL_CROSS_ARG(crossing),segPlane[plane]==0);\n"
+    ],
+    [
+     1589,
+     1590,
+     " if(sgOn){int pi;float ft=segFace(capT<0.0?(t>sgT0?t-1e-6*max(1.0,abs(t)):t):capT VRL_CROSS_ARG(crossT),segEntering,pi);if(pi>=0){if(capT<0.0){capT=ft;capPlane=pi;}else{sgNT=ft;sgNP=pi;}}} // PROTOTYPE: the first dedicated plane ahead is the ordinary cap at its crossing (drawn by the cap block when the march reaches it); after an ordinary section's cap, the next one\n"
+    ],
+    [
+     1783,
+     1784,
+     "    prefixOpaqueCap(capT,capPlane,o,dir VRL_CROSS_ARG(crossT))){\n"
+    ],
+    [
+     2228,
+     2229,
+     "    VRL_MP vec4 sc=singleCutSlot>=0?sliceColorOf(o+dir*sliceAt,dir,o,exitCt?singleCutSlot:-2):segSliceColor(sliceAt,o,dir,0.01*step VRL_CROSS_ARG(crossT));\n"
+    ],
+    [
+     2231,
+     2232,
+     "    VRL_MP vec4 sc=segSliceColorWithSlot(sliceAt,o,dir,0.01*step VRL_CROSS_ARG(crossT),sliceSlot);\n"
+    ],
+    [
+     2234,
+     2235,
+     "    VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step VRL_CROSS_ARG(crossT));\n"
+    ],
+    [
+     2277,
+     2278,
+     "    int ci=sgOn?sectionCapSlot(cp,capAt,o,dir VRL_CROSS_ARG(crossT),segPlane[capPlane]==0):segmentIndexAt(texCoord(cp));\n"
+    ],
+    [
+     2289,
+     2292,
+     "     ci=sectionCapSlot(cp,capAt,o,dir VRL_CROSS_ARG(crossT),segPlane[capPlane]==0);\n#endif\n     {int pi;float ft=segFace(capAt VRL_CROSS_ARG(crossT),segEntering,pi);sgNT=pi>=0?ft:-1.0;sgNP=pi;} // the next dedicated plane's face\n"
+    ],
+    [
+     3040,
+     3041,
+     "   VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step VRL_CROSS_ARG(crossT));\n"
+    ],
+    [
+     3300,
+     3301,
+     "  VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step VRL_CROSS_ARG(crossT));\n"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,102 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1273.js",
+   "dst": "vr-view-compare-1274.js",
+   "old": "0d69c2cb2cf29bc59b8ebd470dbdf691c8e2df32",
+   "new": "00c77f049ac06618505a9a8a144ceae882298a32",
+   "edits": [
+    [
+     1886,
+     1886,
+     "#if defined(VRL_ORDERED_CUT) && defined(VRL_NO_GENERAL) && defined(VRL_SEGCUT) && defined(VRL_OPAQUE) && !defined(VRL_PART)\n#define VRL_EVENT_HIT_CONTINUATION\n#endif\n"
+    ],
+    [
+     1887,
+     1887,
+     "#ifdef VRL_EVENT_HIT_CONTINUATION\n  // The march yields only on a real surface; front queue updates, all\n  // other steps, the float sample lattice and the single step budget\n  // remain inside the original march. Resume only for a nonterminal hit.\n  int marchIter=0;\n  for(int continuation=0;continuation<4096;continuation++){\n   int pendingIdx=-1,pendingNb=0;\n   float pendingLo=0.0,pendingHi=0.0;\n   VRL_MP float pendingF=0.0,pendingAlpha=0.0;\n   bool pendingIso=false,pendingSimple=false,pendingTerminal=false;\n  for(;marchIter<4096;){marchIter++;\n#else\n"
+    ],
+    [
+     1888,
+     1888,
+     "#endif\n"
+    ],
+    [
+     2224,
+     2224,
+     "#ifndef VRL_EVENT_HIT_CONTINUATION\n"
+    ],
+    [
+     2235,
+     2235,
+     "#endif\n"
+    ],
+    [
+     2240,
+     2240,
+     "#ifdef VRL_EVENT_HIT_CONTINUATION\n     bool terminal=!(capT>=0.0&&capT<=hi)&&(segA[idx].z>=1.0||((1.0-acc.a)*alpha+acc.a>ACC_STOP&&!simple));\n     // The old deferred endpoint was highp; inline rounded updates to VRL_MP.\n     float f1Shared=f1;\n#else\n"
+    ],
+    [
+     2248,
+     2248,
+     "#endif\n#ifdef VRL_EVENT_HIT_CONTINUATION\n     pendingIdx=idx;pendingLo=lo;pendingHi=hi;pendingF=curF;\n     pendingIso=iso;pendingSimple=simple;pendingNb=nb;pendingTerminal=terminal;pendingAlpha=alpha;\n     break;\n#else\n"
+    ],
+    [
+     2254,
+     2255,
+     "#ifdef VRL_EVENT_HIT_CONTINUATION\n#define EVENT_F1 f1Shared\n#else\n#define EVENT_F1 f1\n#endif\n      for(int r=0;r<3;r++){float mid=(lo+hi)*0.5;\n#ifdef VRL_EVENT_HIT_CONTINUATION\n       if(terminal){if(r<2&&abs(f1Shared-f0)>1e-6)mid=clamp(lo+(hi-lo)*(-f0/(f1Shared-f0)),lo+(hi-lo)*0.02,hi-(hi-lo)*0.02);}\n       else\n#endif\n       if(r<2&&abs(f1-f0)>1e-6)mid=clamp(lo+(hi-lo)*(-f0/(f1-f0)),lo+(hi-lo)*0.02,hi-(hi-lo)*0.02);\n"
+    ],
+    [
+     2271,
+     2272,
+     "       if(inside){hi=mid;\n#ifdef VRL_EVENT_HIT_CONTINUATION\n        if(terminal)f1Shared=fm;else f1=fm;\n#else\n        f1=fm;\n#endif\n       }else{lo=mid;f0=fm;}}}\n#undef EVENT_F1\n"
+    ],
+    [
+     2298,
+     2298,
+     "#ifdef VRL_EVENT_HIT_CONTINUATION\n      int capOwner=terminal?-1:lastIndex;\n      drainSectionEvents(hi,endT,o,dir,0.01*step,sliceT,crossT,segEntering,nSlice,nextSlice,capT,capPlane,acc,capOwner,hcap);\n      lastIndex=terminal?idx:capOwner;\n#else\n"
+    ],
+    [
+     2299,
+     2299,
+     "#endif\n"
+    ],
+    [
+     2303,
+     2303,
+     "#ifdef VRL_EVENT_HIT_CONTINUATION\n      if(terminal&&capOwner==idx&&hcap>=lo)break;\n      if(!terminal&&lastIndex==idx&&hcap>=lo){\n#else\n"
+    ],
+    [
+     2304,
+     2304,
+     "#endif\n"
+    ],
+    [
+     2320,
+     2320,
+     "#ifdef VRL_EVENT_HIT_CONTINUATION\n     if(terminal){\n      VRL_MP float terminalAlpha=clamp(segA[idx].z,0.03,1.0);\n      float contribution=(1.0-acc.a)*terminalAlpha;\n      acc=vec4(acc.rgb+lit*contribution,acc.a+contribution);hitEnd=true;\n      depthMark(hi,1.0);lastIndex=idx;break;\n     }\n#endif\n"
+    ],
+    [
+     2321,
+     2321,
+     "#endif\n"
+    ],
+    [
+     2343,
+     2343,
+     "#ifdef VRL_EVENT_HIT_CONTINUATION\n   if(pendingIdx<0)break;\n   {\n    int idx=pendingIdx,nb=pendingNb;\n    float lo=pendingLo,hi=pendingHi;\n    VRL_MP float curF=pendingF,f1=pendingF,alpha=pendingAlpha;\n    bool iso=pendingIso,simple=pendingSimple,terminal=pendingTerminal;\n    float f1Shared=f1;\n#ifdef VRL_HIDE\n    bool hidNow=false; // hidden samples never yield a surface\n#endif\n     int cIdx=clsChan[idx];\n#ifdef VRL_HIDE\n     if(!simple&&iso&&!hideAnyOn()){float f0=prevF; // (n730): no secant search while something is hidden (it reads no hidden test): the bisection below finds the hit\n#else\n     if(!simple&&iso){float f0=prevF;\n#endif\n#ifdef VRL_EVENT_HIT_CONTINUATION\n#define EVENT_F1 f1Shared\n#else\n#define EVENT_F1 f1\n#endif\n      for(int r=0;r<3;r++){float mid=(lo+hi)*0.5;\n#ifdef VRL_EVENT_HIT_CONTINUATION\n       if(terminal){if(r<2&&abs(f1Shared-f0)>1e-6)mid=clamp(lo+(hi-lo)*(-f0/(f1Shared-f0)),lo+(hi-lo)*0.02,hi-(hi-lo)*0.02);}\n       else\n#endif\n       if(r<2&&abs(f1-f0)>1e-6)mid=clamp(lo+(hi-lo)*(-f0/(f1-f0)),lo+(hi-lo)*0.02,hi-(hi-lo)*0.02);\n       vec4 qm=texture(clsTex,clamp(tcO+tcD*mid,vec3(0.0),vec3(0.999999)));\n#ifdef VRL_CLS4\n      qm.a=texture(cls4Tex,clamp(tcO+tcD*mid,vec3(0.0),vec3(0.999999))).r;\n#endif\n      float fm=qm[cIdx]-0.5;bool inside=fm>=0.0;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_SEGCUT)\n       if(inside&&sgOn){vec3 pt=o+dir*mid;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_NO_GENERAL) && !defined(VRL_PART)\n       inside=refinementKeepsSlot(idx,qm,mid,texCoord(pt),pt);\n#else\n       int raw=segmentIndexFromQ(qm);inside=keptSectionSlot(raw,mid,texCoord(pt),pt)==idx;\n#endif\n      }\n       else\n#endif\n       for(int s=0;s<4;s++){if(s>=idx)break;int c=clsChan[s];if(c>=0&&segA[s].w>0.5&&qm[c]>=0.5)inside=false;}\n       if(inside){hi=mid;\n#ifdef VRL_EVENT_HIT_CONTINUATION\n        if(terminal)f1Shared=fm;else f1=fm;\n#else\n        f1=fm;\n#endif\n       }else{lo=mid;f0=fm;}}}\n#undef EVENT_F1\n     else if(!simple)for(int r=0;r<6;r++){if(r>=nb)break;float mid=(lo+hi)*0.5;vec4 qm=texture(clsTex,clamp(tcO+tcD*mid,vec3(0.0),vec3(0.999999)));\n#ifdef VRL_CLS4\n      qm.a=texture(cls4Tex,clamp(tcO+tcD*mid,vec3(0.0),vec3(0.999999))).r;\n#endif\n      bool inside=qm[cIdx]>=0.5;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_SEGCUT)\n       if(inside&&sgOn){vec3 pt=o+dir*mid;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_NO_GENERAL) && !defined(VRL_PART)\n       inside=refinementKeepsSlot(idx,qm,mid,texCoord(pt),pt);\n#else\n       int raw=segmentIndexFromQ(qm);inside=keptSectionSlot(raw,mid,texCoord(pt),pt)==idx;\n#endif\n      }\n       else\n#endif\n       for(int s=0;s<4;s++){if(s>=idx)break;int c=clsChan[s];if(c>=0&&segA[s].w>0.5&&qm[c]>=0.5)inside=false;}\n#ifdef VRL_HIDE\n       if(inside&&hideAnyOn()&&hideAt(tcO+tcD*mid,idx))inside=false; // an earlier change: the surface is not in a hidden part: after a hidden part it is where the shown part starts, and a hit next to one is not drawn on its skin (n730)\n#endif\n       if(inside)hi=mid;else lo=mid;}\n#ifdef VRL_ORDERED_CUT\n     if((capT>=0.0&&capT<=hi)||(nextSlice<nSlice&&sliceT[nextSlice]<=hi)){\n#ifdef VRL_CHILDREN\n      float keptAlpha=segAC[idx].z;vec4 keptMat=segMC[idx];\n#endif\n      float hcap;\n#ifdef VRL_EVENT_HIT_CONTINUATION\n      int capOwner=terminal?-1:lastIndex;\n      drainSectionEvents(hi,endT,o,dir,0.01*step,sliceT,crossT,segEntering,nSlice,nextSlice,capT,capPlane,acc,capOwner,hcap);\n      lastIndex=terminal?idx:capOwner;\n#else\n      drainSectionEvents(hi,endT,o,dir,0.01*step,sliceT,crossT,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,hcap);\n#endif\n#ifdef VRL_CHILDREN\n      segAC[idx].z=keptAlpha;segMC[idx]=keptMat;\n#endif\n      if(acc.a>ACC_STOP)break;\n#ifdef VRL_EVENT_HIT_CONTINUATION\n      if(terminal&&capOwner==idx&&hcap>=lo)break;\n      if(!terminal&&lastIndex==idx&&hcap>=lo){\n#else\n      if(lastIndex==idx&&hcap>=lo){\n#endif\n       prevSkip=false;prevValid=true;prevF=curF;\n#ifdef VRL_HIDE\n       prevHid=hidNow;\n#endif\n       previousT=t;t+=step;continue;\n      }\n     }\n#endif\n     vec3 hp=o+dir*hi;vec3 tc=texCoord(hp);\n#ifdef VRL_HIDE\n     bool face=!simple&&hi<=faceEnd;vec3 hn=prevHid&&!simple&&!face?hideGrad(tc,idx):vec3(0.0);bool hcut=dot(hn,hn)>0.0;vec3 n=simple?-dir:(face?entryFaceNormal(o,dir):(hcut?normalize(hn):gradientAt(tc)));face=face||hcut; // an earlier change: the cut a hidden part leaves is lit by its border (a zero border gradient: the gradient as before), as the box face (not flipped)\n#else\n     bool face=!simple&&hi<=faceEnd;vec3 n=simple?-dir:(face?entryFaceNormal(o,dir):gradientAt(tc));\n#endif\n     vec3 viewDir=normalize(o-hp);bool later=acc.a>0.0&&!simple&&!face;VRL_MP vec2 shade=vrlShade(later?(gHuMean<0.5*(segA[idx].x+segA[idx].y)?-n:n):n,viewDir,vLightOff,vrlDepth01(hi,o,halfExt),later?1.0:0.0,segM[idx].xyz);VRL_MP float diffuse=shade.x;VRL_MP float spec=shade.y;\n     VRL_MP vec3 lit=regionColor(hp+dir*(0.75*voxelMin),segC[idx].rgb,idx)*diffuse+vec3(spec);\n#ifdef VRL_EVENT_HIT_CONTINUATION\n     if(terminal){\n      VRL_MP float terminalAlpha=clamp(segA[idx].z,0.03,1.0);\n      float contribution=(1.0-acc.a)*terminalAlpha;\n      acc=vec4(acc.rgb+lit*contribution,acc.a+contribution);hitEnd=true;\n      depthMark(hi,1.0);lastIndex=idx;break;\n     }\n#endif\n     VRL_MP float contribution=(1.0-acc.a)*alpha;acc=vec4(acc.rgb+lit*contribution,acc.a+contribution);depthMark(hi,contribution);\n    lastIndex=idx;\n#ifdef VRL_HIDE\n    prevHid=false;\n#endif\n    prevSkip=false;prevValid=true;prevF=curF;previousT=t;t+=step;\n   }\n"
+    ],
+    [
+     2345,
+     2345,
+     "  }\n#endif\n#undef VRL_EVENT_HIT_CONTINUATION\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "df90585c493b3d5eae8d3f85b3572499f40313e7",
+ "app": "50f142f0d1f6d3ee96b191a0d8d14efa7292f21d",
+ "oldHtml": "a4f379f5d916f56c758bca4226b13bdf305e618b",
+ "html": "b7d173b1bbd64553b49c65c314e83bedb02b289a",
+ "badge": "1274：表面を確定する処理を共通化し、専用2断面を軽量化"
+}

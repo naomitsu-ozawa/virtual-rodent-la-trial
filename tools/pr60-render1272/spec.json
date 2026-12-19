@@ -1,0 +1,52 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1271.js",
+   "dst": "vr-view-compare-1272.js",
+   "old": "162a561e8a1411de314561b75da80a9442b5b177",
+   "new": "7edfaf10c47c0bd3e52310ccb623f7ce652aaf47",
+   "edits": [
+    [
+     1082,
+     1082,
+     "#ifdef VRL_NO_GENERAL\n#ifndef VRL_PART\n// The refinement asks only if this hit slot still wins here. Slots\n// after it can never change the answer. Keep the sample's gQ handoff.\nbool refinementKeepsSlot(int idx,vec4 q,float tt,vec3 tc,vec3 pt){\n gQ=q;\n int c=clsChan[idx];\n if(c<0||!(segA[idx].w>0.5)||!(q[c]>=0.5))return false;\n for(int s=0;s<3;s++){\n  if(s>=idx)break;\n  int a=clsChan[s];\n  if(a>=0&&segA[s].w>0.5&&q[a]>=0.5&&!segCutAt(s,tt,tc,pt))return false;\n }\n return !segCutAt(idx,tt,tc,pt);\n}\n#endif\n#endif\n"
+    ],
+    [
+     1784,
+     1785,
+     "       if(inside&&sgOn){vec3 pt=o+dir*mid;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_NO_GENERAL) && !defined(VRL_PART)\n       inside=refinementKeepsSlot(idx,qm,mid,texCoord(pt),pt);\n#else\n       int raw=segmentIndexFromQ(qm);inside=keptSectionSlot(raw,mid,texCoord(pt),pt)==idx;\n#endif\n      }\n"
+    ],
+    [
+     1795,
+     1796,
+     "       if(inside&&sgOn){vec3 pt=o+dir*mid;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_NO_GENERAL) && !defined(VRL_PART)\n       inside=refinementKeepsSlot(idx,qm,mid,texCoord(pt),pt);\n#else\n       int raw=segmentIndexFromQ(qm);inside=keptSectionSlot(raw,mid,texCoord(pt),pt)==idx;\n#endif\n      }\n"
+    ],
+    [
+     2210,
+     2211,
+     "       if(inside&&sgOn){vec3 pt=o+dir*mid;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_NO_GENERAL) && !defined(VRL_PART)\n       inside=refinementKeepsSlot(idx,qm,mid,texCoord(pt),pt);\n#else\n       int raw=segmentIndexFromQ(qm);inside=keptSectionSlot(raw,mid,texCoord(pt),pt)==idx;\n#endif\n      }\n"
+    ],
+    [
+     2221,
+     2222,
+     "       if(inside&&sgOn){vec3 pt=o+dir*mid;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_NO_GENERAL) && !defined(VRL_PART)\n       inside=refinementKeepsSlot(idx,qm,mid,texCoord(pt),pt);\n#else\n       int raw=segmentIndexFromQ(qm);inside=keptSectionSlot(raw,mid,texCoord(pt),pt)==idx;\n#endif\n      }\n"
+    ],
+    [
+     2325,
+     2326,
+     "     if(inside&&sgOn){vec3 p=o+dir*mid;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_NO_GENERAL) && !defined(VRL_PART)\n       inside=refinementKeepsSlot(idx,qm,mid,texCoord(p),p);\n#else\n       int raw=segmentIndexFromQ(qm);inside=keptSectionSlot(raw,mid,texCoord(p),p)==idx;\n#endif\n      }\n"
+    ],
+    [
+     2355,
+     2356,
+     "     if(inside&&sgOn){vec3 p=o+dir*mid;\n#if defined(VRL_ORDERED_CUT) && defined(VRL_NO_GENERAL) && !defined(VRL_PART)\n       inside=refinementKeepsSlot(idx,qm,mid,texCoord(p),p);\n#else\n       int raw=segmentIndexFromQ(qm);inside=keptSectionSlot(raw,mid,texCoord(p),p)==idx;\n#endif\n      }\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "e7607df21e2330fd3777e527cb829b1a1afc1299",
+ "app": "8436b7cfc736f0cfae62804c99f22b4b9d5565fa",
+ "oldHtml": "08ed4002208baacb6de701dd46f618156a0bfdcd",
+ "html": "db5520fbeeb04eb9082b1a6f0ddaf65deea92fcf",
+ "badge": "1272：濃淡を維持して複数断面の表面判定を軽量化"
+}

@@ -1,0 +1,68 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1268.js",
+   "dst": "vr-view-compare-1269.js",
+   "old": "9c5b77cf866551919ff736d73e0ba090055632a4",
+   "new": "87c2b8e04bca040302c8c9fe27f8cf9e14bdb7f7",
+   "edits": [
+    [
+     51,
+     53,
+     "import { createSegCutField } from './vr-segcut-field-compare-1269.js?v=compare-1269'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1269.js?v=compare-1269';\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-combo-rebuild-compare-1268.js",
+   "dst": "vr-combo-rebuild-compare-1269.js",
+   "old": "a8474e281d6aa9375d476488f3865684c3b064f4",
+   "new": "d59347702acaec2c8c8479c40ccc4200f51889ff",
+   "edits": [
+    [
+     23,
+     24,
+     "import { sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1269.js?v=compare-1269'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-segcut-field-compare-1268.js",
+   "dst": "vr-segcut-field-compare-1269.js",
+   "old": "6c0061a99deed764546ff159ec72c3544e744ecd",
+   "new": "28504965fb61f85a1f46ea63a969ff8f11525461",
+   "edits": [
+    [
+     82,
+     83,
+     "  let failedMasks = 0, hardError = false;\n  const fail = (maskLocal = false) => {\n    if (maskLocal && job) { failedMasks |= 1 << job.mask; resend = true; }\n    else hardError = true; // unknown calculation failure, lost port, or disposal\n    state = 'error'; job = null; result = null; inflight = 0;\n  };\n"
+    ],
+    [
+     121,
+     122,
+     "          if (recoverUsed & (1 << job.mask)) { fail(true); return; }\n"
+    ],
+    [
+     131,
+     132,
+     "        else fail(m.sharedInvalid === true);\n"
+    ],
+    [
+     135,
+     136,
+     "      if (hardError) return;\n      if (failedMasks & (1 << mask)) {\n        // Keep the budget spent for this exact mask. A new mask is independent.\n        job = null; result = null; state = 'error'; resend = true; return;\n      }\n"
+    ],
+    [
+     165,
+     166,
+     "    dispose() { fail(); },\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "2c3592ce86ff5b4cb82f02cde4ff9dd759d47dd5",
+ "app": "c7f4d9bc76a8d8703a9f047b4649e89b600e0c31",
+ "oldHtml": "c6889250be4a46a3eba58f84f63ed225937fa4d7",
+ "html": "a4860890fde9a3007a6388e1a7d2158ebcabf631",
+ "badge": "1269：組織表示の切替で専用断面が復帰"
+}

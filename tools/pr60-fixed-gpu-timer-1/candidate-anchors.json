@@ -1,0 +1,62 @@
+{
+  "docs/vr-view.js": [
+    [
+      " const maxPendingTimers=13;",
+      " const maxPendingTimers=13;\n // Ordinary fixed viewing keeps a sampled retrospective log. Explicit\n // diagnostics and automatic quality keep their full-rate timing.\n const fixedTimerPeriod=125,sampledCounts={vol:0,main:0};\n if(timerExt)partLog.setMeta({gpuFixedSamplePeriod:fixedTimerPeriod});\n const fullGpuTiming=()=>!VRES[settings.vres]||ui.open&&(ui.tab===4||ui.tab===8)||\n  bench.active||anBench.active||selfCheck.active||!!probeReq||ui.probeOnOpen||\n  parts.length>0||!!pair?.on||!!loadInfo||ui.swapBusy||partCutLive();\n let fixedTimerAt=-Infinity,frameTimer=false,frameTimerSampled=false,sampleVolFrame=-1,sampleVolMs=0;\n const pollFrameTimers=now=>{\n  if(timerExt&&(fullGpuTiming()||now>=fixedTimerAt))pollTimers();\n };\n const chooseFrameTimer=now=>{\n  frameTimer=frameTimerSampled=false;\n  if(!timerExt)return;\n  if(fullGpuTiming()){frameTimer=true;return}\n  if(now<fixedTimerAt)return;\n  fixedTimerAt=now+fixedTimerPeriod;\n  if(!pending.length)frameTimer=frameTimerSampled=true;\n };\n const clearFrameTimers=()=>{\n  frameTimer=frameTimerSampled=false;sampleVolFrame=-1;\n  for(const {q} of pending)try{gl.deleteQuery(q)}catch(e){console.warn('[VR] timing query cleanup:',e)}\n  pending.length=0;\n };"
+    ],
+    [
+      "  autoHz=hz;autoTimer=enabled;resetAutoWindow(now,true);",
+      "  if(enabled&&!autoTimer){\n   // A delayed retrospective sample must not occupy Auto's FIFO or capacity.\n   for(let i=pending.length-1;i>=0;i--)if(pending[i].sampled){\n    const [{q}]=pending.splice(i,1);\n    try{gl.deleteQuery(q)}catch(e){console.warn('[VR] sampled query discard:',e)}\n   }\n  }\n  autoHz=hz;autoTimer=enabled;resetAutoWindow(now,true);"
+    ],
+    [
+      "  if(invalidate){autoEpoch++;volFrame=-1;timerGap=-Infinity}",
+      "  if(invalidate){autoEpoch++;volFrame=-1;sampleVolFrame=-1;timerGap=-Infinity}"
+    ],
+    [
+      "  if(!timerExt){fn();drawDiag.submit(kind,performance.now()-started);return}",
+      "  if(!frameTimer){fn();drawDiag.submit(kind,performance.now()-started);return}"
+    ],
+    [
+      "pending.push({q,kind,epoch:interimFrame===frameNo?-1:autoEpoch,frame:frameNo,low:offscreenFrame===frameNo});",
+      "pending.push({q,kind,epoch:interimFrame===frameNo?-1:autoEpoch,frame:frameNo,low:offscreenFrame===frameNo,sampled:frameTimerSampled});"
+    ],
+    [
+      "   const {q,kind,epoch,frame,low}=pending[0];",
+      "   const {q,kind,epoch,frame,low,sampled}=pending[0];"
+    ],
+    [
+      "    pending.length=0;volFrame=-1;break;",
+      "    pending.length=0;volFrame=-1;sampleVolFrame=-1;break;"
+    ],
+    [
+      "   if(!Number.isFinite(ns)||ns<0){if(epoch===autoEpoch)noteTimerGap(frame);continue}\n   const ms=ns/1e6;sums[kind]+=ms;counts[kind]++;",
+      "   if(!Number.isFinite(ns)||ns<0){if(sampled)sampleVolFrame=-1;if(epoch===autoEpoch)noteTimerGap(frame);continue}\n   const ms=ns/1e6;\n   if(sampled){\n    if(epoch!==autoEpoch){sampleVolFrame=-1;continue}\n    if(kind==='vol'){sampleVolFrame=frame;sampleVolMs=ms;continue}\n    if(low&&sampleVolFrame!==frame){sampleVolFrame=-1;continue}\n    if(low){sums.vol+=sampleVolMs;counts.vol++;sampledCounts.vol++}\n    sampleVolFrame=-1;sums.main+=ms;counts.main++;sampledCounts.main++;\n    continue;\n   }\n   sums[kind]+=ms;counts[kind]++;"
+    ],
+    [
+      "  const js0=performance.now(),frameHz=targetRate()||72;syncAutoTiming(frameHz,js0);if(timerExt)pollTimers();",
+      "  const js0=performance.now(),frameHz=targetRate()||72;syncAutoTiming(frameHz,js0);pollFrameTimers(js0);"
+    ],
+    [
+      "  if(timerExt&&auto!==autoTimer)syncAutoTiming(frameHz,performance.now()); // menu change inside this frame",
+      "  if(timerExt&&auto!==autoTimer)syncAutoTiming(frameHz,performance.now()); // menu change inside this frame\n  chooseFrameTimer(js0); // one decision for both passes, after controls can change the timing mode"
+    ],
+    [
+      "+' '+drawDiag.take(),main:avg('main')",
+      "+' '+drawDiag.take()+' gpuAcceptedVol='+counts.vol+' gpuAcceptedMain='+counts.main+' gpuSampledVol='+sampledCounts.vol+' gpuSampledMain='+sampledCounts.main,main:avg('main')"
+    ],
+    [
+      "   for(const k in sums){sums[k]=0;counts[k]=0}",
+      "   for(const k in sums){sums[k]=0;counts[k]=0}sampledCounts.vol=sampledCounts.main=0;"
+    ],
+    [
+      "partDispose();renderer.setAnimationLoop(null);document.removeEventListener",
+      "partDispose();renderer.setAnimationLoop(null);clearFrameTimers();document.removeEventListener"
+    ]
+  ],
+  "docs/vr-part-log.js": [
+    [
+      "  lines.push('# build: ' + clean(m.build ?? '?'));",
+      "  lines.push('# build: ' + clean(m.build ?? '?'));\n  if (Number.isFinite(m.gpuFixedSamplePeriod) && m.gpuFixedSamplePeriod > 0) lines.push('# GPU timing: vol/main in ms; ordinary fixed view sampled at most once per ' + Math.round(m.gpuFixedSamplePeriod) + ' ms (low pass pairs share a frame); Auto and active diagnostics use full timing. gpuAcceptedVol/Main count accepted results in each row; gpuSampledVol/Main are their fixed-view subset.');"
+    ]
+  ]
+}

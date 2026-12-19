@@ -1,0 +1,42 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1277.js",
+   "dst": "vr-view-compare-1278.js",
+   "old": "16764618f18b693502f9944990a72771f4db4a26",
+   "new": "2fd6c8fa325b20aa533f3592592d50fbda31a700",
+   "edits": [
+    [
+     360,
+     360,
+     "#if !defined(VRL_PART) && !defined(VRL_NO_EVENTS) && !defined(VRL_SEGCUT_LIMIT) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_FIXED_CUT_QUEUE)\n#define VRL_CAP_CHILD_LOOK\n// Ordered caps use the same point for hidden ownership, child appearance,\n// and its colour. Do not reuse these nearest indices across different points.\nvec3 capRegionColor(vec3 p,vec3 base,int s){return regionColor(p,base,s);}\n#endif\n"
+    ],
+    [
+     392,
+     392,
+     "#ifdef VRL_CAP_CHILD_LOOK\nint capChildLook(vec3 p,int s,out vec3 base){\n base=vec3(0.0);\n if(s<0)return s;\n ivec2 ids=childIdsAt(texCoord(p));\n int r=ids.x,g=ids.y;\n vec4 ge=vec4(0.0);\n#ifndef VRL_NOHIDE\n if(g>0){\n  ge=texelFetch(childLut,ivec2(g,1),0);\n  if(((int(ge.a+0.5)>>s)&1)==1)return -1;\n }\n#endif\n vec4 col=r>0?texelFetch(childLut,ivec2(r,0),0):vec4(0.0);\n bool shown=((int(col.a+0.5)>>s)&1)==1;\n if(!shown&&r>0){\n#ifdef VRL_NOHIDE\n  vec4 re=texelFetch(childLut,ivec2(r,1),0);\n#else\n  vec4 re=r==g?ge:texelFetch(childLut,ivec2(r,1),0);\n#endif\n  if(((int(re.a+0.5)>>s)&1)==1){\n   r=r==g?0:g;\n   col=r>0?texelFetch(childLut,ivec2(r,0),0):vec4(0.0);\n   shown=((int(col.a+0.5)>>s)&1)==1;\n  }\n }\n if(shown){\n  vec4 m=texelFetch(childLut,ivec2(r,2),0);\n  segAC[s].z=m.w;segMC[s]=vec4(m.xyz,0.0);\n  base=col.rgb;\n }else{\n  segAC[s].z=uSegA(s).z;segMC[s]=uSegM(s);\n  base=segC[s].rgb;\n }\n return s;\n}\n#endif\n"
+    ],
+    [
+     1250,
+     1251,
+     "#ifdef VRL_CAP_CHILD_LOOK\n  vec3 capBase;ci=capChildLook(cp,ci,capBase);\n#elif defined(VRL_CHILDREN)\n"
+    ],
+    [
+     1255,
+     1255,
+     "#ifdef VRL_CAP_CHILD_LOOK\n  vec3 col=mix(capRegionColor(cp,capBase,ci),vec3(1.0),0.22);\n#else\n"
+    ],
+    [
+     1256,
+     1256,
+     "#endif\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "98732383d55cd76b46cf426c49f7802c31717b0b",
+ "app": "daa1d51ab2dc15f4f7b31ed9cab996b0344be8ef",
+ "oldHtml": "520c07d059bb1f7e55f82c4e818b0fd90a463634",
+ "html": "757165adfbca3c71d7a3cef0be6354ef008d9d91",
+ "badge": "1278：子セグメントの断面の色判定を軽量化する比較版"
+}

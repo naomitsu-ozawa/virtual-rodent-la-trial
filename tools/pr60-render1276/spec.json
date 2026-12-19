@@ -1,0 +1,32 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1275.js",
+   "dst": "vr-view-compare-1276.js",
+   "old": "0333af5ab2418056c9b053d1616a9926c2fbd66a",
+   "new": "d5d702941a9dc9adc89b72aba04225ec7e9c5160",
+   "edits": [
+    [
+     9163,
+     9164,
+     "    let why='',fieldStatus='',fieldSlot=-1,fieldUpdateFailed=false;\n"
+    ],
+    [
+     9238,
+     9239,
+     "      fieldUpdateFailed=(st==='error'||scS.upFailKey===key&&!canRetry)&&!resident;\n      if(fieldUpdateFailed)fieldStatus=ja?'使えません（場の作成に失敗）':'failed to build the field';\n"
+    ],
+    [
+     9300,
+     9301,
+     "    const showingPreviousField=segCut.active&&fieldSlot>=0&&scS.texKey!==scS.want;\n    const buildTime=!showingPreviousField&&slot>=0&&scS.lastMs>=0?(ja?'（場の作成 ':' (field ')+(scS.lastMs/1000).toFixed(1)+(ja?' 秒）':' s)'):'';\n    const statusDetail=showingPreviousField?(fieldUpdateFailed?(ja?'距離場の更新に失敗。以前の距離場で表示を継続中':'field update failed; still displaying with the previous field'):\n     (ja?'以前の距離場で表示中':'displaying with the previous field')+(fieldStatus?' / '+fieldStatus:'')):(why||fieldStatus);\n    segCut.status=segCut.active?(ja?'専用断面 '+ded.length+' 枚：対象のセグメントだけを切っています':ded.length+' section(s) with a target: each cuts its own segment only')+buildTime+(statusDetail?' / '+statusDetail:''):why;\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "fb2d08ec30c19cfa5ef2913eb1277205214846ad",
+ "app": "60a94fb2ccadcb455f4427398506d06a2f2a2e1e",
+ "oldHtml": "cfb87e6c05fe4f073249ab10fb6f3d13416ae74e",
+ "html": "293699947844c0398e1ae3da4e71bacd1f1c6b69",
+ "badge": "1276：断面表示を継続中の案内を修正"
+}

@@ -1,0 +1,180 @@
+{
+ "edits": [
+  [
+   974,
+   974,
+   "#ifdef VRL_SEGCUT\nint gCutWitness=0;\n#endif\n"
+  ],
+  [
+   991,
+   991,
+   "#ifdef VRL_SEGCUT\n   if(diag==9&&a>0.02){\n    // Mixed ordinary/dedicated or two coincident dedicated events cannot\n    // prove which plane contributed. Accept only a unique owner.\n    int owner=-1;\n    for(int i=0;i<SECTION_PLANES;i++){\n     if(i>=planeCount)break;\n     if(crossing[i]!=sliceAt)continue;\n     if(owner>=0){owner=-1;break;} owner=i;\n    }\n    if(owner>=0&&segPlane[owner]>0&&segPlane[owner]!=16)gCutWitness|=1<<owner;\n   }\n#endif\n"
+  ],
+  [
+   1023,
+   1023,
+   "#ifdef VRL_SEGCUT\n  if(diag==9&&a>0.02&&segPlane[plane]>0&&segPlane[plane]!=16)gCutWitness|=1<<plane;\n#endif\n"
+  ],
+  [
+   1655,
+   1660,
+   ""
+  ],
+  [
+   1665,
+   1666,
+   "   if(capOn!=0&&capT<0.0&&sgNT>=0.0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;}\n"
+  ],
+  [
+   1669,
+   1670,
+   "   if((capT>=0.0&&capT<=previousT)||(nextSlice<nSlice&&sliceT[nextSlice]<=previousT)){\n"
+  ],
+  [
+   1671,
+   1672,
+   ""
+  ],
+  [
+   2055,
+   2056,
+   "     if((capT>=0.0&&capT<=hi)||(nextSlice<nSlice&&sliceT[nextSlice]<=hi)){\n"
+  ],
+  [
+   2061,
+   2062,
+   ""
+  ],
+  [
+   2508,
+   2508,
+   "#if defined(VRL_ORDERED_CUT) && defined(VRL_SEGCUT)\n // Off-window diagnostic render only; this never modifies displayed pixels.\n if(diag==9){if(gCutWitness==0)discard;outColor=vec4(float(gCutWitness&255)/255.0,float(gCutWitness>>8)/255.0,0.0,1.0);return;}\n#endif\n"
+  ],
+  [
+   3193,
+   3194,
+   " // frame asking to draw a section. With a high grid, also prepare both\n // full-HU body layouts: detaching a part changes the body's shader key,\n // not the ownership or availability of its existing sections.\n"
+  ],
+  [
+   3196,
+   3197,
+   " if(withFull){\n  layouts.push([false,false,'full']);\n  if(set!=='-')layouts.push([false,true,'full']);\n }\n"
+  ],
+  [
+   6066,
+   6067,
+   " const startAnBench=()=>{if(anBench.active||bench.active||dedicatedBench||selfCheck.active||ui.swapBusy||pairLoading||!mesh)return;anBench.results=[];anBench.i=-1;anBench.receipt=benchReceipt();anBench.active=true;anBenchNext()};\n"
+  ],
+  [
+   6085,
+   6085,
+   " const BENCH_MIN_INTERVALS=45,BENCH_MIN_PHASE=20,BENCH_GPU_COVERAGE=.9;\n const benchWindowKeys=['sliceTint','sliceSegOnly','sliceAir','sliceOpacity','diag','refine','useDist','distInCls','useCls','useSkip','segCutMask','segCutSkip','editMask','editMaskOnly'];\n const benchmarkTargets=targets=>targets.map((t,index)=>({index,kind:t.kind,key:t.key,visible:t.visible,cut:t.cut}));\n const stopWitness=b=>{if(b.witnessTask!=null){clearTimeout(b.witnessTask);b.witnessTask=null}b.witnessRead?.cancel();b.witnessRead=null};\n const benchmarkProofMask=px=>{let m=0;for(let i=0;i<px.length;i+=4)if(px[i+3]===255)m|=px[i]|(px[i+1]<<8);return m};\n const observeSectionPixels=(b,stage,shape)=>{\n  // A detached or competing volume can occlude the main body. The small\n  // independent proof cannot certify composition in that case.\n  if(!shape||b.witnessRead||!mesh?.parent||!rayMesh||pair?.on||parts.some(q=>q.on)||gl.isContextLost())return false;\n  const cam=renderer.xr.getCamera().cameras[0],m=shape.rays[variantKey()];\n  if(!cam||!m?.uniforms?.diag||!shape.compiled.has(variantKey()))return false;\n  const r=createDetailsReadback(gl),restore=restoreAfterAuxDraw(),sceneProbe=new THREE.Scene();\n  const obj=new THREE.Mesh(rayMesh.geometry,m);obj.matrixAutoUpdate=false;obj.matrixWorldAutoUpdate=false;obj.frustumCulled=rayMesh.frustumCulled;\n  mesh.updateWorldMatrix(true,false);obj.matrixWorld.copy(mesh.matrixWorld);sceneProbe.add(obj);\n  const diag=m.uniforms.diag.value;\n  try{\n   m.uniforms.diag.value=9;renderer.xr.enabled=false;renderer.setRenderTarget(probeTarget);\n   renderer.setClearColor(0x000000,0);renderer.clear();renderer.render(sceneProbe,cam);\n   if(!r.start())return false;\n  }catch(e){r.cancel();console.warn('[VR] dedicated bench witness:',e);return false}\n  finally{m.uniforms.diag.value=diag;restore()}\n  b.witnessRead=r;const deadline=performance.now()+320;\n  const poll=()=>{\n   b.witnessTask=null;\n   if(dedicatedBench!==b||gl.isContextLost()||performance.now()>deadline){\n    stopWitness(b);\n    if(dedicatedBench===b){b.witness[stage]=0;if(stage==='end')stopDedicatedBench()}\n    return;\n   }\n   try{\n    const px=r.poll();\n    if(!px){b.witnessTask=setTimeout(poll,16);return}\n    b.witness[stage]=benchmarkProofMask(px);stopWitness(b);\n   }catch(e){console.warn('[VR] dedicated bench readback:',e);stopWitness(b);b.witness[stage]=0}\n   if(stage==='end')stopDedicatedBench();\n  };\n  b.witnessTask=setTimeout(poll,16);return true;\n };\n"
+  ],
+  [
+   6090,
+   6091,
+   "  const b=dedicatedBench;if(!b)return;dedicatedBench=null;stopWitness(b);\n"
+  ],
+  [
+   6098,
+   6106,
+   "  const gt=b.gpu.sort((a,b)=>a-b),measured=steady.frames+moving.frames;\n  const timingValid=!reason&&!b.missing&&!b.changed&&measured>=BENCH_MIN_INTERVALS;\n  const gpuValid=timingValid&&gt.length>=Math.ceil(measured*BENCH_GPU_COVERAGE);\n  const gpuP95=gpuValid?pct(gt,.95):null;\n  const pixelsAtEndpoints=b.wantMask>0&&(b.witness.start&b.wantMask)===b.wantMask&&(b.witness.end&b.wantMask)===b.wantMask;\n  // Endpoint proof and submitted frames do not prove continuously visible\n  // pixels. Never label this record an automatic image/performance pass.\n  const lines=[(ja?'専用断面 ':'targeted sections ')+b.count+' · '+(timingValid?(ja?'計測値（比較は画像の確認後）':'timing only; verify image before comparison'):(ja?'計測無効':'invalid timing'))+\n   ' · '+(ja?'未成立 ':'missing ')+b.missing+' · '+(ja?'条件変化 ':'settings changed ')+b.changed+' · '+(ja?'取得間隔 ':'intervals ')+measured+(reason?' · '+reason:'')];\n  lines.push(pixelsAtEndpoints?(ja?'開始・終了の断面画素を小画像で確認':'target pixels seen in start and end probes'):(ja?'断面画素の証拠不足':'insufficient target-pixel evidence'));\n  if(timingValid){\n   for(const [label,part] of [[ja?'静止':'steady',steady],[ja?'操作':'moving',moving]])if(part.frames>=BENCH_MIN_PHASE)lines.push(label+' p50/p95/max '+ms(part.p50)+'/'+ms(part.p95)+'/'+ms(part.max)+' ms · JS p95 '+ms(part.cpuP95)+' ms · '+part.late+'/'+part.frames+' >1.5×');\n   lines.push((ja?'GPU p95（描画）':'GPU draw p95')+' '+(gpuP95===null?'–':ms(gpuP95)+' ms')+' ('+gt.length+'/'+measured+')');\n"
+  ],
+  [
+   6108,
+   6110,
+   "   receipt:b.receipt,dedicated:{schema:2,comparisonEligible:false,timingValid,gpuValid,witnessCoverage:'endpoints-only',pixelsAtEndpoints,\n    lost:b.missing,changed:b.changed,expectedMask:b.wantMask,pixelMasks:b.witness,targets:benchmarkTargets(b.targets),\n    steady:timingValid&&steady.frames>=BENCH_MIN_PHASE?steady:null,moving:timingValid&&moving.frames>=BENCH_MIN_PHASE?moving:null,\n    gpuP95,gpuFrames:gt.length,measuredIntervals:measured,config:b.actual||null}};\n"
+  ],
+  [
+   6114,
+   6115,
+   "  const u=material.uniforms,targets=planes.map(pl=>({pl,kind:pl.target?.kind||null,key:pl.target?.key||null,own:pl.own,part:planePart(pl),visible:pl.obj.visible,cut:pl.cut}));\n"
+  ],
+  [
+   6122,
+   6123,
+   "   targets,count,wantMask:targets.reduce((m,t,i)=>m|(t.kind&&t.visible?1<<i:0),0),start:null,last:null,missing:0,changed:0,\n   steady:byPhase(),moving:byPhase(),frameSet:new Set(),gpuVol:null,gpu:[],actual:null,\n   witness:{},witnessRead:null,witnessTask:null,settleUntil:0,finishRequested:false};\n"
+  ],
+  [
+   6126,
+   6127,
+   " const sampleDedicatedBench=(xrTs,now,js0,hz,submitted,offscreen,fov,sectionSet)=>{\n"
+  ],
+  [
+   6129,
+   6131,
+   "  if(!u||!section.on||ui.swapBusy||pairLoading||loadInfo?.cut||shotRequested||\n     !sameBenchSettings(b,u)||planes.length!==b.targets.length||\n     !b.targets.every((x,i)=>x.pl===planes[i]&&(x.pl.target?.kind||null)===x.kind&&(x.pl.target?.key||null)===x.key&&x.pl.own===x.own&&planePart(x.pl)===x.part&&x.pl.obj.visible===x.visible&&x.pl.cut===x.cut)){\n"
+  ],
+  [
+   6134,
+   6135,
+   "  let count=0,maskSlots=0,flatSlots=0;for(let i=0;i<4;i++)if(u.segA.value[i].w>0.5){maskSlots|=1<<i;if(u.segC.value[i].w>0.5)flatSlots|=1<<i}\n  const eff=sectionSet?.vars?.full?.uniforms||u,effKids=eff.childLut?.value?.image?.data;\n"
+  ],
+  [
+   6143,
+   6144,
+   "    const owners=child&&(child.segMask|0)&maskSlots;\n    const byte=1024+(code-16)*4+3;\n    if(child&&child.key===t.key&&owners&&Number.isFinite(effKids?.[byte])&&(owners&~(Math.round(effKids[byte])&15))===owners)count++;\n"
+  ],
+  [
+   6148,
+   6149,
+   "  const actual={grid:dim,source:P?.key||null,visibleSlots:maskSlots,flatSlots,childHidden:u.childAnyHidden?.value??null,regionHidden:u.regionAnyHidden?.value??null,\n   showMode:[...slotKeys].map(k=>segMode[k]|0).join(','),\n   tissueRanges:u.segA.value.map(q=>[q.x,q.y]).join(';'),ctRanges:u.ctShadeRange?.value?.map(q=>[q.x,q.y]).join(';')??null,viewModes:benchWindowKeys.map(k=>u[k]?.value??null).join(','),\n   sliceTint:u.sliceTint?.value??null,sliceSegOnly:u.sliceSegOnly?.value??null,sliceAir:u.sliceAir?.value??null,\n   step:u.stepSize.value,renderScale:offscreen?rs.eff:1,peripheral:offscreen&&fov?rs.per:1,\n"
+  ],
+  [
+   6153,
+   6154,
+   "  if(!('start' in b.witness)&&!b.witnessRead){\n   // Queue the probe outside the measured window; wait a short settle.\n   b.settleUntil=now+480;\n   if(!eligible||!observeSectionPixels(b,'start',sectionSet))b.witness.start=0;\n  }\n  if(b.witnessRead||now<b.settleUntil||b.finishRequested)return;\n  if(b.start===null)b.start=now;\n"
+  ],
+  [
+   6157,
+   6158,
+   "   const dt=xrTs-b.last.ts;group.intervals.push(dt);group.cpu.push(now-js0);b.frameSet.add(frameNo);if(dt>1500/hz)group.late++;\n"
+  ],
+  [
+   6160,
+   6161,
+   "  if(now-b.start>=8000){\n   b.finishRequested=true;\n   if(!eligible||!observeSectionPixels(b,'end',sectionSet)){b.witness.end=0;stopDedicatedBench()}\n  }\n"
+  ],
+  [
+   6163,
+   6164,
+   "  const b=dedicatedBench;if(!b||!b.frameSet.has(frame)||b.gpu.length>=1536)return;\n"
+  ],
+  [
+   6291,
+   6292,
+   "  ready:()=>ui.swapBusy||pairLoading||!mesh||!material?(ja?'ボリュームがありません':'No volume'):bench.active||anBench.active||dedicatedBench?(ja?'ベンチ実行中です':'A benchmark is running'):'',\n"
+  ],
+  [
+   6533,
+   6534,
+   "   btn(X,y0+640,460,section.on&&planes.some(p=>p.target&&p.obj.visible)?(ja?'専用断面ベンチ（8秒）':'Targeted benchmark (8 s)'):L.bench,bench.active||!!dedicatedBench,()=>startBench(),{size:28});btn(X+480,y0+640,440,L.anBench,anBench.active,()=>startAnBench(),{size:28});if(ui.benchLine)label(X,y0+740,ui.benchLine,{size:26,color:'#9fb3c3'});label(X,y0+780,section.on&&planes.some(p=>p.target&&p.obj.visible)?(ja?'専用断面：設定を変更せず、静止と操作を分けて計測':'Targeted: measures still and moving separately, without changing settings'):L.benchHelp,{size:22,color:'#9fb3c3'});\n"
+  ],
+  [
+   7346,
+   7347,
+   "  let dedicatedSubmitted=false,dedicatedSet=null;\n"
+  ],
+  [
+   7374,
+   7375,
+   "    if(!diagAn.noRegion){const sc=segCutSet(vk);if(sc){rayMesh.material=sc.rays[vk];drawnCutLimit=sc.limit;if(dedicatedBench)dedicatedSet=sc}} // PROTOTYPE (selective section): the VRL_SEGCUT copy of the program while 断面1 cuts soft only (segCutSet: includes the live part field on an unbaked body)\n"
+  ],
+  [
+   7537,
+   7538,
+   "   if(!rs.low&&!diagAn.noRegion){const sc=segCutSet(vk);if(sc){mesh.material=sc.vars[vk];drawnCutLimit=sc.limit;if(dedicatedBench)dedicatedSet=sc}} // PROTOTYPE (selective section): the same for the direct path\n"
+  ],
+  [
+   7555,
+   7556,
+   "  if(dedicatedBench)sampleDedicatedBench(xrTs,now,js0,frameHz,\n   dedicatedSubmitted&&!!mesh?.parent&&mesh.visible&&rs.cover>0,rs.low,fov,dedicatedSet);\n"
+  ]
+ ],
+ "appHash": "520dfcf0f5b839c6ca936f552af1176179e974ad",
+ "html": "<!doctype html>\n<html lang=\"ja\" data-vrl-preview-edition=\"compare-1261\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\" />\n    <meta name=\"theme-color\" content=\"#0b0d0f\" />\n    <meta http-equiv=\"Cache-Control\" content=\"no-cache, no-store, must-revalidate\" />\n    <meta http-equiv=\"Pragma\" content=\"no-cache\" />\n    <meta http-equiv=\"Expires\" content=\"0\" />\n    <meta name=\"apple-mobile-web-app-capable\" content=\"yes\" />\n    <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\" />\n    <title>Virtual Rodent Lab — DICOM WebGPU Viewer</title>\n    <script>try{var t=localStorage.getItem('vrl-theme');t=({'light-cool':'light-gray','dark-navy':'dark-gray'})[t]||t;if(!/^(light|dark)-[a-z]+$/.test(t||''))t=matchMedia('(prefers-color-scheme: light)').matches?'light-standard':'dark-standard';document.documentElement.dataset.theme=t;document.documentElement.dataset.themeMode=t.indexOf('light')===0?'light':'dark'}catch(e){}</script>\n    <link rel=\"stylesheet\" href=\"./themes.css?v=20261215-build9022\" />\n    <link rel=\"stylesheet\" href=\"./style.css?v=20261215-build9022\" />\n  </head>\n  <body>\n    <div id=\"app\"></div>\n    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1261：切り出し後の断面保持と計測判定の修正。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1261.js?v=compare-1261\"></script>\n  </body>\n</html>",
+ "htmlHash": "28755256a89faaffafd2e839a5d0242c38ffdb4b",
+ "viewHash": "230f85b725474042fb503eeec41f0940a553d240",
+ "orig": "16014c151234f06a4430332e7cea5bb4fdf124cb",
+ "oldApp": "a978541b2df71ab1f01ce30db6cd14b7361f1b80"
+}
