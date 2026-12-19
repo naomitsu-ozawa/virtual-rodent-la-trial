@@ -1,0 +1,115 @@
+{
+ "comparison": 1290,
+ "badge": "1290：断面の距離場計算を短縮（Quest FPS未計測）",
+ "pinnedDeps": {},
+ "sources": [
+  {
+   "src": "1289.html",
+   "dst": "1290.html",
+   "old": "a6412ef9454050e14811da2ee1c31c55ef96e30a",
+   "new": "cf77b52bedd8ac15ad85e05e941bdb6597a8e812",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1290\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1290：断面の距離場計算を短縮（Quest FPS未計測）</aside>\n    <script type=\"module\" src=\"./app-compare-1290.js?v=compare-1290\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1289.js",
+   "dst": "app-compare-1290.js",
+   "old": "779c50e06813f4988f2cb8734273b27cdf00b787",
+   "new": "acdd9da51a64b346bf2422de43dc9b324d5348ba",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1290.js?v=compare-1290');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1289.js",
+   "dst": "vr-view-compare-1290.js",
+   "old": "928e433461ad7a65e2ec110d473475a243555296",
+   "new": "a0b669d73cd1a1ecb965a9c88b5431c839735e10",
+   "edits": [
+    [
+     52,
+     54,
+     "import { createSegCutField } from './vr-segcut-field-compare-1290.js?v=compare-1290'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1290.js?v=compare-1290';\n"
+    ]
+   ]
+  },
+  {
+   "src": "distance-field-compare-1281.js",
+   "dst": "distance-field-compare-1290.js",
+   "old": "58b32b3a5486e0fc4e1bbabc55d1c7910c1e9a9d",
+   "new": "7f93230ece30db1a546ffd782a2189fc41c08bcf",
+   "edits": [
+    [
+     38,
+     39,
+     " if(scratch?.cutSeedExtent){[ylo,yhi,zlo,zhi]=scratch.cutSeedExtent;}else if(sparse){\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-segcut-field-compare-1281.js",
+   "dst": "vr-segcut-field-compare-1290.js",
+   "old": "ebbbcccf58bae8647bf2e96ccbf60f2011722c4f",
+   "new": "6bb65318dab623e54b498f0701530b06955118b2",
+   "edits": [
+    [
+     13,
+     14,
+     "import { euclideanDistanceBytes,morph3 } from './distance-field-compare-1290.js?v=compare-1290';\n"
+    ],
+    [
+     42,
+     42,
+     "export function packedCutFieldBytes(soft,kids,dims) {\n const [w,h,d]=dims,n=w*h*d,words=(w+31)>>>5,N=words*h*d;\n // Reuse the eventual R8 output as all 4 packed grids; do not expand RAM\n // for thin/non-aligned volumes. The unchanged scalar path handles those.\n if(!n||16*N>n||soft.length!==n||kids.length!==n)return null;\n const out=new Uint8Array(n),wordbuf=new Uint32Array(out.buffer,0,4*N);\n const a=wordbuf.subarray(0,N),g=wordbuf.subarray(N,2*N),b=wordbuf.subarray(2*N,3*N),tmp=wordbuf.subarray(3*N);\n let nonzero=0;\n for(let i=0,j=0;i<h*d;i++)for(let at=0;at<w;at+=32,j++){\n  let yes=0,no=0,gm=0;const base=i*w+at,end=Math.min(w-at,32);\n  for(let k=0;k<end;k++){const cl=soft[base+k]>>>7,id=+(kids[base+k]!==0);gm|=id<<k;yes|=(cl&id)<<k;no|=(cl&(1^id))<<k}\n  a[j]=yes;b[j]=no;g[j]=gm;nonzero|=gm;\n }\n if(!nonzero)return out.fill(255);\n const tail=w&31,full=tail?0xffffffff>>>(32-tail):0xffffffff,lastBit=1<<((w-1)&31);\n function x(A,B,max){for(let base=0;base<N;base+=words){let v=A[base],prev=v&1;\n  for(let j=0;j<words;j++){const last=j===words-1,next=last?0:A[base+j+1],l=v<<1|prev,r=v>>>1|(last?(v&lastBit):next<<31);\n   B[base+j]=(max?v|l|r:v&l&r)&(last?full:0xffffffff);prev=v>>>31;v=next}\n }}\n function y(A,B,max){const plane=words*h;for(let z=0;z<d;z++)for(let row=0;row<h;row++){const at=z*plane+row*words,prev=row?at-words:at,next=row+1<h?at+words:at;\n  for(let j=0;j<words;j++)B[at+j]=max?A[at+j]|A[prev+j]|A[next+j]:A[at+j]&A[prev+j]&A[next+j];\n }}\n function z(A,B,max){const plane=words*h;for(let iz=0;iz<d;iz++){const at=iz*plane,prev=iz?at-plane:at,next=iz+1<d?at+plane:at;\n  for(let j=0;j<plane;j++)B[at+j]=max?A[at+j]|A[prev+j]|A[next+j]:A[at+j]&A[prev+j]&A[next+j];\n }}\n x(b,tmp,1);y(tmp,b,1);z(b,tmp,1);nonzero=0;\n for(let i=0;i<N;i++)nonzero|=(a[i]|=g[i]&tmp[i]);\n if(!nonzero)return out.fill(255);\n // Both classes adjacent to an interface are seeds: dilate(P) XOR erode(P).\n x(a,b,1);y(b,g,1);z(g,tmp,1);\n x(a,b,0);y(b,g,0);z(g,b,0);\n let ylo=h,yhi=-1,zlo=d,zhi=-1;const D=new Uint16Array(n);D.fill(65025);\n for(let iz=0;iz<d;iz++)for(let iy=0;iy<h;iy++){let any=false;\n  for(let j=0,wi=(iz*h+iy)*words;j<words;j++,wi++){\n   let m=tmp[wi]^b[wi];if(!m)continue;any=true;const off=(iz*h+iy)*w+j*32;\n   while(m){const bit=m&-m;D[off+31-Math.clz32(bit)]=0;m^=bit}\n  }\n  if(any){if(iz<zlo)zlo=iz;if(iz>zhi)zhi=iz;if(iy<ylo)ylo=iy;if(iy>yhi)yhi=iy}\n }\n return euclideanDistanceBytes(null,dims,{D,cutSeedExtent:[ylo,yhi,zlo,zhi]},false,out);\n}\n\n"
+    ],
+    [
+     48,
+     48,
+     "      pd=packedCutFieldBytes(soft,kids,dims);\n      if(!pd){\n"
+    ],
+    [
+     63,
+     63,
+     "      }\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-combo-rebuild-compare-1281.js",
+   "dst": "vr-combo-rebuild-compare-1290.js",
+   "old": "270f1ba78f83dc7c55812b3345b31cbcae4bf072",
+   "new": "65c9b45f0023cdb9bf42b7be24b2cc6e9dcc0095",
+   "edits": [
+    [
+     21,
+     22,
+     "import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field-compare-1290.js?v=compare-1290';\n"
+    ],
+    [
+     23,
+     24,
+     "import { packedCutFieldBytes, sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1290.js?v=compare-1290'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+    ],
+    [
+     162,
+     163,
+     "export const comboWorkerSource = () => [combinedAlphaRange, morph3, euclideanDistanceBytes, hiddenClassBytes, hideFieldMin, packedCutFieldBytes, sparseCutKeptClass, segCutFieldBytes, comboWorkerMain].map(f => f.toString()).join('\\n') + '\\n(' + comboWorkerMain.name + ')(self);';\n"
+    ]
+   ]
+  }
+ ]
+}
