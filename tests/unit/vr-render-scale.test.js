@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { eyeMetrics, volumeScissors, capFromPpv, capFromBudget, nextCap, N_MAX, foveaRect, outsideFovea, ringFovea, foveaWorth, qualityText, PPV_CENTER, PPV_FAR, CAP_MIN, CAP_QUANT, CAP_HYST, FOVEA_HALF, FOVEA_K } from '../../docs/vr-render-scale.js';
+import { eyeMetrics, volumeScissors, foveaPixelSaving, foveaThreshold, capFromPpv, capFromBudget, nextCap, N_MAX, foveaRect, outsideFovea, ringFovea, foveaWorth, qualityText, PPV_CENTER, PPV_FAR, CAP_MIN, CAP_QUANT, CAP_HYST, FOVEA_HALF, FOVEA_K } from '../../docs/vr-render-scale.js';
 
 // column-major 4x4 like THREE.Matrix4.elements
 const I = () => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -246,5 +246,29 @@ describe('offscreen volume scissors', () => {
         }
       }
     }
+  });
+});
+
+describe('foveation cost after rounding and bilinear margins', () => {
+  const scratch = new Int32Array(16);
+  const v = { x: 0, y: 0, z: 512, w: 512 };
+  const rect = foveaRect(256, 256, 512, 512, []);
+  it('rejects a marginal second pass when the real scissor areas save less than 5%', () => {
+    const h = 256 * .612;
+    const e = { cover: 4 * h * h, x0: 256 - h, x1: 256 + h, y0: 256 - h, y1: 256 + h };
+    expect(foveaWorth(outsideFovea(e, rect), e.cover, .5, false, ringFovea(e, rect))).toBe(true);
+    const gain = foveaPixelSaving(scratch, [{ viewport: v }], [e], [rect], .75, .5);
+    expect(gain).toBeLessThan(foveaThreshold(false));
+    expect(gain).toBeGreaterThan(foveaThreshold(true));
+  });
+  it('uses both eye origins, skips empty eyes and counts near-plane coverage', () => {
+    const cams = [{ viewport: v }, { viewport: { ...v, x: 512 } }];
+    const right = rect.map((n, i) => i === 0 || i === 2 ? n + 512 : n);
+    const full = { inside: true, cover: 512 ** 2 }, empty = { cover: 0 };
+    const gain = eyes => foveaPixelSaving(scratch, cams, eyes, [rect, right], .75, .5);
+    expect(gain([full, full])).toBeGreaterThan(.4);
+    expect(gain([full, empty])).toBe(gain([empty, full]));
+    expect(gain([full, full])).toBe(gain([empty, full]));
+    expect(gain([empty, empty])).toBe(0);
   });
 });
