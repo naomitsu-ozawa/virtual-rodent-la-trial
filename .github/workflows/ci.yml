@@ -149,6 +149,10 @@ jobs:
             node tools/pr60-render1292/emit.mjs "$site"
             node tools/pr60-render1292/check.mjs "$site"
             node tools/pr60-shader-ci/check.mjs "$site" 1292 1290 --protect-noevents
+            node tools/pr60-render1293/emit.mjs "$site"
+            node tools/pr60-render1293/check.mjs "$site" --glslang
+            node tools/pr60-render1293/check-resume.mjs "$site"
+            node tools/pr60-render1293/check-worker.mjs "$site"
             node tools/pr60-version-selector/emit.mjs "$site"
           fi
           du -sh "$site"

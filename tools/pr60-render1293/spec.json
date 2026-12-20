@@ -1,0 +1,169 @@
+{
+  "branchHead": "a01c30c9baa393d23a89440bb02a69382b0fbf58",
+  "comparison": 1293,
+  "mode": "combined-default",
+  "pinnedDeps": {
+    "vr-segcut-field-compare-1290.js": "6bb65318dab623e54b498f0701530b06955118b2",
+    "vr-combo-rebuild-compare-1290.js": "65c9b45f0023cdb9bf42b7be24b2cc6e9dcc0095",
+    "distance-field-compare-1290.js": "7f93230ece30db1a546ffd782a2189fc41c08bcf",
+    "lighting.js": "73a4becb8e5f5da0035966b2449b1905c5e1afb3",
+    "vr-part-view.js": "f100d138b76f00465737b020a398c65d2e0c1946",
+    "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65",
+    "vr-data-switch-compare-1264.js": "4fb25de4f5527e88fcd719eeae8b6019d9ab24ae",
+    "vr-hide-field.js": "504092d699bd89296eb6b9a9def4cefd46b0c671",
+    "1290.html": "cf77b52bedd8ac15ad85e05e941bdb6597a8e812",
+    "app-compare-1290.js": "acdd9da51a64b346bf2422de43dc9b324d5348ba",
+    "vr-view-compare-1290.js": "a0b669d73cd1a1ecb965a9c88b5431c839735e10",
+    "1291.html": "252022786b5b6506dc7af51a1dd265fcdba03ff4",
+    "app-compare-1291.js": "e6fa4dc45788a88b7bf05014d6ea4e0c302a191c",
+    "vr-view-compare-1291.js": "48f290693ef1cb3661a5de8334f31a548c772a4d",
+    "1292.html": "cd3dc100e6e1905689e37d34051ffe4bf0c9ac7f",
+    "app-compare-1292.js": "349b346d71a220f9e64777ec6e36ce9dafca608f",
+    "vr-view-compare-1292.js": "a871a92e1d9d9c55624cf4271329cd6accba389a"
+  },
+  "patchBundles": {
+    "steady": "b3dae9e9bc05c927668b8fdd108d10c52c43a8f6661330fe77db4b78e332183b",
+    "narrow": "d02247fb86544b170455085afeaaa8fa2989765113adf474d8b2f324fdf81c30",
+    "body": "1f67ace1ccd7e9271faad3b90e403e9e9a0372434e64dbe24928027684f475b8"
+  },
+  "referenceSteady": "ce3c3765438d176e96f0a34fec9cdb8743c9d4ba",
+  "reviewedSteady": "05d693c26cef72851bbe6f9111c0e8c95937e34e",
+  "referenceResume": "19fc03deffa1a019b7643c81e930ca75f5ed97fe",
+  "sources": [
+    {
+      "src": "1292.html",
+      "dst": "1293.html",
+      "old": "cd3dc100e6e1905689e37d34051ffe4bf0c9ac7f",
+      "new": "b465e72d8c5e8b577c6eeed38b2d9b2369a4e3a7",
+      "edits": [
+        [
+          1,
+          2,
+          "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1293\">\n"
+        ],
+        [
+          18,
+          35,
+          "    <aside aria-label=\"VRL 1293 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:4px 7px;border-radius:4px;font:12px/1.4 system-ui\">\n      <strong>1293 比較版</strong> · <a id=\"vrl-matched-control\" href=\"./1292.html?trial=initial-section\" style=\"color:#cce8ff\">1292（比較基準）</a>\n    </aside>\n    <script type=\"module\" src=\"./app-compare-1293.js?v=compare-1293\"></script>\n"
+        ]
+      ]
+    },
+    {
+      "src": "app-compare-1292.js",
+      "dst": "app-compare-1293.js",
+      "old": "349b346d71a220f9e64777ec6e36ce9dafca608f",
+      "new": "5536ba09db5733112f947cb373708e51f37e8dca",
+      "edits": [
+        [
+          409,
+          411,
+          "{const vrModule=()=>import('./vr-view-compare-1293.js?v=compare-1293');\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-view-compare-1292.js",
+      "dst": "vr-view-compare-1293.js",
+      "old": "a871a92e1d9d9c55624cf4271329cd6accba389a",
+      "new": "066aea83bc86041486189bd98fb642ea6b168dbc",
+      "edits": [
+        [
+          52,
+          54,
+          "import { createSegCutField } from './vr-segcut-field-compare-1293-resume.js?v=compare-1293-resume'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1293-resume.js?v=compare-1293-resume';\n"
+        ],
+        [
+          1445,
+          1445,
+          "#ifdef VRL_NOHIDE\nbool laterOpaqueParentOnly(float depth,vec3 o,vec3 dir){\n vec3 p=o+dir*depth,tc=texCoord(p);\n vec4 q=texture(clsTex,clamp(tc,vec3(0.0),vec3(0.999999)));\n#ifdef VRL_CLS4\n q.a=texture(cls4Tex,clamp(tc,vec3(0.0),vec3(0.999999))).r;\n#endif\n int owner=-1;\n for(int s=0;s<4;s++){\n  int c=clsChan[s];\n  if(c<0||!(segA[s].w>0.5)||!(q[c]>=0.5))continue;\n  bool cut=(sgM&(1<<s))!=0;\n  if(cut&&intervalCutsSide(depth,sgS[s],sgE[s],true))continue;\n  if(cut&&intervalCutsSide(depth,sgS[s],sgE[s],false))owner=s;\n  break;\n }\n#ifdef VRL_REGIONS\n owner=regionVis(p,owner);\n#endif\n return owner>=0&&uSegA(owner).z>=1.0;\n}\n#endif\n"
+        ],
+        [
+          1794,
+          1794,
+          "#ifdef VRL_NOHIDE\n if(diag==0&&useCls>0&&distInCls>0&&capT>=0.0&&capPlane>=0){\n  float drainThrough=-1.0;\n  if(prefixNoVolume(t,capT,tcO,tcD,step)&&prefixOpaqueCap(capT,capPlane,o,dir VRL_CROSS_ARG(crossT)))drainThrough=capT;\n#ifdef VRL_NOHIDE\n  if(drainThrough<0.0&&sgM!=0&&sgNT<0.0&&qCapRanks!=0&&prefixChildLo.w>0.5){\n   float firstBody=1e30;bool shown=false;\n   for(int s=0;s<4;s++)if(segA[s].w>0.5&&clsChan[s]>=0){\n    shown=true;\n    if((sgM&(1<<s))==0){firstBody=t;break;}\n    if(sgS[s]<=sgE[s]&&sgE[s]>=t&&sgS[s]<=endT)firstBody=min(firstBody,sgS[s]);\n   }\n   if(shown&&firstBody>capT&&firstBody<=endT&&firstBody>=t+6.0*step){\n    int bits=qCapRanks;\n    for(int j=0;j<SECTION_PLANES&&bits!=0;j++){\n     int row=qFirst(bits),p=qCap(row);bits&=~(1<<row);\n     float v=crossT[p];\n     if(v<firstBody)continue;\n     if(v==firstBody&&prefixMissesChildren(tcO,tcD,t,v)&&(segPlane[p]>0&&laterOpaqueParentOnly(v,o,dir)))drainThrough=v;\n     break;\n    }\n   }\n  }\n#endif\n  if(drainThrough>=0.0){\n#else\n"
+        ],
+        [
+          1796,
+          1796,
+          "#endif\n"
+        ],
+        [
+          1804,
+          1804,
+          "#ifdef VRL_NOHIDE\n  drainSectionEvents(drainThrough,endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,firstCap);\n#else\n"
+        ],
+        [
+          1805,
+          1805,
+          "#endif\n"
+        ],
+        [
+          1811,
+          1811,
+          "#ifdef VRL_NOHIDE\n  }\n#endif\n"
+        ],
+        [
+          9384,
+          9385,
+          "  const segCutQuiet=(t,retainedOwnershipOnly=false)=>{\n"
+        ],
+        [
+          9386,
+          9387,
+          "      uploadQueue.pending||(!retainedOwnershipOnly&&t.rb?.busy)||ui.swapBusy||shotRequested||hist.isOpen||\n"
+        ],
+        [
+          9406,
+          9406,
+          "  };\n  // A stock ordinary allocation has no immutable-level receipt. Do\n  // not suppress replacement based on an unverified texture; this weak\n  // record does not retain either canceled textures or payload buffers.\n  const checkedResumeStorage=new WeakMap();\n  const resumeSegCutUpload=(key,t)=>{\n   const tex=scS.upTex;\n   if(sectionUploadQueue.pending!==1||!tex||tex===scS.tex||!scS.upKey||\n      scS.upDemand!==key||scS.upSource!==scS.src||scS.src?.dims!==t.dims||\n      !segCutQuiet(t,true))return false;\n   // Logical owner selection only. Neither the transfer gate nor any\n   // stage path receives this exception for a competing body rebuild.\n   const im=tex.image,receipt=checkedResumeStorage.get(tex);\n   return !!receipt&&receipt.key===scS.upKey&&im?.width===t.dims[0]&&im.height===t.dims[1]&&im.depth===t.dims[2]&&\n    renderer.properties.get(tex).__webglTexture===receipt.handle&&scS.mgr.resumeUpload();\n"
+        ],
+        [
+          9501,
+          9501,
+          "   if(reservation)checkedResumeStorage.set(tex,{key:k,handle:reservation.handle});else checkedResumeStorage.delete(tex);\n"
+        ],
+        [
+          9515,
+          9517,
+          "    // A nonthrowing final sub-image can still have lost the context.\n    // Check once at the publish boundary, never on a per-slice path.\n    const lost=gl.isContextLost();\n    if(!ok||!current||lost){\n     if((!ok||lost)&&current)segCutUploadFailed(kk,source);\n"
+        ],
+        [
+          9658,
+          9658,
+          "       // One unpublished field may have been paused by a visibility turn.\n       // Resume only the exact same scene, anchor, grid and field key while\n       // that queue entry is still the owner. No data compare or new upload.\n       const resumeExact=!resident&&resumeSegCutUpload(key,t);\n"
+        ],
+        [
+          9671,
+          9671,
+          "       }else if(resumeExact){\n        // Preserve the stock age reset and all subsequent copy gates. The\n        // exact old queue alone owns its already accepted prefix.\n        scS.t0=performance.now();\n        partLogEv('segCutField','resume exact slot='+slot+' others='+other+' dims='+t.dims.join('x'));\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-segcut-field-compare-1290.js",
+      "dst": "vr-segcut-field-compare-1293-resume.js",
+      "old": "6bb65318dab623e54b498f0701530b06955118b2",
+      "new": "32f917a57d123913056208ead848c5af7f04e477",
+      "edits": [
+        [
+          203,
+          203,
+          "    resumeUpload() {\n      // The viewer owns a chunked result that already passed answer.\n      // Release only the logical superseding request, never bypassing a\n      // running worker's serialization or clearing its inflight receipt.\n      // Retain source columns and retry policy; on a true failure normal\n      // request() can reject/recover according to the saved mask and port.\n      if (hardError) return false;\n      state = 'ready'; job = null; result = null;\n      return true;\n    },\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-combo-rebuild-compare-1290.js",
+      "dst": "vr-combo-rebuild-compare-1293-resume.js",
+      "old": "65c9b45f0023cdb9bf42b7be24b2cc6e9dcc0095",
+      "new": "59ca311b649cc272ba0b66cb3be24c6ab6178a1b",
+      "edits": [
+        [
+          23,
+          24,
+          "import { packedCutFieldBytes, sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1293-resume.js?v=compare-1293-resume'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+        ]
+      ]
+    }
+  ]
+}
