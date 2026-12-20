@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createFlapGuard, createScaleGuard, variantFallback, LOW_BELOW, FLAP_MAX, FLAP_WINDOW_MS, FLAP_HOLD_MS } from '../../docs/vr-flicker-guard.js';
+import { createFlapGuard, createFoveaGuard, createScaleGuard, variantFallback, LOW_BELOW, FLAP_MAX, FLAP_WINDOW_MS, FLAP_HOLD_MS } from '../../docs/vr-flicker-guard.js';
 import { createAutoQuality } from '../../docs/vr-auto-quality.js';
 import { nextCap } from '../../docs/vr-render-scale.js';
 
@@ -115,5 +115,31 @@ describe('vr-view.js wiring', () => {
   });
   it('window constants: at most a few changes a second', () => {
     expect(FLAP_MAX).toBeLessThanOrEqual(3); expect(FLAP_WINDOW_MS).toBeGreaterThanOrEqual(1000);
+  });
+});
+
+describe('offscreen foveation stability', () => {
+  it('waits for a sustained gain at both 72 and 120 Hz and releases without delay', () => {
+    for (const hz of [72, 120]) {
+      const g = createFoveaGuard(), dt = 1000 / hz;
+      for (let i = 0; i < hz; i++) expect(g.step(i * dt % 200 < 100, i * dt)).toBe(false);
+      expect(g.step(true, 1000)).toBe(false);
+      expect(g.step(true, 1149)).toBe(false);
+      expect(g.step(true, 1150)).toBe(true);
+      expect(g.step(false, 1151)).toBe(false);
+    }
+  });
+  it('never holds the peripheral pass on when disabled during a freeze', () => {
+    const g = createFoveaGuard();
+    for (let n = 0; n < 5; n++) {
+      const t = n * 200;
+      g.step(true, t);
+      g.step(true, t + 150);
+      expect(g.step(false, t + 170)).toBe(false);
+    }
+    expect(g.freezes).toBeGreaterThan(0);
+    expect(g.step(false, 1100)).toBe(false);
+    expect(g.step(true, 4100)).toBe(false);
+    expect(g.step(true, 4250)).toBe(true);
   });
 });

@@ -171,7 +171,8 @@ export const pairComposites = (primaryOnly, partnerOnly) => (primaryOnly ? COMP_
 // outside the rect and the ones in the blend ring along its inner edge (ring: drawn by both passes) at (f k)^2, and leaves the rest of the rect out. Against one
 // pass at f^2 it saves outside - (outside + ring) k^2 pixels: switched on when that is above 5 % of the covered pixels, kept until below 2 % (no flicker at
 // the threshold). A volume that fits in the rect (max zoom at arm's length) is drawn by the centre pass alone.
-export const foveaWorth = (outside, cover, k, wasOn = false, ring = 0) => k < 1 && cover > 0 && (outside - (outside + ring) * k * k) / cover > (wasOn ? 0.02 : 0.05);
+export const foveaThreshold = wasOn => wasOn ? 0.02 : 0.05;
+export const foveaWorth = (outside, cover, k, wasOn = false, ring = 0) => k < 1 && cover > 0 && (outside - (outside + ring) * k * k) / cover > foveaThreshold(wasOn);
 
 const pct = v => Math.round(v * 100) + '%';
 // the quality readout: the mode (100 % / 70 % / 50 % / auto x %) and, when the data-resolution cap renders fewer pixels, the effective scale
@@ -219,4 +220,26 @@ export function volumeScissors(out, viewport, scale, eye, rect, peripheral, band
   n = appendRect(out, n, l, y1, r, t);
   n = appendRect(out, n, l, y0, x0, y1);
   return appendRect(out, n, x1, y0, r, y1);
+}
+
+// Estimate the two passes using the same rounded texel rectangles as drawEyes.
+// The projection is an upper bound on tissue coverage, not a GPU timer.
+// The scratch buffer is reused by the renderer after this calculation.
+function drawArea(out, viewport, scale, eye, rect, peripheral, band) {
+  const n = volumeScissors(out, viewport, scale, eye, rect, peripheral, band);
+  let pixels = 0;
+  for (let j = 0; j < n; j += 4) pixels += out[j + 2] * out[j + 3];
+  return pixels;
+}
+
+export function foveaPixelSaving(out, cams, eyes, rects, f, k) {
+  let full = 0, split = 0;
+  for (let i = 0; i < cams.length; i++) {
+    const eye = eyes[i], v = cams[i].viewport;
+    if (!(eye.cover > 0)) continue;
+    full += drawArea(out, v, f, eye, null, false, 0);
+    split += drawArea(out, v, f, eye, rects[i], false, 0);
+    split += drawArea(out, v, f * k, eye, rects[i], true, rects[0][4]);
+  }
+  return full > 0 ? (full - split) / full : 0;
 }
