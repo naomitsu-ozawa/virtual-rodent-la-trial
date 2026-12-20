@@ -1,0 +1,189 @@
+{
+  "comparison": 1294,
+  "branchHead": "20396be57a5604f28d2210f54078c3062e370c87",
+  "pinnedDeps": {
+    "vr-segcut-field-compare-1290.js": "6bb65318dab623e54b498f0701530b06955118b2",
+    "vr-combo-rebuild-compare-1290.js": "65c9b45f0023cdb9bf42b7be24b2cc6e9dcc0095",
+    "distance-field-compare-1290.js": "7f93230ece30db1a546ffd782a2189fc41c08bcf",
+    "lighting.js": "73a4becb8e5f5da0035966b2449b1905c5e1afb3",
+    "vr-part-view.js": "f100d138b76f00465737b020a398c65d2e0c1946",
+    "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65",
+    "vr-data-switch-compare-1264.js": "4fb25de4f5527e88fcd719eeae8b6019d9ab24ae",
+    "vr-hide-field.js": "504092d699bd89296eb6b9a9def4cefd46b0c671",
+    "1290.html": "cf77b52bedd8ac15ad85e05e941bdb6597a8e812",
+    "app-compare-1290.js": "acdd9da51a64b346bf2422de43dc9b324d5348ba",
+    "vr-view-compare-1290.js": "a0b669d73cd1a1ecb965a9c88b5431c839735e10",
+    "1291.html": "252022786b5b6506dc7af51a1dd265fcdba03ff4",
+    "app-compare-1291.js": "e6fa4dc45788a88b7bf05014d6ea4e0c302a191c",
+    "vr-view-compare-1291.js": "48f290693ef1cb3661a5de8334f31a548c772a4d",
+    "1292.html": "cd3dc100e6e1905689e37d34051ffe4bf0c9ac7f",
+    "app-compare-1292.js": "349b346d71a220f9e64777ec6e36ce9dafca608f",
+    "vr-view-compare-1292.js": "a871a92e1d9d9c55624cf4271329cd6accba389a",
+    "1293.html": "b465e72d8c5e8b577c6eeed38b2d9b2369a4e3a7",
+    "app-compare-1293.js": "5536ba09db5733112f947cb373708e51f37e8dca",
+    "vr-view-compare-1293.js": "066aea83bc86041486189bd98fb642ea6b168dbc",
+    "vr-segcut-field-compare-1293-resume.js": "32f917a57d123913056208ead848c5af7f04e477",
+    "vr-combo-rebuild-compare-1293-resume.js": "59ca311b649cc272ba0b66cb3be24c6ab6178a1b"
+  },
+  "sources": [
+    {
+      "src": "1293.html",
+      "dst": "1294.html",
+      "old": "b465e72d8c5e8b577c6eeed38b2d9b2369a4e3a7",
+      "new": "5ca0aa78880e3134c8e0f25b19c0702b8566e6e5",
+      "edits": [
+        [
+          1,
+          2,
+          "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1294\">\n"
+        ],
+        [
+          18,
+          20,
+          "    <aside aria-label=\"VRL 1294 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:4px 7px;border-radius:4px;font:12px/1.4 system-ui\">\n      <strong>1294 比較版</strong>\n"
+        ],
+        [
+          21,
+          22,
+          "    <script type=\"module\" src=\"./app-compare-1294.js?v=compare-1294\"></script>\n"
+        ]
+      ]
+    },
+    {
+      "src": "app-compare-1293.js",
+      "dst": "app-compare-1294.js",
+      "old": "5536ba09db5733112f947cb373708e51f37e8dca",
+      "new": "dc071f4fa650708e8b30189a7d3f43ee739d058f",
+      "edits": [
+        [
+          409,
+          410,
+          "{const vrModule=()=>import('./vr-view-compare-1294.js?v=compare-1294');\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-view-compare-1293.js",
+      "dst": "vr-view-compare-1294.js",
+      "old": "066aea83bc86041486189bd98fb642ea6b168dbc",
+      "new": "6a8ae9bda80e4da5ea911fbd2a8fcc30fdd290c3",
+      "edits": [
+        [
+          9093,
+          9096,
+          "  // The receipt belongs to one native allocation and one queue entry.\n  // Three's properties lookup is CPU-only: no WebGL polling or readback.\n  const checkedResumeStorage=new WeakMap();\n  const segCutStorageReceipt=tex=>{\n   const registry=renderer.properties,x=registry.get(tex),handle=x.__webglTexture;\n   return {handle,registry,x,cacheKey:x.__cacheKey,source:tex.source};\n  };\n  const segCutStorageCurrent=(tex,p)=>!!p?.handle&&renderer.properties===p.registry&&tex.source===p.source&&\n   p.registry.get(tex)===p.x&&p.x.__webglInit===true&&typeof p.cacheKey==='string'&&p.x.__cacheKey===p.cacheKey&&\n   p.x.__webglTexture===p.handle;\n  const observeSegCutStorage=(tex,p)=>{\n   if(!p||p.owned)return p;\n   const prior=tex.onUpdate;\n   const owned=p.owned={handle:p.handle,cacheKey:p.cacheKey,rotated:false};\n   const observe=made=>{\n    // Three r186 only changes the mapped native handle here on a new\n    // source cache key. A→B→A is two such updates; a bare remap isn't one.\n    const x=p.x;\n    if(made===tex&&tex.source===p.source&&renderer.properties===p.registry&&p.registry.get(tex)===x&&\n       x.__webglInit===true&&typeof x.__cacheKey==='string'&&x.__cacheKey!==owned.cacheKey){\n     owned.handle=x.__webglTexture;owned.cacheKey=x.__cacheKey;owned.rotated=true;\n    }\n    prior?.(made);\n   };\n   p.stop=()=>{if(tex.onUpdate===observe)tex.onUpdate=prior};\n   tex.onUpdate=observe;\n   return p;\n  };\n  const disposeSegCutStorage=(tex,p)=>{\n   p??=segCutStorageReceipt(tex);\n   p.stop?.();\n   const registry=renderer.properties,owned=p.owned||p;\n   const quarantine=why=>partLogEv('segCutStorage','release quarantined: '+why);\n   // Release our references but don't dispatch disposal when its renderer\n   // registry, source or property record can no longer be attributed.\n   if(registry!==p.registry||tex.source!==p.source||registry.get(tex)!==p.x)return quarantine('owner changed');\n   const x=p.x;\n   if(x.__webglInit===true){\n    if(typeof owned.cacheKey!=='string'||x.__cacheKey!==undefined&&x.__cacheKey!==owned.cacheKey)\n     return quarantine('unproven Three cache entry');\n    // r186 retains a refcounted entry even if createTexture returned\n    // null. Restore only the known key/handle of this exact record,\n    // never pass a replacement pointer to its public dispose listener.\n    x.__cacheKey=owned.cacheKey;x.__webglTexture=owned.handle;\n   }else if(x.__webglInit!==undefined||x.__cacheKey!==undefined||x.__webglTexture!==undefined||owned.cacheKey!==undefined){\n    return quarantine('partial Three ownership');\n   }\n   try{tex.dispose()}catch(e){quarantine('Three disposal failed: '+(e?.message||e))}\n  };\n  const segCutStorageChanged=(tex,key)=>{\n   const p=tex&&checkedResumeStorage.get(tex);\n   return !p||p.key!==key||!!p.owned?.rotated||!segCutStorageCurrent(tex,p);\n  };\n  const disposeSegCutUploadTex=(tex,key)=>{\n   if(!tex||tex===scS.tex||tex===scS.upTex&&key!==scS.upKey)return;\n   const p=checkedResumeStorage.get(tex);\n   if(!p||p.key!==key)return;\n   checkedResumeStorage.delete(tex);\n   disposeSegCutStorage(tex,p);\n  };\n  // A section field has one exact pending owner. Round its callback down\n  // to whole layers so the general queue cannot force an extra layer\n  // after a fast first slab. Preserve its single-layer mild-cadence mode.\n  // If one layer exceeds the full cap, advance one bounded rectangle per\n  // callback in z/y/x order, without staging a new array or texture.\n  const makeSectionUploadQueue=({copy,now})=>{\n   const cap=256<<10;\n   let per=0,unit=0,left=0;\n   const q=createUploadQueue({bytesPerTick:cap,budgetMs:1,now,copy:(j,a,b)=>{\n    const [w,h]=j.dims;\n    if(!j.sectionSpan){\n     copy(j,a,b);left-=(b-a)*per;return;\n    }\n    const {nx,ny,xStep,yStep}=j.sectionSpan,n=nx*ny,z=Math.floor(a/n),tile=a%n;\n    const x=(tile%nx)*xStep,y=Math.floor(tile/nx)*yStep,x1=Math.min(w,x+xStep),y1=Math.min(h,y+yStep);\n    copy(j,z,z+1,x,y,x1,y1);left-=(x1-x)*(y1-y);\n   }});\n   return {\n    add(j){\n     const [w,h,d]=j.dims,p=w*h;\n     if(q.pending||j.depth!==d||j.bytesPerSlice!==p||\n        ![w,h,d,p*d].every(v=>Number.isSafeInteger(v)&&v>0))throw Error('invalid section upload job');\n     per=p;left=p*d;unit=Math.min(per,cap);\n     if(per<=cap){q.add(j);return;}\n     const xStep=Math.min(w,cap),yStep=Math.max(1,Math.floor(cap/xStep));\n     const nx=Math.ceil(w/xStep),ny=Math.ceil(h/yStep);\n     q.add({...j,depth:d*nx*ny,bytesPerSlice:cap,sectionSpan:{nx,ny,xStep,yStep}});\n    },\n    tick(limit=cap){\n     if(!q.pending)return 0;\n     const budget=limit===1?unit:Math.floor(Math.min(cap,limit)/unit)*unit;\n     return budget>=unit?q.tick(budget):0;\n    },\n    whenDone:q.whenDone,drop:q.drop,clear:q.clear,\n    get pending(){return q.pending},\n    get bytesLeft(){return q.pending?left:0}\n   };\n  };\n  const sectionUploadQueue=makeSectionUploadQueue({copy:(j,z0,z1,x0=0,y0=0,x1=j.dims[0],y1=j.dims[1])=>{\n   if(segCutStorageChanged(j.tex,j.key))throw Error('selective section upload storage changed');\n   slabBox.min.set(x0,y0,z0);slabBox.max.set(x1,y1,z1);\n   slabAt.set(x0,y0,z0);\n"
+        ],
+        [
+          9387,
+          9388,
+          "   if(p)disposeSegCutStorage(p.tex,p.storage);\n"
+        ],
+        [
+          9390,
+          9391,
+          "  segCutDispose=()=>{dropSegCutReservation();scS.trialTransfer=null;scS.trialPublication=null;scS.reserveFailKey='';scS.ready=null;scS.pendingField=null;scS.mgr?.dispose();scS.mgr=null;scS.src=null;scS.want='';sectionUploadQueue.clear();disposeSegCutUploadTex(scS.upTex,scS.upKey);scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.texSource=null;scS.texOthers=0;scS.upKey='';scS.upSource=null;scS.upFailKey='';scS.upRetryKey='';scS.upRetryAt=0;scS.upRetryUsed=0;disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};\n"
+        ],
+        [
+          9412,
+          9413,
+          "   disposeSegCutUploadTex(tex,k);\n"
+        ],
+        [
+          9466,
+          9467,
+          ""
+        ],
+        [
+          9468,
+          9472,
+          "   const tex=scS.upTex,k=scS.upKey,source=scS.upSource;\n   if(sectionUploadQueue.pending!==1||!tex||tex===scS.tex||!k||\n      scS.upDemand!==key||source!==scS.src||scS.src?.dims!==t.dims)return false;\n   const im=tex.image,receipt=checkedResumeStorage.get(tex);\n   if(!receipt||receipt.key!==k)return false;\n   if(segCutStorageChanged(tex,k)){\n    // Invalidate the exact old entry before its waiter runs. The normal\n    // visibility transition below requests the field again; no retained\n    // prefix is valid on this handle, even while body uploads keep us busy.\n    scS.upTex=null;scS.upKey='';scS.upSource=null;\n    if(scS.trialTransfer?.k===k)scS.trialTransfer=null;\n    sectionUploadQueue.drop(x=>x===k);\n    if(scS.skip?.field===tex)disposeSegCutSkip();\n    disposeSegCutUploadTex(tex,k);\n    return false;\n   }\n"
+        ],
+        [
+          9474,
+          9477,
+          "   return receipt.canResume&&segCutQuiet(t,true)&&im?.width===t.dims[0]&&im.height===t.dims[1]&&im.depth===t.dims[2]&&scS.mgr.resumeUpload();\n"
+        ],
+        [
+          9493,
+          9494,
+          "    p.job.gen===scS.src.cellPort.gen&&!p.storage.owned?.rotated&&segCutStorageCurrent(p.tex,p.storage)&&\n    (!r||p.job.id===r.fieldJob&&p.job.input===r.input)&&!sectionUploadQueue.pending&&!scS.upTex?p:null;\n"
+        ],
+        [
+          9503,
+          9504,
+          "   let tex=null,handle=null,storage=null;\n"
+        ],
+        [
+          9516,
+          9517,
+          "     try{storage=segCutStorageReceipt(tex);handle=storage?.handle;ready=made===tex&&!!handle&&!gl.isContextLost()&&Number.isInteger(gl.TEXTURE_IMMUTABLE_LEVELS)&&\n"
+        ],
+        [
+          9523,
+          9524,
+          "    if(!ready||gl.isContextLost()||!segCutStorageCurrent(tex,storage))throw Error('unverified R8 allocation');\n"
+        ],
+        [
+          9525,
+          9527,
+          "   }catch(e){if(tex)disposeSegCutStorage(tex,storage);scS.reserveFailKey=key;partLogEv('segCutTrialStorage','ordinary setup: '+(e?.message||e));return}\n   scS.reserve={tex,key,source:src,job,dims:d,renderer,gl,handle,storage:observeSegCutStorage(tex,storage),at:performance.now()};\n"
+        ],
+        [
+          9550,
+          9551,
+          "   const reuse=queued&&prior!==scS.tex&&scS.upSource===source&&source?.dims===d&&!segCutStorageChanged(prior,oldKey)&&\n"
+        ],
+        [
+          9553,
+          9554,
+          "   if(prior&&!reuse)disposeSegCutUploadTex(prior,oldKey);\n"
+        ],
+        [
+          9555,
+          9555,
+          "   const storageReceipt=reservation?.storage||(reuse&&checkedResumeStorage.get(reuse));\n"
+        ],
+        [
+          9558,
+          9559,
+          "   let tex,skip=null,storage=storageReceipt;\n"
+        ],
+        [
+          9562,
+          9562,
+          "    storage??=segCutStorageReceipt(tex);\n    // initTexture is void; a live context can still return no native\n    // object. Reject before the queued entry can tick or own a result.\n    if(!segCutStorageCurrent(tex,storage))throw Error('selective section storage unavailable after allocation');\n    observeSegCutStorage(tex,storage);\n"
+        ],
+        [
+          9567,
+          9568,
+          "    if(failed&&failed!==scS.tex){\n     if(scS.skip?.field===failed)disposeSegCutSkip();\n     if(failed===reuse)disposeSegCutUploadTex(failed,oldKey);\n     else disposeSegCutStorage(failed,storage);\n    }\n"
+        ],
+        [
+          9572,
+          9573,
+          "   // A full z=0 overwrite checks the native handle without gaining the\n   // previous entry's right to resume. Ordinary storage with a known\n   // handle also rejects remaps, without querying/claiming allocation.\n   checkedResumeStorage.set(tex,{...storage,key:k,canResume:!!reservation});\n"
+        ],
+        [
+          9587,
+          9590,
+          "    // The last copy may have returned before the native storage was\n    // replaced or lost. Never publish any prefix from a different handle.\n    const lost=gl.isContextLost()||segCutStorageChanged(tex,k);\n"
+        ],
+        [
+          9593,
+          9594,
+          "     disposeSegCutUploadTex(tex,k);\n"
+        ],
+        [
+          9596,
+          9596,
+          "    checkedResumeStorage.get(tex)?.stop?.();\n    checkedResumeStorage.delete(tex);\n"
+        ],
+        [
+          9749,
+          9750,
+          "        disposeSegCutUploadTex(superseded,oldKey);\n"
+        ]
+      ]
+    }
+  ]
+}

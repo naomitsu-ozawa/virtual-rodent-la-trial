@@ -153,6 +153,11 @@ jobs:
             node tools/pr60-render1293/check.mjs "$site" --glslang
             node tools/pr60-render1293/check-resume.mjs "$site"
             node tools/pr60-render1293/check-worker.mjs "$site"
+            node tools/pr60-render1294/emit.mjs "$site"
+            node tools/pr60-render1294/check.mjs "$site"
+            node tools/pr60-render1294/check-target-handle.mjs "$site" "$site/vr-view-compare-1294.js"
+            node tools/pr60-render1294/check-three-lifecycle.mjs "$site/vendor/three@0.186.0/build/three.module.js" "$site/vr-view-compare-1294.js"
+            node tools/pr60-render1294/check-budget.mjs "$site" "$site/vr-view-compare-1294.js"
             node tools/pr60-version-selector/emit.mjs "$site"
           fi
           du -sh "$site"
