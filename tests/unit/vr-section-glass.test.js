@@ -66,15 +66,15 @@ describe('wiring in vr-view.js (not runnable here)', () => {
     expect(src).toContain('if(vis.length)gl=glassHit(c,vis);');
     expect(src).toContain('band,glass:gl,tissue:vx,plane:sx,');
   });
-  it('the glass is not drawn when idle: hidden at creation, shown only while a laser is on it; it is never raycast', () => {
-    expect(src).toContain('glass.renderOrder=1;glass.visible=false;obj.add(glass);');
-    expect(src).toContain('pl.glass.visible=glassBy.has(pl)&&!fHide;');
-    expect(src).toContain("if(rr?.kind==='section'&&rr.ref?.glass&&!c.userData.drag)glassBy.add(rr.ref.pl)");
-    expect(src).toContain('pl.glass.material.dispose()');
+  it('keeps hover feedback on the rim without tinting the slice', () => {
+    expect(src).not.toContain('pl.glass');
+    expect(src).not.toContain('glassBy');
+    expect(src).toContain('pl.glow.visible=gc!==undefined&&!fHide;');
     expect(src).not.toMatch(/intersectObjects?\([^)]*glass/);
   });
-  it('the glass depth test follows the 「実際に隠す」 setting (not the lit state: it is only shown while lit), updated every frame like the frame', () => {
-    expect(src).toContain('pl.glass.material.depthTest=frameDepthTest(occF,false);');
+  it('draws the flat overlays once and keeps frame occlusion', () => {
+    for (const name of ['glow', 'handle', 'lab']) expect(src).toContain(name+'.material.forceSinglePass=true;');
+    expect(src).toContain('const dTest=frameDepthTest(occF,gc!==undefined);');
     expect(frameDepthTest(true, false)).toBe(true); expect(frameDepthTest(false, false)).toBe(false);
   });
   it('the 操作方法 board says a section can be grabbed anywhere inside its frame (ja / en), short enough for the board', () => {

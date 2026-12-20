@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { createRing, createPartLog, formatRow, formatEvent, formatHeader, partLogFileName, PART_LOG_MAX_ROWS, PART_LOG_MAX_EVENTS, PART_LOG_KEEP_EVENTS, PART_LOG_KEY } from '../../docs/vr-part-log.js';
+import { createZoomWindow, createRing, createPartLog, formatRow, formatEvent, formatHeader, partLogFileName, PART_LOG_MAX_ROWS, PART_LOG_MAX_EVENTS, PART_LOG_KEEP_EVENTS, PART_LOG_KEY } from '../../docs/vr-part-log.js';
 
 describe('vr-part-log.js: the ring buffer', () => {
   it('keeps the newest entries, oldest first, and counts what was pushed', () => {
@@ -227,5 +227,27 @@ describe('P5 / N0: the cores, the long tasks, what is left out of the drawing, a
     expect(src).toContain('const occTexture=(pf,o0)=>{const o=o0||partOccOf(pf),');
     expect(src).toContain('q.otex=occTexture(pf,set.occ?.[i]);');
     expect(src).toContain('q.pf=pf;q.pfE=null;');
+  });
+});
+
+describe('zoom and path log', () => {
+  it('captures changes within and across windows even with the same last path', () => {
+    const z = createZoomWindow();
+    z.frame(1, .2, false);
+    z.frame(3.05, .61, true);
+    z.frame(2.9, .58, false);
+    expect(z.take()).toBe(' magMin=1.00 magMax=3.05 eyeMinMm=200 eyeMaxMm=610 path=direct pathChanges=2');
+    z.frame(3, .6, true);
+    expect(z.take()).toBe(' magMin=3.00 magMax=3.00 eyeMinMm=600 eyeMaxMm=600 path=offscreen pathChanges=1');
+  });
+  it('ignores unavailable physical scales and resets after a gap', () => {
+    const z = createZoomWindow();
+    z.frame(1, .2, true);
+    z.take();
+    z.frame(0, .6, false);
+    z.frame(2, NaN, false);
+    expect(z.take()).toBe('');
+    z.frame(1, .2, false);
+    expect(z.take()).toContain('pathChanges=0');
   });
 });
