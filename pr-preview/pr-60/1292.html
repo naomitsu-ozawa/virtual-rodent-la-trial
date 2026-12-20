@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja" data-vrl-preview-edition="compare-1292">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0d0f" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Virtual Rodent Lab — DICOM WebGPU Viewer</title>
+    <script>try{var t=localStorage.getItem('vrl-theme');t=({'light-cool':'light-gray','dark-navy':'dark-gray'})[t]||t;if(!/^(light|dark)-[a-z]+$/.test(t||''))t=matchMedia('(prefers-color-scheme: light)').matches?'light-standard':'dark-standard';document.documentElement.dataset.theme=t;document.documentElement.dataset.themeMode=t.indexOf('light')===0?'light':'dark'}catch(e){}</script>
+    <link rel="stylesheet" href="./themes.css?v=20261215-build9022" />
+    <link rel="stylesheet" href="./style.css?v=20261215-build9022" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <aside aria-label="VRL 比較版" style="position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui">1292：専用断面が初めて出るまでの待ち時間を比較<br />
+      <strong id="vrl-comparison-active">OFF：1290 基準</strong>
+      <a id="vrl-comparison-trial" style="color:#cce8ff;margin:0 .55em" href="./1292.html?trial=initial-section">ON に切り替える</a>
+      <a style="color:#cce8ff" href="./1290.html">1290 を開く</a><br />
+      <span>同じ画質・転送上限。1291の描画変更は含めません。Quest未計測。</span>
+      <span id="vrl-section-timing" role="status"></span>
+      <script>
+      if(new URLSearchParams(location.search).getAll('trial').join(',')==='initial-section'){
+        document.getElementById('vrl-comparison-active').textContent='ON：1292 断面の先行確保';
+        const a=document.getElementById('vrl-comparison-trial');a.textContent='OFF に切り替える';a.href='./1292.html';
+        document.addEventListener('vrl-1292-section-timing',e=>{
+          const d=e.detail,ms=v=>v===null?'未記録':v+'ms';
+          document.getElementById('vrl-section-timing').textContent=' / '+(d.mode==='reserved'?'先行確保を使用':'通常の確保')+' · 描画準備 '+ms(d.eligible)+'（プログラム待ち '+ms(d.programme)+'、入力 '+ms(d.feed)+'、Worker '+ms(d.worker)+'、転送枠待ち '+ms(d.readyWait)+'、転送 '+ms(d.copy)+'）';
+        });
+      }
+      </script></aside>
+    <script type="module" src="./app-compare-1292.js?v=compare-1292"></script>
+  </body>
+</html>
