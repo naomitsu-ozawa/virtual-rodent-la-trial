@@ -160,6 +160,8 @@ jobs:
             node tools/pr60-render1294/check-budget.mjs "$site" "$site/vr-view-compare-1294.js"
             node tools/pr60-render1295/emit.mjs "$site"
             node tools/pr60-render1295/check.mjs "$site" --glslang
+            node tools/pr60-render1296/emit.mjs "$site"
+            node tools/pr60-render1296/check.mjs "$site" --glslang
             node tools/pr60-version-selector/emit.mjs "$site"
           fi
           du -sh "$site"

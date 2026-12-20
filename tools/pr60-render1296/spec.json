@@ -1,0 +1,115 @@
+{
+  "comparison": 1296,
+  "branchHead": "e163c9675d5168bf6eb353d045065101c418dbd6",
+  "pinnedDeps": {
+    "vr-segcut-field-compare-1290.js": "6bb65318dab623e54b498f0701530b06955118b2",
+    "vr-combo-rebuild-compare-1290.js": "65c9b45f0023cdb9bf42b7be24b2cc6e9dcc0095",
+    "distance-field-compare-1290.js": "7f93230ece30db1a546ffd782a2189fc41c08bcf",
+    "lighting.js": "73a4becb8e5f5da0035966b2449b1905c5e1afb3",
+    "vr-part-view.js": "f100d138b76f00465737b020a398c65d2e0c1946",
+    "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65",
+    "vr-data-switch-compare-1264.js": "4fb25de4f5527e88fcd719eeae8b6019d9ab24ae",
+    "vr-hide-field.js": "504092d699bd89296eb6b9a9def4cefd46b0c671",
+    "1290.html": "cf77b52bedd8ac15ad85e05e941bdb6597a8e812",
+    "app-compare-1290.js": "acdd9da51a64b346bf2422de43dc9b324d5348ba",
+    "vr-view-compare-1290.js": "a0b669d73cd1a1ecb965a9c88b5431c839735e10",
+    "1291.html": "252022786b5b6506dc7af51a1dd265fcdba03ff4",
+    "app-compare-1291.js": "e6fa4dc45788a88b7bf05014d6ea4e0c302a191c",
+    "vr-view-compare-1291.js": "48f290693ef1cb3661a5de8334f31a548c772a4d",
+    "1292.html": "cd3dc100e6e1905689e37d34051ffe4bf0c9ac7f",
+    "app-compare-1292.js": "349b346d71a220f9e64777ec6e36ce9dafca608f",
+    "vr-view-compare-1292.js": "a871a92e1d9d9c55624cf4271329cd6accba389a",
+    "1293.html": "b465e72d8c5e8b577c6eeed38b2d9b2369a4e3a7",
+    "app-compare-1293.js": "5536ba09db5733112f947cb373708e51f37e8dca",
+    "vr-view-compare-1293.js": "066aea83bc86041486189bd98fb642ea6b168dbc",
+    "vr-segcut-field-compare-1293-resume.js": "32f917a57d123913056208ead848c5af7f04e477",
+    "vr-combo-rebuild-compare-1293-resume.js": "59ca311b649cc272ba0b66cb3be24c6ab6178a1b",
+    "1294.html": "5ca0aa78880e3134c8e0f25b19c0702b8566e6e5",
+    "app-compare-1294.js": "dc071f4fa650708e8b30189a7d3f43ee739d058f",
+    "vr-view-compare-1294.js": "6a8ae9bda80e4da5ea911fbd2a8fcc30fdd290c3",
+    "1295.html": "98f42be117ce846add40c6d06af942ecb22b1224",
+    "app-compare-1295.js": "f5afa6579a3c352daa7ef756c793a95d8ba18ead",
+    "vr-view-compare-1295.js": "0ba5168cfdb041547bfa968488e44f5091ca4298"
+  },
+  "sources": [
+    {
+      "src": "1295.html",
+      "dst": "1296.html",
+      "old": "98f42be117ce846add40c6d06af942ecb22b1224",
+      "new": "16b4f0c178832158b2a2325de03ad6181698c744",
+      "edits": [
+        [
+          1,
+          2,
+          "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1296\">\n"
+        ],
+        [
+          18,
+          20,
+          "    <aside aria-label=\"VRL 1296 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:4px 7px;border-radius:4px;font:12px/1.4 system-ui\">\n      <strong>1296 比較版</strong>\n"
+        ],
+        [
+          21,
+          22,
+          "    <script type=\"module\" src=\"./app-compare-1296.js?v=compare-1296\"></script>\n"
+        ]
+      ]
+    },
+    {
+      "src": "app-compare-1295.js",
+      "dst": "app-compare-1296.js",
+      "old": "f5afa6579a3c352daa7ef756c793a95d8ba18ead",
+      "new": "df9ce133789e8dc11299a37104e59a08801b9e99",
+      "edits": [
+        [
+          409,
+          410,
+          "{const vrModule=()=>import('./vr-view-compare-1296.js?v=compare-1296');\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-view-compare-1295.js",
+      "dst": "vr-view-compare-1296.js",
+      "old": "0ba5168cfdb041547bfa968488e44f5091ca4298",
+      "new": "dc5f0309f2af864ace0140735e695875d3819b38",
+      "edits": [
+        [
+          1745,
+          1746,
+          "   if(r<nSlice)qInsertRank(r); // Appending leaves every live predecessor unchanged.\n   sliceT[r]=cr;nSlice++;\n"
+        ]
+      ]
+    }
+  ],
+  "changedFactoryKeys": [
+    "highp/-/section/combined",
+    "highp/-/section/combined4",
+    "highp/R/section/combined",
+    "highp/R/section/combined4",
+    "highp/R/section-hidefree/combined",
+    "highp/R/section-hidefree/combined4",
+    "highp/C/section/combined",
+    "highp/C/section/combined4",
+    "highp/C/section-hidefree/combined",
+    "highp/C/section-hidefree/combined4",
+    "highp/RC/section/combined",
+    "highp/RC/section/combined4",
+    "highp/RC/section-hidefree/combined",
+    "highp/RC/section-hidefree/combined4",
+    "mediump/-/section/combined",
+    "mediump/-/section/combined4",
+    "mediump/R/section/combined",
+    "mediump/R/section/combined4",
+    "mediump/R/section-hidefree/combined",
+    "mediump/R/section-hidefree/combined4",
+    "mediump/C/section/combined",
+    "mediump/C/section/combined4",
+    "mediump/C/section-hidefree/combined",
+    "mediump/C/section-hidefree/combined4",
+    "mediump/RC/section/combined",
+    "mediump/RC/section/combined4",
+    "mediump/RC/section-hidefree/combined",
+    "mediump/RC/section-hidefree/combined4"
+  ]
+}
