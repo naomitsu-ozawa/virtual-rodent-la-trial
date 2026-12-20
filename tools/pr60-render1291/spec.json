@@ -1,0 +1,89 @@
+{
+  "baselineCommit": "3216f02cc8cdefcef84a7e63b049ad694dfcea10",
+  "comparison": 1291,
+  "mode": "?trial=child-look",
+  "pinnedDeps": {
+    "vr-segcut-field-compare-1290.js": "6bb65318dab623e54b498f0701530b06955118b2",
+    "vr-combo-rebuild-compare-1290.js": "65c9b45f0023cdb9bf42b7be24b2cc6e9dcc0095",
+    "distance-field-compare-1290.js": "7f93230ece30db1a546ffd782a2189fc41c08bcf",
+    "lighting.js": "73a4becb8e5f5da0035966b2449b1905c5e1afb3",
+    "vr-part-view.js": "f100d138b76f00465737b020a398c65d2e0c1946",
+    "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65"
+  },
+  "sources": [
+    {
+      "src": "1290.html",
+      "dst": "1291.html",
+      "old": "cf77b52bedd8ac15ad85e05e941bdb6597a8e812",
+      "new": "252022786b5b6506dc7af51a1dd265fcdba03ff4",
+      "edits": [
+        [
+          1,
+          2,
+          "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1291\">\n"
+        ],
+        [
+          18,
+          20,
+          "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1291：子セグメント＋解析領域の描画比較（CPU試験のみ・Quest未計測）<br />\n      <strong id=\"vrl-comparison-active\">現在：1290 基準</strong>\n      <a id=\"vrl-comparison-trial\" style=\"color:#cce8ff;margin:0 .55em\" href=\"./1291.html?trial=child-look\">比較を有効にする</a>\n      <a style=\"color:#cce8ff\" href=\"./1290.html\">1290 を開く</a>\n      <script>if(new URLSearchParams(location.search).getAll('trial').join(',')==='child-look'){document.getElementById('vrl-comparison-active').textContent='現在：1291 比較（条件適合時）';var a=document.getElementById('vrl-comparison-trial');a.textContent='比較を無効にする';a.href='./1291.html'}</script></aside>\n    <script type=\"module\" src=\"./app-compare-1291.js?v=compare-1291\"></script>\n"
+        ]
+      ]
+    },
+    {
+      "src": "app-compare-1290.js",
+      "dst": "app-compare-1291.js",
+      "old": "acdd9da51a64b346bf2422de43dc9b324d5348ba",
+      "new": "e6fa4dc45788a88b7bf05014d6ea4e0c302a191c",
+      "edits": [
+        [
+          409,
+          410,
+          "{const useTrial=new URLSearchParams(location.search).getAll('trial').join(',')==='child-look';\nconst vrModule=useTrial?()=>import('./vr-view-compare-1291.js?v=compare-1291'):()=>import('./'+'vr-view-compare-1290.js?v=compare-1290');\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-view-compare-1290.js",
+      "dst": "vr-view-compare-1291.js",
+      "old": "a0b669d73cd1a1ecb965a9c88b5431c839735e10",
+      "new": "48f290693ef1cb3661a5de8334f31a548c772a4d",
+      "edits": [
+        [
+          864,
+          864,
+          "#if defined(VRL_COMPARE_1291) && defined(VRL_ORDERED_CUT) && defined(VRL_NOHIDE) && defined(VRL_CHILDREN) && defined(VRL_REGIONS) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE) && !defined(VRL_VISIBLE_CUTS) && !defined(VRL_PART)\n#define VRL_CHILD_INTERVAL\nhighp vec2 childInterval=vec2(-1e30,1e30);\nivec2 childIntervalIds(vec3 tc,float tt){\n return tt<childInterval.x||tt>childInterval.y?ivec2(0):childIdsAt(tc);\n}\n#endif\n"
+        ],
+        [
+          868,
+          868,
+          "#ifdef VRL_CHILD_INTERVAL\n  if(ids.x<0)ids=childIntervalIds(tc,tt);\n#else\n"
+        ],
+        [
+          869,
+          869,
+          "#endif\n"
+        ],
+        [
+          1521,
+          1521,
+          "#ifdef VRL_CHILD_INTERVAL\n if(sgOn&&prefixChildLo.w>0.5&&diag==0&&useCls>0&&distInCls>0){\n  if(prefixMissesChildren(tcO,tcD,t,endT))childInterval=vec2(1e30,-1e30);\n }\n#endif\n"
+        ],
+        [
+          2474,
+          2474,
+          "#ifdef VRL_CHILD_INTERVAL\n    childIds=childIntervalIds(tcO+tcD*t,t);\n#else\n"
+        ],
+        [
+          2475,
+          2475,
+          "#endif\n"
+        ],
+        [
+          3886,
+          3887,
+          " // 1291 comparison: keep the same direct/atlas program slots and warm-up.\n // The existing per-draw receipt supplies prefixChildLo.w or clears it.\n const trial=set==='RC'&&nh&&!part&&!limit&&!shared&&!exact;\n const vars=materialVariants(makeVolumeBase({...definesOfKey(set),...(nh?{VRL_NOHIDE:''}:{}),...(part?{VRL_PART:''}:{}),...(exact?{VRL_FIXED_CUT_QUEUE:''}:{}),VRL_SEGCUT:'',...(limit?{VRL_SEGCUT_LIMIT:limit}:{}),...(shared?{VRL_SHARED_INTERVAL:''}:{}),...(trial?{VRL_COMPARE_1291:''}:{})},uniforms));\n"
+        ]
+      ]
+    }
+  ]
+}

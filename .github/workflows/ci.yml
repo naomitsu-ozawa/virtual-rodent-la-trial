@@ -143,6 +143,9 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends glslang-tools
             node tools/pr60-shader-ci/check.mjs "$site" 1290 1289 --protect-noevents
+            node tools/pr60-render1291/emit.mjs "$site"
+            node tools/pr60-render1291/check.mjs "$site" --glslang
+            node tools/pr60-shader-ci/check.mjs "$site" 1291 1290 --protect-noevents
             node tools/pr60-version-selector/emit.mjs "$site"
           fi
           du -sh "$site"
