@@ -10,7 +10,7 @@ const text = (limit, extra = []) => preprocess(tpl, new Set([...base, 'VRL_SEGCU
 
 describe('fixed-count section programs with child segments', () => {
   it('the host keeps every set on the fixed-count programs (any target kind), never shares the interval with children, and splits the field per slot with children too', () => {
-    const line = src.split('\n').find(l => l.includes('segCut.limit=count<=4&&ded.length===count?count:0;'));
+    const line = src.split('\n').find(l => l.includes('segCut.limit=count<=4&&ded.length>0?count:0;')); // build 890: an ordinary section among the entries too
     expect(line).toBeTruthy();
     expect(line).not.toContain("includes('C')"); expect(line).not.toContain("'preset'");
     expect(src).toContain("segCut.shared=segCut.limit>1&&slot>=0&&!setKey.includes('C')&&sharedSectionInterval(");
@@ -51,16 +51,17 @@ describe('fixed-count section programs with child segments', () => {
     const endBlock = l => {
       const i = l.findIndex(x => x.includes('{float te=-1e30;bool allCut=true;'));
       if (i < 0) return { l, found: false };
-      const block = l.slice(i, i + 3);
-      expect(block[1]).toContain('((segCutKids>>s)&1)==1)allCut=false');
-      return { l: [...l.slice(0, i), ...l.slice(i + 3)], found: true };
+      const block = l.slice(i, i + 4);
+      expect(block[1]).toBe('for(int i=0;i<SECTION_PLANES;i++)if(segPlane[i]==0)allCut=false;'); // build 890: not with an ordinary plane in the program
+      expect(block[2]).toContain('((segCutKids>>s)&1)==1)allCut=false');
+      return { l: [...l.slice(0, i), ...l.slice(i + 4)], found: true };
     };
     // the cap pre-test (not with VRL_PART): the tissue at a cap crossing is looked up only where the main slot's interval is cut before and kept after; only while every dedicated plane cuts the main slot (sgM == segCutMask)
     // and none cuts a child (!sgK). The general text's check below it (segCutAt before / after) rejects every crossing the pre-test rejects, children included (a kept child is kept on both sides): the same ci.
     const capBlock = l => {
       const i = l.indexOf('bool canDrawCap=true;'), j = l.indexOf('if(canDrawCap)ci=segmentIndexAt(texCoord(cp));');
       if (i < 0) { expect(j).toBe(-1); return { l, found: false }; }
-      expect(l.slice(i, j + 1)).toEqual(['bool canDrawCap=true;', 'if(segCutMask!=0&&sgM==segCutMask&&!sgK)', '{', 'float dl=0.01*step;', 'bool cutBefore=capAt-dl<cutS||capAt-dl>cutE;', 'bool cutAfter=capAt+dl<cutS||capAt+dl>cutE;', 'canDrawCap=cutBefore&&!cutAfter;', '}', 'int ci=-1;', 'if(canDrawCap)ci=segmentIndexAt(texCoord(cp));']);
+      expect(l.slice(i, j + 1)).toEqual(['bool canDrawCap=true;', 'if(segPlane[capPlane]!=0&&segCutMask!=0&&sgM==segCutMask&&!sgK)', '{', 'float dl=0.01*step;', 'bool cutBefore=capAt-dl<cutS||capAt-dl>cutE;', 'bool cutAfter=capAt+dl<cutS||capAt+dl>cutE;', 'canDrawCap=cutBefore&&!cutAfter;', '}', 'int ci=-1;', 'if(canDrawCap)ci=segmentIndexAt(texCoord(cp));']);
       return { l: [...l.slice(0, i), 'int ci=segmentIndexAt(texCoord(cp));', ...l.slice(j + 1)], found: true };
     };
     let checked = 0;
