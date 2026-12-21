@@ -13,8 +13,8 @@
 // createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick; named by stored channel, so a change of
 // the main slot sends only what the worker lacks), keeps them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
 // is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); unit-tested (tests/unit/vr-segcut-field.test.js).
-import { euclideanDistanceBytes } from './distance-field.js?v=20261221-build893';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261221-build893';
+import { euclideanDistanceBytes } from './distance-field.js?v=20261221-build894';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261221-build894';
 
 // the field bytes. soft: Uint8Array(n) the cut slot's class bytes (>= 128 inside), kids: Uint8Array(n) the child index's hide byte (G) or null (no child: every voxel of the slot is cut),
 // dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. keep: an object the caller holds for the same soft / kids (or null): keep.pd = the distance field of P, made once and reused by the
@@ -50,20 +50,23 @@ export function segCutPBytes(soft, kids, dims, work = null) {
 // P field of channel k's slot (null / missing: none, the bytes without a child index). out = the fields interleaved: one byte a voxel for one channel, otherwise
 // 2 channels -> stride 2, 3 or 4 channels -> stride 4 (a channel that is not used stays 0: no jump); pri = channel 0 alone, one byte a voxel (null with one channel: out is that byte array already).
 // Self-contained (part of the worker's source). Both arrays are new (transferable), out is `into` when given.
+// build 893: pds[k] may also be a list of P fields (the channel where every slot with a field is cut takes the P of each of them): their minimum, made in the output's own bytes (no array of n more).
 export function segCutMultiBytes(groups, dims, pds = null, into = null) {
   const n = dims[0] * dims[1] * dims[2], K = groups.length, stride = K <= 1 ? 1 : K === 2 ? 2 : 4;
   const out = into && into.byteLength === n * stride ? new Uint8Array(into).fill(0) : new Uint8Array(n * stride); // into: an ArrayBuffer of exactly the output's size to write it in (a worker's work buffer)
   let pri = null;
   for (let k = 0; k < K; k++) {
-    const g = groups[k], pd = pds && pds[k] && pds[k].length === n ? pds[k] : null;
-    if (stride === 1) { if (pd) out.set(pd); else out.fill(255); for (const d of g) for (let i = 0; i < n; i++) if (d[i] < out[i]) out[i] = d[i]; break; }
+    const g = groups[k], pk = pds && pds[k], pl = Array.isArray(pk) ? pk.filter(x => x && x.length === n) : pk && pk.length === n ? [pk] : [], pd = pl.length ? pl[0] : null;
+    if (stride === 1) { if (pd) out.set(pd); else out.fill(255); for (let q = 1; q < pl.length; q++) { const e = pl[q]; for (let i = 0; i < n; i++) if (e[i] < out[i]) out[i] = e[i]; } for (const d of g) for (let i = 0; i < n; i++) if (d[i] < out[i]) out[i] = d[i]; break; }
     if (k === 0) { // channel 0 is made as a plain array (the creep-skip bits of the main slot read it), then spread into the interleaved bytes
       pri = pd ? pd.slice() : new Uint8Array(n).fill(255);
+      for (let q = 1; q < pl.length; q++) { const e = pl[q]; for (let i = 0; i < n; i++) if (e[i] < pri[i]) pri[i] = e[i]; }
       for (const d of g) for (let i = 0; i < n; i++) if (d[i] < pri[i]) pri[i] = d[i];
       for (let i = 0, o = 0; i < n; i++, o += stride) out[o] = pri[i];
     } else {
       if (pd) for (let i = 0, o = k; i < n; i++, o += stride) out[o] = pd[i];
       else for (let i = 0, o = k; i < n; i++, o += stride) out[o] = 255;
+      for (let q = 1; q < pl.length; q++) { const e = pl[q]; for (let i = 0, o = k; i < n; i++, o += stride) if (e[i] < out[o]) out[o] = e[i]; }
       for (const d of g) for (let i = 0, o = k; i < n; i++, o += stride) if (d[i] < out[o]) out[o] = d[i];
     }
   }
@@ -101,7 +104,7 @@ export function segCutBuild(arr, m, dims, cache) {
   }
   let out, ch0;
   if (m.groups) {
-    const pds = m.ps.map(pdOf), stride = m.groups.length <= 1 ? 1 : m.groups.length === 2 ? 2 : 4;
+    const pds = m.ps.map(p => Array.isArray(p) ? p.map(pdOf) : pdOf(p)), stride = m.groups.length <= 1 ? 1 : m.groups.length === 2 ? 2 : 4; // a list: the all-cut channel (build 893)
     const r = segCutMultiBytes(m.groups.map(g => g.map(c => arr['d' + c])), dims, pds, stride === 4 && work ? work : null); work = null;
     out = r.out; ch0 = r.pri;
   } else {
@@ -198,6 +201,10 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
     if (lean) for (const x of [...sent]) if (!need.includes(x)) { sent.delete(x); drops.push(x); }
   };
   const chansOf = (mask, but) => [0, 1, 2, 3].filter(s => s !== but && chan[s] >= 0 && ((mask >> s) & 1)).map(s => chan[s]);
+  // build 893: with two or three slots one more channel (after theirs) holds the field of the places where EVERY one of them is cut: the minimum over the shown slots that are none of them and, with a child
+  // index, over the P of each of them (no distance pass more: the same inputs). Where every slot with a field is cut, each slot's own field stops at the other slots' tissue, cut there too (a skull under its
+  // soft tissue: both fields stay short); this one does not. The shader takes it there (vr-view.js segCutAll).
+  const chanCount = slots => slots.length + (slots.length >= 2 && slots.length <= 3 ? 1 : 0);
   const sameGrid = m => Array.isArray(m.dims) && m.dims.length === 3 && m.dims[0] === dims[0] && m.dims[1] === dims[1] && m.dims[2] === dims[2];
   return {
     get state() { return state; },
@@ -211,11 +218,11 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       if (!job || !job.posted || m.id !== job.id) return;
       if (m.t === 'scerror') { fail(); return; }
       if (m.t !== 'scfield') return;
-      const stride = job.slots.length <= 1 ? 1 : job.slots.length === 2 ? 2 : 4;
+      const K = chanCount(job.slots), stride = K <= 1 ? 1 : K === 2 ? 2 : 4;
       if (!sameGrid(m) || !m.buf || m.buf.byteLength !== n * stride || (stride > 1 && !kidStride ? !m.pri || m.pri.byteLength !== n : !!m.pri && m.pri.byteLength !== n) || (kidStride ? !m.skip || m.skip.byteLength !== n : !!m.skip)) {
         gen = -1; job.posted = false; job.id = ++segCutIds; return; // the worker's inputs are not this builder's (another grid): everything is sent again and the build asked again (a new id: a late answer of this one is not taken)
       }
-      result = { bytes: new Uint8Array(m.buf), pri: m.pri ? new Uint8Array(m.pri) : null, skip: m.skip ? new Uint8Array(m.skip) : null, layout: job.slots, mask: job.mask, tag: job.tag, workerMs: m.ms, totalMs: now() - job.t0 };
+      result = { bytes: new Uint8Array(m.buf), pri: m.pri ? new Uint8Array(m.pri) : null, skip: m.skip ? new Uint8Array(m.skip) : null, layout: job.slots, cut: K > job.slots.length, mask: job.mask, tag: job.tag, workerMs: m.ms, totalMs: now() - job.t0 };
       job = null; state = 'ready'; fails = 0;
     },
     request(mask, slots, tag = null) {
@@ -246,6 +253,10 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       if (job.slots.length > 1) {
         msg.groups = job.slots.map((s, k) => k === 0 ? chansOf(job.mask, main) : chansOf(job.mask | (1 << main), s)); // the stored channels each field takes the minimum of
         if (kidStride) msg.ps = job.slots.map(s => 'c' + chan[s]); // the class input of each channel's P
+        if (chanCount(job.slots) > job.slots.length) { // the all-cut channel (build 893): the shown slots that are none of these; the P of each of these
+          msg.groups.push([0, 1, 2, 3].filter(s => !job.slots.includes(s) && chan[s] >= 0 && (((job.mask | (1 << main)) >> s) & 1)).map(s => chan[s]));
+          if (kidStride) msg.ps.push(job.slots.map(s => 'c' + chan[s]));
+        }
       }
       if (post(msg)) { state = 'building'; job.posted = true; inflight = job.id; }
       return null;

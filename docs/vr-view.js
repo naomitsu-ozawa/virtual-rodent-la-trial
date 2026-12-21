@@ -7,108 +7,108 @@
 // fragment shader is a GLSL port of volumeShader() (medical-volume.js): same
 // segment test, 6-step hit refinement, gradient normal and shading constants.
 // Not shown yet: processed edits, cuts, section view, MPR planes.
-import { effectiveFlag } from './debug-flags.js?v=20261221-build893';
+import { effectiveFlag } from './debug-flags.js?v=20261221-build894';
 import * as THREE from './vendor/three@0.186.0/build/three.module.js';
-import { reduceSliceArea, packedRgSlice, packCtSlice, gpuRunsForTexture } from './medical-volume.js?v=20261221-build893';
-import { ensureSegmentBaseRuns } from './segment-runs.js?v=20261221-build893';
-import { gpuVolumeTarget, gpuVolumeEditDescriptors, volumeCache, volumeCacheBudget, volumeCacheBudgetInfo } from './gpu-volume-data.js?v=20261221-build893';
-import { pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261221-build893';
-import { packEntry, storeEntry, loadEntry, pruneSiblings, removeOldBuilds, storeStatus, noteStore, partsOf, keyOfParts, explainMiss, isStandardOpen, copyPackedSlice } from './vr-prep-cache.js?v=20261221-build893';
-import { vrStateSignature } from './vr-data-key.js?v=20261221-build893'; // the state of the page now, to tell whether a practice level is still in its standard state //: the finished VR data is kept on the device (vr-prep-cache.js)
-import { SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentHasProcessedMask, segmentState, segmentEditState, segmentSourceSignature, segmentShadeRange, segmentShadeSpan, setSegmentShadeEnd, resetSegmentShadeRange, shadeDataRange, applyShadeAutoHistograms, onShadeAutoChange } from './segments.js?v=20261221-build893'; import { segmentById, childRenderEntries, onChildRenderChange, setChildLook } from './segments.js?v=20261221-build893'; import { setShadeAutoPageHeld } from './segments.js?v=20261221-build893';
-import { sceneState, analysisRegions, activeSeries } from './state.js?v=20261221-build893';
-import { datasetFingerprint, unpackProject } from './project-file.js?v=20261221-build893';
-import { PAIR_UNIFORMS, pairUniforms, pairShapeShown, pairOffsetX, pairBoxHas, pairSectionOwnerIn, planeNearerPartner, grabTargetOf, pairGrabPlan, PLANE_PARK_W, pairShownMask, pairHeldMask, pairSlotShown, createAtlasIndex, atlasPrimary } from './vr-pair-view.js?v=20261221-build893'; // stage 2 of the sample pairs: the partner volume drawn beside the primary (the rules; the GPU side is the `pair` block of startVrView)
-import { PART_GLSL, PART_OWN, partBoxHas, partScrollKeeps, partSectionHolderOf, partSectionStartOf, partSectionPark, PART_OUT_M, PART_ANIM_MS, partUniforms, partSame, regionSlotMask, patchRegionLutMany, patchChildLutMany, anyHiddenIn, partBoundsOf, partBoundsAllOf, partSpreadDist, PART_ALL_X, PART_ALL_W, partProxyBox, partRayRange, partKeepVoxelOf, hideIndexPlane, partOwnRegionLut, partOwnChildLut, partHideOnlyRegionLut, partHideOnlyChildLut, PART_TEXT, PART_BTN_X, PART_RESTORE_W, runPartField, partFieldPlain, partFieldBoxOf, PART_FIELD, partFieldCodesAsync, createPartSetRunner, partPoolWorkersOf, partOccOf, partBodyHidOf, partFieldNeedsOwn, partFieldMap, partAirOf, markCutRegionLut, markCutChildLut, partBakeBoxOf, partBakeSlots, partBakeCrop, partBakeRewrite, partBakeRewriteMoved, partBakeStep, bakeRegionLut, bakeChildLut, bakeRegionAnyHidden, bakeChildAnyHidden } from './vr-part-view.js?v=20261221-build893'; // an earlier change: regions / child segments taken out of the body (the rules; the GPU side is the `part` block of startVrView)
-import { partnerInputs, unitsPerMmOfSeries, resultRepresentativeVoxel } from './vr-pair-data.js?v=20261221-build893';
-import { findSamplePartners, loadSamplePartnerFiles, loadSamplePartnerProject, loadSamplePairs } from './data-load.js?v=20261221-build893';
-import { samplePartners } from './sample-sets.js?v=20261221-build893';
-import { analysisRunsContain } from './run-length.js?v=20261221-build893';
-import { createPairStore, isPairId } from './vr-pair-store.js?v=20261221-build893'; // stage 3: the partner's own points / distances
-import { loadPartnerName, practiceSeriesName } from './sample-registry.js?v=20261221-build893'; // the sample pair row of the menu (stage 3): which partner the open dataset has (sample-pairs.json) and its name (the partner's sample.json)
-import { parseFiles, groupSeries } from './dicom.js?v=20261221-build893';
-import { HAND_PICK_TOL, sectionRayHit, recordVrPoint, resolveTriggerTarget, volumeGripAllowed, pressDragSection, createTriggerPress, dragShouldStart, DRAG_RECORD, sectionFollowStart, sectionFollowStep, sectionWristTurn, snapPlaneCenterIntoBox, rayLocalPlaneX, squareBandContains, squareContains, createHoverPulse, qMul, qInv, qRot, qAngleDeg, clampPlaneCenter, HAPTIC, normalizePointMode, surfaceVoxelFromHit, voxelToLocal, voxelSize, createStickGate, deleteSelected, createUndoStack, applyUndo, pointIsHidden } from './vr-point.js?v=20261221-build893';
-import { createVrPointMarkers, createSurfaceCursor } from './vr-point-markers.js?v=20261221-build893';
-import { createAnchorDots, dotBehindCard, ANCHOR_DOT_DIAMETER_M, LEG_WIDTH_M, LEG_MIN_ANGLE } from './vr-anchor-dots.js?v=20261221-build893'; // the dot at the foot of a pinned label's leader
-import { createLabelBatch } from './vr-label-batch.js?v=20261221-build893'; // the name cards and their legs drawn in a few calls
-import { buildClsData } from './point-cls.js?v=20261221-build893';
-import { createHiddenClsManager } from './hidden-cls-state.js?v=20261221-build893';
-import { onDatasetChange } from './dataset-reset.js?v=20261221-build893';
-import { shadeRangeStep, shadeValueAt, shadePosOf, createShadeAutoScheduler } from './cap-shade.js?v=20261221-build893'; // the per-segment shading range (slider positions <-> data values);: the scheduler of the auto range
-import { STEP_PRESS, stepClamp, createStepHold } from './value-step.js?v=20261221-build893'; // ＋ / − of the data-value sliders: 10 per press, hold repeats and speeds up to 100
-import { formatCtValue } from './utils.js?v=20261221-build893';
-import { createHoldTracker, createHoldRing, HOLD_RING_RADIUS, HOLD_RING_MIN_DIST } from './vr-hold-ring.js?v=20261221-build893';
-import { WHEEL_ITEMS, DEFAULT_WHEEL, normalizeWheelItems, migrateWheelSectionFlip, setWheelItem, moveWheelItem, clearWheelItem, createRingMenu, createWheelStick, createButtonPress } from './vr-ring.js?v=20261221-build893';
-import { getComments, getMarkersShown, onCommentsChange, commentMatchesSeries, commentTarget, removeComment, restoreComment, updateCommentPosition, updateCommentText, updateCommentColor } from './comments.js?v=20261221-build893';
-import { POINT_PALETTE, pointColor, normalizeColor } from './point-colors.js?v=20261221-build893';
-import { combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261221-build893';
-export { WebGlVolumeRenderer, webglVolumeEnabled } from './webgl-volume.js?v=20261221-build893'; // the page's WebGL volume (no WebGPU) is handed to app.js through this module's existing lazy load
-import { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep.js?v=20261221-build893'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker
-import { createSwapGuard, runDataSwap, createUploadQueue, createSettleGate, createFrameGapMonitor, swapPlan, SWAP_STAGES, SETTLE_TIMEOUT_MS, LOAD_TIMEOUT_MS, CACHE_READ_TIMEOUT_MS, VR_STORE_FLUSH_MS, saveShouldWait, withTimeout } from './vr-data-switch.js?v=20261221-build893'; // switching the data inside a running session
-import { classifiedAt, marchClassificationHitInfo } from './vr-pick.js?v=20261221-build893';
-import { VR_TARGET_SIDE, volumeMeta, editDescsOf, regionItemsOf, childItemsOf, classifyStateOf, shownMask as shownMaskOf, shownRegions as shownRegionsOf, shownChildren as shownChildrenOf } from './vr-prep-inputs.js?v=20261221-build893'; // stage 1 of the sample pairs: what the preparation reads is ONE object (inp); the page's own is pageInputs below
-import { createSkipBuild, createSkipState, skipGrid, skipUsable } from './vr-skip-occupancy.js?v=20261221-build893'; // the creep-skip occupancy bits of the combined texture (VR max-zoom cost)
-import { createSegCutField, segCutFieldKey, segCutNeedsRequest, segCutAcceptAnswer, segCutSafeChannels, segCutDrawPhase, segCutMultiFits } from './vr-segcut-field.js?v=20261221-build893'; // PROTOTYPE (selective section): the cut side's field, built in a worker
-import { createComboRebuild } from './vr-combo-rebuild.js?v=20261221-build893';
-import { hideBitsOn, hideBitsSame, hideBitsAny } from './vr-hide-field.js?v=20261221-build893'; // the distance field of the visible content while a result / child is hidden //: the combined texture rebuilt off the frame when the shown segments change
-import { setBusySlot, reportBusyProgress } from './progress-modal.js?v=20261221-build893';
-import { tr } from './i18n.js?v=20261221-build893';
-import { regionCustomName, regionChipTitle } from './region-name.js?v=20261221-build893'; // the shared region name rule (name, else ID <atlas id>)
+import { reduceSliceArea, packedRgSlice, packCtSlice, gpuRunsForTexture } from './medical-volume.js?v=20261221-build894';
+import { ensureSegmentBaseRuns } from './segment-runs.js?v=20261221-build894';
+import { gpuVolumeTarget, gpuVolumeEditDescriptors, volumeCache, volumeCacheBudget, volumeCacheBudgetInfo } from './gpu-volume-data.js?v=20261221-build894';
+import { pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261221-build894';
+import { packEntry, storeEntry, loadEntry, pruneSiblings, removeOldBuilds, storeStatus, noteStore, partsOf, keyOfParts, explainMiss, isStandardOpen, copyPackedSlice } from './vr-prep-cache.js?v=20261221-build894';
+import { vrStateSignature } from './vr-data-key.js?v=20261221-build894'; // the state of the page now, to tell whether a practice level is still in its standard state //: the finished VR data is kept on the device (vr-prep-cache.js)
+import { SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentHasProcessedMask, segmentState, segmentEditState, segmentSourceSignature, segmentShadeRange, segmentShadeSpan, setSegmentShadeEnd, resetSegmentShadeRange, shadeDataRange, applyShadeAutoHistograms, onShadeAutoChange } from './segments.js?v=20261221-build894'; import { segmentById, childRenderEntries, onChildRenderChange, setChildLook } from './segments.js?v=20261221-build894'; import { setShadeAutoPageHeld } from './segments.js?v=20261221-build894';
+import { sceneState, analysisRegions, activeSeries } from './state.js?v=20261221-build894';
+import { datasetFingerprint, unpackProject } from './project-file.js?v=20261221-build894';
+import { PAIR_UNIFORMS, pairUniforms, pairShapeShown, pairOffsetX, pairBoxHas, pairSectionOwnerIn, planeNearerPartner, grabTargetOf, pairGrabPlan, PLANE_PARK_W, pairShownMask, pairHeldMask, pairSlotShown, createAtlasIndex, atlasPrimary } from './vr-pair-view.js?v=20261221-build894'; // stage 2 of the sample pairs: the partner volume drawn beside the primary (the rules; the GPU side is the `pair` block of startVrView)
+import { PART_GLSL, PART_OWN, partBoxHas, partScrollKeeps, partSectionHolderOf, partSectionStartOf, partSectionPark, PART_OUT_M, PART_ANIM_MS, partUniforms, partSame, regionSlotMask, patchRegionLutMany, patchChildLutMany, anyHiddenIn, partBoundsOf, partBoundsAllOf, partSpreadDist, PART_ALL_X, PART_ALL_W, partProxyBox, partRayRange, partKeepVoxelOf, hideIndexPlane, partOwnRegionLut, partOwnChildLut, partHideOnlyRegionLut, partHideOnlyChildLut, PART_TEXT, PART_BTN_X, PART_RESTORE_W, runPartField, partFieldPlain, partFieldBoxOf, PART_FIELD, partFieldCodesAsync, createPartSetRunner, partPoolWorkersOf, partOccOf, partBodyHidOf, partFieldNeedsOwn, partFieldMap, partAirOf, markCutRegionLut, markCutChildLut, partBakeBoxOf, partBakeSlots, partBakeCrop, partBakeRewrite, partBakeRewriteMoved, partBakeStep, bakeRegionLut, bakeChildLut, bakeRegionAnyHidden, bakeChildAnyHidden } from './vr-part-view.js?v=20261221-build894'; // an earlier change: regions / child segments taken out of the body (the rules; the GPU side is the `part` block of startVrView)
+import { partnerInputs, unitsPerMmOfSeries, resultRepresentativeVoxel } from './vr-pair-data.js?v=20261221-build894';
+import { findSamplePartners, loadSamplePartnerFiles, loadSamplePartnerProject, loadSamplePairs } from './data-load.js?v=20261221-build894';
+import { samplePartners } from './sample-sets.js?v=20261221-build894';
+import { analysisRunsContain } from './run-length.js?v=20261221-build894';
+import { createPairStore, isPairId } from './vr-pair-store.js?v=20261221-build894'; // stage 3: the partner's own points / distances
+import { loadPartnerName, practiceSeriesName } from './sample-registry.js?v=20261221-build894'; // the sample pair row of the menu (stage 3): which partner the open dataset has (sample-pairs.json) and its name (the partner's sample.json)
+import { parseFiles, groupSeries } from './dicom.js?v=20261221-build894';
+import { HAND_PICK_TOL, sectionRayHit, recordVrPoint, resolveTriggerTarget, volumeGripAllowed, pressDragSection, createTriggerPress, dragShouldStart, DRAG_RECORD, sectionFollowStart, sectionFollowStep, sectionWristTurn, snapPlaneCenterIntoBox, rayLocalPlaneX, squareBandContains, squareContains, createHoverPulse, qMul, qInv, qRot, qAngleDeg, clampPlaneCenter, HAPTIC, normalizePointMode, surfaceVoxelFromHit, voxelToLocal, voxelSize, createStickGate, deleteSelected, createUndoStack, applyUndo, pointIsHidden } from './vr-point.js?v=20261221-build894';
+import { createVrPointMarkers, createSurfaceCursor } from './vr-point-markers.js?v=20261221-build894';
+import { createAnchorDots, dotBehindCard, ANCHOR_DOT_DIAMETER_M, LEG_WIDTH_M, LEG_MIN_ANGLE } from './vr-anchor-dots.js?v=20261221-build894'; // the dot at the foot of a pinned label's leader
+import { createLabelBatch } from './vr-label-batch.js?v=20261221-build894'; // the name cards and their legs drawn in a few calls
+import { buildClsData } from './point-cls.js?v=20261221-build894';
+import { createHiddenClsManager } from './hidden-cls-state.js?v=20261221-build894';
+import { onDatasetChange } from './dataset-reset.js?v=20261221-build894';
+import { shadeRangeStep, shadeValueAt, shadePosOf, createShadeAutoScheduler } from './cap-shade.js?v=20261221-build894'; // the per-segment shading range (slider positions <-> data values);: the scheduler of the auto range
+import { STEP_PRESS, stepClamp, createStepHold } from './value-step.js?v=20261221-build894'; // ＋ / − of the data-value sliders: 10 per press, hold repeats and speeds up to 100
+import { formatCtValue } from './utils.js?v=20261221-build894';
+import { createHoldTracker, createHoldRing, HOLD_RING_RADIUS, HOLD_RING_MIN_DIST } from './vr-hold-ring.js?v=20261221-build894';
+import { WHEEL_ITEMS, DEFAULT_WHEEL, normalizeWheelItems, migrateWheelSectionFlip, setWheelItem, moveWheelItem, clearWheelItem, createRingMenu, createWheelStick, createButtonPress } from './vr-ring.js?v=20261221-build894';
+import { getComments, getMarkersShown, onCommentsChange, commentMatchesSeries, commentTarget, removeComment, restoreComment, updateCommentPosition, updateCommentText, updateCommentColor } from './comments.js?v=20261221-build894';
+import { POINT_PALETTE, pointColor, normalizeColor } from './point-colors.js?v=20261221-build894';
+import { combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261221-build894';
+export { WebGlVolumeRenderer, webglVolumeEnabled } from './webgl-volume.js?v=20261221-build894'; // the page's WebGL volume (no WebGPU) is handed to app.js through this module's existing lazy load
+import { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep.js?v=20261221-build894'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker
+import { createSwapGuard, runDataSwap, createUploadQueue, createSettleGate, createFrameGapMonitor, swapPlan, SWAP_STAGES, SETTLE_TIMEOUT_MS, LOAD_TIMEOUT_MS, CACHE_READ_TIMEOUT_MS, VR_STORE_FLUSH_MS, saveShouldWait, withTimeout } from './vr-data-switch.js?v=20261221-build894'; // switching the data inside a running session
+import { classifiedAt, marchClassificationHitInfo } from './vr-pick.js?v=20261221-build894';
+import { VR_TARGET_SIDE, volumeMeta, editDescsOf, regionItemsOf, childItemsOf, classifyStateOf, shownMask as shownMaskOf, shownRegions as shownRegionsOf, shownChildren as shownChildrenOf } from './vr-prep-inputs.js?v=20261221-build894'; // stage 1 of the sample pairs: what the preparation reads is ONE object (inp); the page's own is pageInputs below
+import { createSkipBuild, createSkipState, skipGrid, skipUsable } from './vr-skip-occupancy.js?v=20261221-build894'; // the creep-skip occupancy bits of the combined texture (VR max-zoom cost)
+import { createSegCutField, segCutFieldKey, segCutNeedsRequest, segCutAcceptAnswer, segCutSafeChannels, segCutDrawPhase, segCutMultiFits } from './vr-segcut-field.js?v=20261221-build894'; // PROTOTYPE (selective section): the cut side's field, built in a worker
+import { createComboRebuild } from './vr-combo-rebuild.js?v=20261221-build894';
+import { hideBitsOn, hideBitsSame, hideBitsAny } from './vr-hide-field.js?v=20261221-build894'; // the distance field of the visible content while a result / child is hidden //: the combined texture rebuilt off the frame when the shown segments change
+import { setBusySlot, reportBusyProgress } from './progress-modal.js?v=20261221-build894';
+import { tr } from './i18n.js?v=20261221-build894';
+import { regionCustomName, regionChipTitle } from './region-name.js?v=20261221-build894'; // the shared region name rule (name, else ID <atlas id>)
 // ONE name rule for a result in every list (the 3D chip, the VR tree rows, the VR 解析 tab, the かんたん menu): "<number>. <name | ID <atlasId> | the segment names joined with +>" (region-name.js regionChipTitle)
 const vrChipTitle=r=>{const g=analysisRegions.find(x=>x.id===r.rid);return g?regionChipTitle(g,tr):r.rid+'. '+r.segmentKeys.map(k=>tr(k)||k).join('+')};
-import { wrapMenuText, stackMenuRows } from './vr-menu-text.js?v=20261221-build893';
-import { activeEventLevel, levelForSample, chooseEventLevel, levelSwitchItems, sampleHasLevel, levelSwitchTargets, canSwitchData, EVENT_LEVELS, datasetForSample, datasetLabel, eventModeOn, missionLines, simpleMenuSegments, triggerModeRow, labelTargets, triggerMode, TRIGGER_AT_START, resetPress, resetArmed, RESET_ARM_MS, simpleMenuLayout, SIMPLE_MENU, sliceOpacityValue, sliceDrawState, sliderHitTest, sliderGrabOffset, sliderValueAt, KNOB_GRAB_PX } from './event-mode.js?v=20261221-build893'; // 体験会モード - the chosen level's mission on the help board, the かんたん menu
-import { VIEW_TOGGLE_ID, VIEW_TOGGLE_BUTTON, SECTION_DELETE_ID, createViewToggle, createDoublePress, ringIdsFor } from './vr-view-toggle.js?v=20261221-build893';
-import { vrSpacingNote, vrVolumeText } from './vr-spacing-note.js?v=20261221-build893';
-import { NORM_LONG, physicalExtentsMm, longestMm, realMagnification, realHolderScale, startHolderScale, tutorialHolderScale, smallForTutorial, TUT_VOLUME_FWD, TUT_VOLUME_DOWN, magnificationText, createScaleTag, clampScale, pinchScale, scaleLimits, oversizeNote, planeFrameLocalScale, planeTagLocalScale, scaleLineText, scalePosOf, posToScale, scaleStep, viewTabScaleLayout } from './vr-real-scale.js?v=20261221-build893';
-import { createAutoQuality, autoFloor, STEP_LEVELS, STEP_CHOICES, stepChoiceScale, marchStep } from './vr-auto-quality.js?v=20261221-build893';
-import { createVrHuLine } from './vr-hu-line.js?v=20261221-build893';
-import { huMenuTexts, voxelFromHits } from './vr-hu-line-core.js?v=20261221-build893';
-import { setHuLineDeferred } from './hu-line-model.js?v=20261221-build893';
-import { createVrMeasure, LABEL_LIT_SCALE } from './vr-measure.js?v=20261221-build893';
-import { resetUserState } from './event-fresh.js?v=20261221-build893'; // 最初から in the tutorial (practice data only, see tutorial-ui.js resetTutorialAll)
-import { tutorialModeOn, createTutorialVr, createSlideViewer, panelTabs, TAB_H, PAGE_H, layoutLevelSlide, levelBoardH, menuAnnotation, menuTargetRect } from './tutorial-vr.js?v=20261221-build893'; // チュートリアル on the help board (only made when tutorialMode is on);: the read-only guide, the level slide, the menu pointer
-import { levelSlide, createSlideImages } from './tutorial-slides.js?v=20261221-build893'; // the 体験会 level slides (ev board: the slide's picture)
-import { vrInitialScaleOf } from './sample-registry.js?v=20261221-build893';
-import { TUT_SAMPLE } from './tutorial-data.js?v=20261221-build893'; // the live tutorial runs on its practice data only
-import { emit, scaleChanged, poseMoved } from './tutorial-signal.js?v=20261221-build893'; // tutorial: one-line signals at the action sites (no-op without a listener)
-import { horizAngleDeg } from './tutorial-orient.js?v=20261221-build893'; // the tutorial's entry guidance (look right / left): head turn toward a board
-import { createControllerHints, createEdgeArrow, createBoardArrow, boardSide, edgeArrowShown } from './tutorial-3d.js?v=20261221-build893'; // the tutorial's 3D guides (controller button, edge arrow, arrow over the menu)
-import { MAX_SECTION_PLANES, canAddDedicatedSection, sharedSectionInterval, nextPlaneColor, frameDepthTest, ARROW_LEN, ARROW_FLASH_MS, arrowFade, arrowShown, tagBehindTissue, sectionPage, pageOfPlane, SECTION_ROWS_PER_PAGE, FLING_UNDO_MS, FLING_DEBUG_MS, createVelocityTracker, flingDecision, frameOutOfView, outOfViewNow, createOutOfViewTracker, outOfViewRelease, flingDebugLines, capVelocity, flyStep, makeSectionSnapshot, restorePlan, createSectionUndo, undoButtonPlace } from './vr-section-frame.js?v=20261221-build893';
-import { createUndoButton } from './vr-undo-button.js?v=20261221-build893';
-import { createFlingDebugTag } from './vr-fling-debug.js?v=20261221-build893';
-import { EMPTY_PINCH, isHand, wristScrollGain, wristScrollSign, wristScrollKeep, NEAR_KINDS, boxDist, centeredBoxDist, squareOutlineDist, pickNearGrab, HAND_RAY_MODES, normalizeHandRay } from './vr-hand.js?v=20261221-build893'; // hand tracking (Quest 3): pure helpers
-import { createHandInput, HAND_LABEL_MOVE_M } from './vr-hand-view.js?v=20261221-build893'; // the hand's ray, wrist menu, fingertips
-import { LABEL_HIDE_DEFAULT, normalizeLabelHide, gpuOcclusionActive, depthVoxelSize, boardVisible, GHOST_ALPHA, EMBEDDED_ALPHA, occludedPass, pinMaterialState } from './vr-depth.js?v=20261221-build893';
-import { highlightColor, highlightIndex, createHighlightTracker, anyLit } from './region-highlight.js?v=20261221-build893';
-import { pinLine, pinPlaceLimited, pinPulledIntoTissue, pinDue, pinJudge, createScaleSettle, createLabelThinner, setLeaderIfMoved, createFaceCache, clippedAt, rayCovered, CARD_W0, CARD_H0, cardLayout, cardHalfW, cardHalfH } from './vr-label-occlusion.js?v=20261221-build893';
-import { brickOccupancy, writeBrickOccupancy } from './vr-brick-occupancy.js?v=20261221-build893';
-import { createProbeGate } from './measure-label.js?v=20261221-build893';
-import { recoverCachedClassSupport, tagClassSupportTexture, ctShadedSupport, supportProjectionOk, intersectSupportScissor } from './vr-ct-scissor.js?v=20261221-build893';
-import { sliceIndex, sliceRange, boxFromRange, createSegScan, segScanStart, segScanStep, segsSubset, segsFromUniforms, contentKeyChanged, KEY_LEN, createContentBox } from './vr-content-box.js?v=20261221-build893'; // the proxy box = the box of what can be drawn
-import { regionVisible, setRegionVisible, onRegionVisibleChange, regionHidden, setRegionHidden, onRegionHiddenChange, regionLutAlpha, regionLutHiddenSlots, hiddenRegionVoxelOf, anyHiddenVoxel } from './region-visibility.js?v=20261221-build893';
-import { buildSegmentTree, pageTreeLines, ellipsize } from './segment-tree.js?v=20261221-build893';
-import { setRegionLabel, setRegionLabelOffset, withOffset, surfaceAnchor, voxelFromLocalVr, clampVoxel, labelLocal, offsetForLocal, vrVoxelStep, rectEdgePoint, leaderVisible, labelSegmentsShown, glowRid, keepLengthFactor, scaledStep, normalizeLabelOverlap, thinActive, LABEL_OVERLAP_MODES } from './analysis-label.js?v=20261221-build893';
-import { childLabelItem, childLabelItems, childLabelItemById, hasChildLabels, childLabelTitle, childVolumeMm3, childKeyAtHit, hitLabelRids, labelToggle, pairShifts } from './child-labels.js?v=20261221-build893'; // a child segment's name label (hover card, pinned card) is the analysis label's, kept on the child
-import { childByKey } from './child-segments.js?v=20261221-build893';
-import { hiddenShapeCount, showAllHiddenShapes } from './segments.js?v=20261221-build893'; // stage 3: 「すべて表示（隠 N）」 of the かんたん menu
-import { ringState, regionRingItems, partRingItems, regionRingName, applyRingItem, ringTargetOf } from './region-ring.js?v=20261221-build893'; // stage 3: the long-press ring of a region / a child
-import { createVrSelfCheck, selfCheckTexts } from './vr-self-check.js?v=20261221-build893'; // 詳細 > 自己診断 (automated frame-time scenarios)
-import { createScaleGuard, createFlapGuard, variantFallback } from './vr-flicker-guard.js?v=20261221-build893'; // flicker safety guard
-import { eyeMetrics, volumeScissors, capFromPpv, capFromBudget, nextCap, foveaRect, outsideFovea, ringFovea, foveaWorth, qualityText, FOVEA_K, CAP_MIN, addVolumeEye, boxCoversView, pairComposites } from './vr-render-scale.js?v=20261221-build893'; // data-resolution render scale + offscreen foveation
-import { getMeasureStart, startMeasure, cancelMeasure, pickMeasureEnd, onMeasureStartChange, removeMeasurement, restoreMeasurements, measurementsOfPoint, seriesSpacing } from './measurements.js?v=20261221-build893';
-import { APP_BUILD } from './version.js?v=20261221-build893';
-import { wc, ww } from './ui-shell.js?v=20261221-build893';
-import { VOLUME_FWD, VOLUME_DOWN, MENU_OFFSET, HELP_OFFSET, HU_PANEL_OFFSET, EV_OFFSET, EV_WIDTH, EV_RES, MENU_WIDTH, MENU_CANVAS, HELP_WIDTH, HELP_RES, HIST_OFFSET, HIST_WIDTH, FOLLOW_ANGLE, FOLLOW_DIST } from './vr-layout.js?v=20261221-build893';
-import { onHistogramChange, getHistogramRange, getHistogramLog, setHistogramLog, setHistogramRange } from './histogram-ui.js?v=20261221-build893';
-import { createVrLabelHistogram, UNLABELED_COLOR, labelSlot, labelRegion } from './vr-label-histogram.js?v=20261221-build893';
-import { rangeRes } from './vr-histogram-layout.js?v=20261221-build893';
-import { dataAxis } from './segments.js?v=20261221-build893'; // the histogram axis of the data (histogram.js axisFor + the series' value step)
-import { getHuMode, setHuMode, HU_MODE_FILTERED, HU_MODE_RAW } from './effective-hu.js?v=20261221-build893';
-import { createVrHistogramPanel } from './vr-histogram-panel.js?v=20261221-build893';
-import { createPartLog, partLogFileName, PART_LOG_KEY } from './vr-part-log.js?v=20261221-build893'; // the part-cut diagnostic log (kept in memory during the session, offered as a text file after it)
-import { createXrTiming } from './vr-xr-timing.js?v=20261221-build893';
-import { lightingGLSL, lightingVertexGLSL, materialVec, MATERIALS, materialKey } from './lighting.js?v=20261221-build893'; // one lighting model for the desktop volume, this VR / AR volume and the 3D-view meshes
+import { wrapMenuText, stackMenuRows } from './vr-menu-text.js?v=20261221-build894';
+import { activeEventLevel, levelForSample, chooseEventLevel, levelSwitchItems, sampleHasLevel, levelSwitchTargets, canSwitchData, EVENT_LEVELS, datasetForSample, datasetLabel, eventModeOn, missionLines, simpleMenuSegments, triggerModeRow, labelTargets, triggerMode, TRIGGER_AT_START, resetPress, resetArmed, RESET_ARM_MS, simpleMenuLayout, SIMPLE_MENU, sliceOpacityValue, sliceDrawState, sliderHitTest, sliderGrabOffset, sliderValueAt, KNOB_GRAB_PX } from './event-mode.js?v=20261221-build894'; // 体験会モード - the chosen level's mission on the help board, the かんたん menu
+import { VIEW_TOGGLE_ID, VIEW_TOGGLE_BUTTON, SECTION_DELETE_ID, createViewToggle, createDoublePress, ringIdsFor } from './vr-view-toggle.js?v=20261221-build894';
+import { vrSpacingNote, vrVolumeText } from './vr-spacing-note.js?v=20261221-build894';
+import { NORM_LONG, physicalExtentsMm, longestMm, realMagnification, realHolderScale, startHolderScale, tutorialHolderScale, smallForTutorial, TUT_VOLUME_FWD, TUT_VOLUME_DOWN, magnificationText, createScaleTag, clampScale, pinchScale, scaleLimits, oversizeNote, planeFrameLocalScale, planeTagLocalScale, scaleLineText, scalePosOf, posToScale, scaleStep, viewTabScaleLayout } from './vr-real-scale.js?v=20261221-build894';
+import { createAutoQuality, autoFloor, STEP_LEVELS, STEP_CHOICES, stepChoiceScale, marchStep } from './vr-auto-quality.js?v=20261221-build894';
+import { createVrHuLine } from './vr-hu-line.js?v=20261221-build894';
+import { huMenuTexts, voxelFromHits } from './vr-hu-line-core.js?v=20261221-build894';
+import { setHuLineDeferred } from './hu-line-model.js?v=20261221-build894';
+import { createVrMeasure, LABEL_LIT_SCALE } from './vr-measure.js?v=20261221-build894';
+import { resetUserState } from './event-fresh.js?v=20261221-build894'; // 最初から in the tutorial (practice data only, see tutorial-ui.js resetTutorialAll)
+import { tutorialModeOn, createTutorialVr, createSlideViewer, panelTabs, TAB_H, PAGE_H, layoutLevelSlide, levelBoardH, menuAnnotation, menuTargetRect } from './tutorial-vr.js?v=20261221-build894'; // チュートリアル on the help board (only made when tutorialMode is on);: the read-only guide, the level slide, the menu pointer
+import { levelSlide, createSlideImages } from './tutorial-slides.js?v=20261221-build894'; // the 体験会 level slides (ev board: the slide's picture)
+import { vrInitialScaleOf } from './sample-registry.js?v=20261221-build894';
+import { TUT_SAMPLE } from './tutorial-data.js?v=20261221-build894'; // the live tutorial runs on its practice data only
+import { emit, scaleChanged, poseMoved } from './tutorial-signal.js?v=20261221-build894'; // tutorial: one-line signals at the action sites (no-op without a listener)
+import { horizAngleDeg } from './tutorial-orient.js?v=20261221-build894'; // the tutorial's entry guidance (look right / left): head turn toward a board
+import { createControllerHints, createEdgeArrow, createBoardArrow, boardSide, edgeArrowShown } from './tutorial-3d.js?v=20261221-build894'; // the tutorial's 3D guides (controller button, edge arrow, arrow over the menu)
+import { MAX_SECTION_PLANES, canAddDedicatedSection, sharedSectionInterval, nextPlaneColor, frameDepthTest, ARROW_LEN, ARROW_FLASH_MS, arrowFade, arrowShown, tagBehindTissue, sectionPage, pageOfPlane, SECTION_ROWS_PER_PAGE, FLING_UNDO_MS, FLING_DEBUG_MS, createVelocityTracker, flingDecision, frameOutOfView, outOfViewNow, createOutOfViewTracker, outOfViewRelease, flingDebugLines, capVelocity, flyStep, makeSectionSnapshot, restorePlan, createSectionUndo, undoButtonPlace } from './vr-section-frame.js?v=20261221-build894';
+import { createUndoButton } from './vr-undo-button.js?v=20261221-build894';
+import { createFlingDebugTag } from './vr-fling-debug.js?v=20261221-build894';
+import { EMPTY_PINCH, isHand, wristScrollGain, wristScrollSign, wristScrollKeep, NEAR_KINDS, boxDist, centeredBoxDist, squareOutlineDist, pickNearGrab, HAND_RAY_MODES, normalizeHandRay } from './vr-hand.js?v=20261221-build894'; // hand tracking (Quest 3): pure helpers
+import { createHandInput, HAND_LABEL_MOVE_M } from './vr-hand-view.js?v=20261221-build894'; // the hand's ray, wrist menu, fingertips
+import { LABEL_HIDE_DEFAULT, normalizeLabelHide, gpuOcclusionActive, depthVoxelSize, boardVisible, GHOST_ALPHA, EMBEDDED_ALPHA, occludedPass, pinMaterialState } from './vr-depth.js?v=20261221-build894';
+import { highlightColor, highlightIndex, createHighlightTracker, anyLit } from './region-highlight.js?v=20261221-build894';
+import { pinLine, pinPlaceLimited, pinPulledIntoTissue, pinDue, pinJudge, createScaleSettle, createLabelThinner, setLeaderIfMoved, createFaceCache, clippedAt, rayCovered, CARD_W0, CARD_H0, cardLayout, cardHalfW, cardHalfH } from './vr-label-occlusion.js?v=20261221-build894';
+import { brickOccupancy, writeBrickOccupancy } from './vr-brick-occupancy.js?v=20261221-build894';
+import { createProbeGate } from './measure-label.js?v=20261221-build894';
+import { recoverCachedClassSupport, tagClassSupportTexture, ctShadedSupport, supportProjectionOk, intersectSupportScissor } from './vr-ct-scissor.js?v=20261221-build894';
+import { sliceIndex, sliceRange, boxFromRange, createSegScan, segScanStart, segScanStep, segsSubset, segsFromUniforms, contentKeyChanged, KEY_LEN, createContentBox } from './vr-content-box.js?v=20261221-build894'; // the proxy box = the box of what can be drawn
+import { regionVisible, setRegionVisible, onRegionVisibleChange, regionHidden, setRegionHidden, onRegionHiddenChange, regionLutAlpha, regionLutHiddenSlots, hiddenRegionVoxelOf, anyHiddenVoxel } from './region-visibility.js?v=20261221-build894';
+import { buildSegmentTree, pageTreeLines, ellipsize } from './segment-tree.js?v=20261221-build894';
+import { setRegionLabel, setRegionLabelOffset, withOffset, surfaceAnchor, voxelFromLocalVr, clampVoxel, labelLocal, offsetForLocal, vrVoxelStep, rectEdgePoint, leaderVisible, labelSegmentsShown, glowRid, keepLengthFactor, scaledStep, normalizeLabelOverlap, thinActive, LABEL_OVERLAP_MODES } from './analysis-label.js?v=20261221-build894';
+import { childLabelItem, childLabelItems, childLabelItemById, hasChildLabels, childLabelTitle, childVolumeMm3, childKeyAtHit, hitLabelRids, labelToggle, pairShifts } from './child-labels.js?v=20261221-build894'; // a child segment's name label (hover card, pinned card) is the analysis label's, kept on the child
+import { childByKey } from './child-segments.js?v=20261221-build894';
+import { hiddenShapeCount, showAllHiddenShapes } from './segments.js?v=20261221-build894'; // stage 3: 「すべて表示（隠 N）」 of the かんたん menu
+import { ringState, regionRingItems, partRingItems, regionRingName, applyRingItem, ringTargetOf } from './region-ring.js?v=20261221-build894'; // stage 3: the long-press ring of a region / a child
+import { createVrSelfCheck, selfCheckTexts } from './vr-self-check.js?v=20261221-build894'; // 詳細 > 自己診断 (automated frame-time scenarios)
+import { createScaleGuard, createFlapGuard, variantFallback } from './vr-flicker-guard.js?v=20261221-build894'; // flicker safety guard
+import { eyeMetrics, volumeScissors, capFromPpv, capFromBudget, nextCap, foveaRect, outsideFovea, ringFovea, foveaWorth, qualityText, FOVEA_K, CAP_MIN, addVolumeEye, boxCoversView, pairComposites } from './vr-render-scale.js?v=20261221-build894'; // data-resolution render scale + offscreen foveation
+import { getMeasureStart, startMeasure, cancelMeasure, pickMeasureEnd, onMeasureStartChange, removeMeasurement, restoreMeasurements, measurementsOfPoint, seriesSpacing } from './measurements.js?v=20261221-build894';
+import { APP_BUILD } from './version.js?v=20261221-build894';
+import { wc, ww } from './ui-shell.js?v=20261221-build894';
+import { VOLUME_FWD, VOLUME_DOWN, MENU_OFFSET, HELP_OFFSET, HU_PANEL_OFFSET, EV_OFFSET, EV_WIDTH, EV_RES, MENU_WIDTH, MENU_CANVAS, HELP_WIDTH, HELP_RES, HIST_OFFSET, HIST_WIDTH, FOLLOW_ANGLE, FOLLOW_DIST } from './vr-layout.js?v=20261221-build894';
+import { onHistogramChange, getHistogramRange, getHistogramLog, setHistogramLog, setHistogramRange } from './histogram-ui.js?v=20261221-build894';
+import { createVrLabelHistogram, UNLABELED_COLOR, labelSlot, labelRegion } from './vr-label-histogram.js?v=20261221-build894';
+import { rangeRes } from './vr-histogram-layout.js?v=20261221-build894';
+import { dataAxis } from './segments.js?v=20261221-build894'; // the histogram axis of the data (histogram.js axisFor + the series' value step)
+import { getHuMode, setHuMode, HU_MODE_FILTERED, HU_MODE_RAW } from './effective-hu.js?v=20261221-build894';
+import { createVrHistogramPanel } from './vr-histogram-panel.js?v=20261221-build894';
+import { createPartLog, partLogFileName, PART_LOG_KEY } from './vr-part-log.js?v=20261221-build894'; // the part-cut diagnostic log (kept in memory during the session, offered as a text file after it)
+import { createXrTiming } from './vr-xr-timing.js?v=20261221-build894';
+import { lightingGLSL, lightingVertexGLSL, materialVec, MATERIALS, materialKey } from './lighting.js?v=20261221-build894'; // one lighting model for the desktop volume, this VR / AR volume and the 3D-view meshes
 
 const BG=new THREE.Color(0.035,0.045,0.05);
 const BRICK=PREP_BRICK;
@@ -236,19 +236,23 @@ uniform sampler3D segCutField;
 // a field. A slot without a field is read as before (the combined alpha).
 #define VRL_FIELD_SLOTS
 uniform vec4 segCutHas;uniform mat4 segCutMap;
+// build 893: segCutAll = a one at the channel that holds the field of the places where every slot with a field is cut (vr-segcut-field.js chanCount), zero when there is none or it is not safe (the host)
+uniform vec4 segCutAll;
 // build 893: with two or three planes the march reads the field per CHANNEL, as many channels as the program has planes (no more slots than planes can have a plane of their own): FCH = vec2 / vec3.
 // Quest 3 (mouse head with structures, the largest zoom; the same picture): planes on soft tissue and bone 32 -> 20 ms a frame, on soft tissue, bone and lung 39..47 -> 31 ms. With four planes the four slots
 // through segCutMap stay (per channel there is no fewer to read, and it measured 5..7 ms slower: 48..60 -> 54..67 ms)
 #if SECTION_PLANES==2
 #define VRL_FCH
 #define FCH vec2
-#define FCH_MAX(v) max(v.x,v.y)
-#define FCH_SUM(v) (v.x+v.y)
+#define FCH_MAX(v) max((v).x,(v).y)
+#define FCH_MIN(v) min((v).x,(v).y)
+#define FCH_SUM(v) ((v).x+(v).y)
 #elif SECTION_PLANES==3
 #define VRL_FCH
 #define FCH vec3
-#define FCH_MAX(v) max(max(v.x,v.y),v.z)
-#define FCH_SUM(v) (v.x+v.y+v.z)
+#define FCH_MAX(v) max(max((v).x,(v).y),(v).z)
+#define FCH_MIN(v) min(min((v).x,(v).y),(v).z)
+#define FCH_SUM(v) ((v).x+(v).y+(v).z)
 #endif
 #endif
 #ifdef VRL_OPAQUE
@@ -940,7 +944,7 @@ void main(){
  // per-slot form read through the matrix at every sample (a one-hot dot is exact). A channel past FCH (a field built for more planes, still bound after a plane was taken away) is not read: its slot is read
  // as a slot without a field (the combined alpha), slower and exact.
  vec4 fS4=vec4(dot(segCutMap[0],sgS),dot(segCutMap[1],sgS),dot(segCutMap[2],sgS),dot(segCutMap[3],sgS)),fE4=vec4(dot(segCutMap[0],sgE),dot(segCutMap[1],sgE),dot(segCutMap[2],sgE),dot(segCutMap[3],sgE)),fH4=vec4(dot(segCutMap[0],segCutHas),dot(segCutMap[1],segCutHas),dot(segCutMap[2],segCutHas),dot(segCutMap[3],segCutHas));
- FCH fS=FCH(fS4),fE=FCH(fE4),fH=FCH(fH4);
+ FCH fS=FCH(fS4),fE=FCH(fE4),fH=FCH(fH4);bool fAll=dot(segCutAll,vec4(1.0))>0.5;
 #endif
 #endif
  float sgNT=-1.0;int sgNP=-1; // sgNT / sgNP: the next dedicated plane's crossing (a cut face) after the cap in hand
@@ -1202,7 +1206,9 @@ void main(){
    // each cut slot's own field, stopped at the plane ahead where that slot's kept side begins (sgS > t); the largest of them is the jump (each is a lower bound of the distance to the next voxel that can be a hit)
    if(scF){
 #ifdef VRL_FCH
-    FCH sfv=FCH(texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999))))*255.0;FCH sah=FCH(greaterThan(fS,FCH(t)));sfv=min(sfv,sah*(1.8+clamp(fS-FCH(t),0.0,1e9)/jkA)+(1.0-sah)*1e9)*scCb;dd=FCH_MAX(sfv);
+    vec4 sft=texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)))*255.0;FCH sah=FCH(greaterThan(fS,FCH(t))),lim=sah*(1.8+clamp(fS-FCH(t),0.0,1e9)/jkA)+(1.0-sah)*1e9;dd=FCH_MAX(min(FCH(sft),lim)*scCb);
+    // build 893: where every slot with a field is cut, the all-cut channel (its seeds: none of those slots' own tissue), up to the nearest plane where one of them is kept again
+    if(fAll&&FCH_SUM(scCb)>FCH_SUM(fH)-0.5)dd=max(dd,min(dot(sft,segCutAll),FCH_MIN(lim+(1.0-fH)*1e9)));
 #else
     vec4 sfv=segCutMap*texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)))*255.0;vec4 sah=vec4(greaterThan(sgS,vec4(t)));sfv=min(sfv,sah*(1.8+clamp(sgS-vec4(t),0.0,1e9)/jkA)+(1.0-sah)*1e9)*scCb;dd=max(max(sfv.x,sfv.y),max(sfv.z,sfv.w));
 #endif
@@ -1478,7 +1484,9 @@ void main(){
    // each cut slot's own field, stopped at the plane ahead where that slot's kept side begins (sgS > t); the largest of them is the jump (each is a lower bound of the distance to the next voxel that can be a hit)
    if(scF){
 #ifdef VRL_FCH
-    FCH sfv=FCH(texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999))))*255.0;FCH sah=FCH(greaterThan(fS,FCH(t)));sfv=min(sfv,sah*(1.8+clamp(fS-FCH(t),0.0,1e9)/jkA)+(1.0-sah)*1e9)*scCb;dd=FCH_MAX(sfv);
+    vec4 sft=texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)))*255.0;FCH sah=FCH(greaterThan(fS,FCH(t))),lim=sah*(1.8+clamp(fS-FCH(t),0.0,1e9)/jkA)+(1.0-sah)*1e9;dd=FCH_MAX(min(FCH(sft),lim)*scCb);
+    // build 893: where every slot with a field is cut, the all-cut channel (its seeds: none of those slots' own tissue), up to the nearest plane where one of them is kept again
+    if(fAll&&FCH_SUM(scCb)>FCH_SUM(fH)-0.5)dd=max(dd,min(dot(sft,segCutAll),FCH_MIN(lim+(1.0-fH)*1e9)));
 #else
     vec4 sfv=segCutMap*texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)))*255.0;vec4 sah=vec4(greaterThan(sgS,vec4(t)));sfv=min(sfv,sah*(1.8+clamp(sgS-vec4(t),0.0,1e9)/jkA)+(1.0-sah)*1e9)*scCb;dd=max(max(sfv.x,sfv.y),max(sfv.z,sfv.w));
 #endif
@@ -6751,11 +6759,11 @@ export async function startVrView({language='ja',mode='vr',rate90to72=false,onSt
   // the frame draws (variantKey: its direct program and its offscreen copy), when it is first drawn with the cut; another variant (the screenshot's 'full', a 4-slot data set's) is compiled when it is needed (a device without a parallel
   // compile links every program on the GPU thread: all six variants at once held the headset at a few fps for seconds). The screenshot draws the 'full' variant: compiled there, when first taken.
   // Per frame nothing is allocated while the state stays: the lists below are reused, the strings (the request key, the mode line, the status) are made only when what they say changes.
-  const scS={mgr:null,data:null,gen:0,dgen:0,want:'',wantBase:'',wantSeq:0,seq:0,tex:null,texKey:'',texBase:'',texLayout:[],texAll:0,texDgen:-1,texSeq:0,upTex:null,upKey:'',t0:0,lastMs:-1,sets:new Map(),wasActive:false,cap:-1,skip:null,skipBound:false,mode:'',diag:'',
+  const scS={mgr:null,data:null,gen:0,dgen:0,want:'',wantBase:'',wantSeq:0,seq:0,tex:null,texKey:'',texBase:'',texLayout:[],texAll:0,texCut:false,texDgen:-1,texSeq:0,upTex:null,upKey:'',t0:0,lastMs:-1,sets:new Map(),wasActive:false,cap:-1,skip:null,skipBound:false,mode:'',diag:'',
    ded:[],fieldSlots:[],fields:[],own:new Set(),has:[0,0,0,0],orderBits:-1,slotKeys:null,baseGen:-1,baseOther:-1,base:'',rqGen:-1,rqOther:-1,rqFp:-1,rqTex:-1,rqWant:-1,mA:-2,mB:0,mH:0,mStatus:'',statusSig:-1,eSet:'',eIdx:[],eSeq:0,baseSlot:-1,prepT0:-1};
   // texBase / texLayout: what the bound field texture was built for: the shown set (the key without its slots) and the slot of each channel (layout[0] = the slot of segCutMask: the programs without field channels read channel r only);
   // texAll / texDgen: the slots whose voxels are its seeds (the other slots it was built for + layout[0]; channel j's seeds are texAll but layout[j]) and the data it was built from (scS.dgen)
-  const scUni=u=>{if(!u.segCutMask){u.segPlane={value:new Array(MAX_SECTION_PLANES).fill(0)};u.segKidsAll={value:0};u.segCutMask={value:0};u.segCutKids={value:0};u.segCutField={value:dummyEdit};u.segCutSkip={value:0};u.segCutSkipTex={value:skipDummy()};u.segCutHas={value:new THREE.Vector4()};u.segCutMap={value:new THREE.Matrix4().set(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)}}};
+  const scUni=u=>{if(!u.segCutMask){u.segPlane={value:new Array(MAX_SECTION_PLANES).fill(0)};u.segKidsAll={value:0};u.segCutMask={value:0};u.segCutKids={value:0};u.segCutField={value:dummyEdit};u.segCutSkip={value:0};u.segCutSkipTex={value:skipDummy()};u.segCutHas={value:new THREE.Vector4()};u.segCutAll={value:new THREE.Vector4()};u.segCutMap={value:new THREE.Matrix4().set(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)}}};
   const scFixedPlanes=[null,{value:new Int32Array(1)},{value:new Int32Array(2)},{value:new Int32Array(3)},{value:new Int32Array(4)}],scWarm=gpu?.segCutWarm?.cache===renderer.properties?gpu.segCutWarm.keys:new Set(),scPar=parallelCompile(renderer);
   const scEnsure=(vk,compile=true,limit=0,multi=false)=>{
    const st=msets.get(setKey),nh=!!hideFreeOf(st,material.uniforms,vk,true),shared=limit>1&&segCut.shared;multi=multi&&limit>1&&!shared;
@@ -6807,7 +6815,7 @@ export async function startVrView({language='ja',mode='vr',rate90to72=false,onSt
   // the field's builder (made once for the data: a change of the main slot keeps it and only asks again, the inputs it lacks are sent then)
   const segCutMgrReset=()=>{scS.mgr?.dispose();scS.mgr=null;scS.want='';scS.wantBase='';scS.wantSeq++};
   // everything (the data changed, or the session ends)
-  segCutDispose=()=>{segCutMgrReset();scS.data=null;if(scS.upKey)uploadQueue.drop(x=>x===scS.upKey);scS.upTex?.dispose();scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.texBase='';scS.texLayout=[];scS.texAll=0;scS.texDgen=-1;scS.texSeq++;scS.upKey='';disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};
+  segCutDispose=()=>{segCutMgrReset();scS.data=null;if(scS.upKey)uploadQueue.drop(x=>x===scS.upKey);scS.upTex?.dispose();scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.texBase='';scS.texLayout=[];scS.texAll=0;scS.texCut=false;scS.texDgen=-1;scS.texSeq++;scS.upKey='';disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};
   const scSlotOf=tg=>tg.kind==='preset'?scS.slotKeys.indexOf(tg.key):-1;
   // the status line of the 断面 tab (why: 0 drawn, 1 a part is out, 2 no distance field, 3 grid mismatch, 4 the programs failed, 5 the programs are being prepared; phase: 0 the field of this shown set, 1 an older field
   // that still covers it, 2 being prepared (prep: 0 built, 1 uploaded, 2 inputs being sent, fed %), 3 its build failed, -1 no field (no parent preset with a plane): 2 and 3 draw without it)
@@ -6875,14 +6883,14 @@ export async function startVrView({language='ja',mode='vr',rate90to72=false,onSt
      if(r&&(!segCutAcceptAnswer(r.tag.base,base)||r.tag.dgen!==scS.dgen)){scS.want='';scS.wantSeq++} // the answer of a request made for an earlier shown set while the set changed back to one the texture in use covers: dropped (the next change asks again)
      else if(r){
       if(scS.upKey)uploadQueue.drop(x=>x===scS.upKey);scS.upTex?.dispose();
-      const nCh=r.layout.length<=1?1:r.layout.length===2?2:4; // the channels of the bytes (segCutMultiBytes: 3 fields are padded to 4)
+      const nK=r.layout.length+(r.cut?1:0),nCh=nK<=1?1:nK===2?2:4; // the channels of the bytes (segCutMultiBytes: 3 fields are padded to 4; r.cut: the all-cut channel after the slots', build 893)
       const k='segCut'+(++scS.seq),tex=slicedTexture(k,r.bytes,t.dims,nCh,nCh===1?THREE.RedFormat:nCh===2?THREE.RGFormat:THREE.RGBAFormat,THREE.UnsignedByteType,THREE.LinearFilter,[]),kk=r.tag.want,kb=r.tag.base,kl=r.layout,ka=(r.mask|(1<<r.layout[0]))&15,kd=r.tag.dgen,t0=r.tag.t0,tu=performance.now();
       tex.wrapS=tex.wrapT=tex.wrapR=THREE.ClampToEdgeWrapping;scS.upTex=tex;scS.upKey=k;
       disposeSegCutSkip();
       // A sample of the cut slot on its cut side is no hit unless a kept child is there (none without a child index). A bit proves that every other shown slot is outside, no corner of the cell is in a child
       // (r.skip: the field with 255 at the child voxels) and the cut field would take a single step.
       if(t.combo&&(!kids||r.skip))scS.skip={field:tex,mask:r.mask,job:createSkipBuild({data:t.combo.image.data,cls4:t.cls4?.image?.data,dims:t.dims,chan:P.cls.chan,mask:r.mask,distance:r.skip||r.pri||r.bytes}),texture:null}; // the bytes of the main slot's field alone
-      uploadQueue.whenDone(k).then(ok=>{if(!ok||scS.upTex!==tex)return;scS.tex?.dispose();scS.tex=tex;scS.texKey=kk;scS.texBase=kb;scS.texLayout=kl;scS.texAll=ka;scS.texDgen=kd;scS.texSeq++;scS.upTex=null;scS.upKey='';const tn=performance.now();scS.lastMs=tn-t0;
+      uploadQueue.whenDone(k).then(ok=>{if(!ok||scS.upTex!==tex)return;scS.tex?.dispose();scS.tex=tex;scS.texKey=kk;scS.texBase=kb;scS.texLayout=kl;scS.texAll=ka;scS.texCut=!!r.cut;scS.texDgen=kd;scS.texSeq++;scS.upTex=null;scS.upKey='';const tn=performance.now();scS.lastMs=tn-t0;
        partLogEv('segCutField','done total='+Math.round(tn-t0)+'ms worker='+Math.round(r.workerMs)+'ms toWorker='+Math.round(r.totalMs-r.workerMs)+'ms upload='+Math.round(tn-tu)+'ms')},err=>{console.warn('[VR] selective section field upload:',err)});
      }
      const skip=scS.skip;
@@ -6917,7 +6925,10 @@ export async function startVrView({language='ja',mode='vr',rate90to72=false,onSt
      // a zero texture: no jump on the cut side); the per-slot program reads the safe channels (segCutHas), segCutMask only says where the main slot is kept (its cap test, the creep skip)
      u.segCutKids.value=kidsM;u.segKidsAll.value=all;u.segCutMask.value=slot>=0&&(bind||drawShared||drawMulti)?1<<slot:0;
      u.segCutField.value=bind||(drawMulti&&safeHas&&scS.tex)?scS.tex:dummyEdit;
-     {const has=scS.has,mp=u.segCutMap.value.elements;has[0]=has[1]=has[2]=has[3]=0;mp.fill(0);if(drawMulti&&scS.tex){const lay=scS.texLayout;for(let j=0;j<lay.length;j++){const x=lay[j];if((safeHas>>x)&1){has[x]=1;mp[j*4+x]=1}}}u.segCutHas.value.fromArray(has)} // the slot of each safe channel of the field texture (read by the program with a field channel per slot only)
+     {const has=scS.has,mp=u.segCutMap.value.elements;has[0]=has[1]=has[2]=has[3]=0;mp.fill(0);if(drawMulti&&scS.tex){const lay=scS.texLayout;for(let j=0;j<lay.length;j++){const x=lay[j];if((safeHas>>x)&1){has[x]=1;mp[j*4+x]=1}}}u.segCutHas.value.fromArray(has)
+      // build 893: the all-cut channel (after the slots'), read by the per-channel programs (two or three planes) where every slot of the layout is cut: only when every one of them has a safe channel the program reads
+      // (its seeds are then every slot that can be hit but those) and the layout fits the program's channels (a field built for more slots: not read)
+      const ca=u.segCutAll.value;ca.set(0,0,0,0);if(drawMulti&&scS.tex&&scS.texCut&&drawLimit>=2&&drawLimit<=3){const lay=scS.texLayout;let ok=lay.length>=2&&lay.length<=drawLimit;for(const x of lay)if(!((safeHas>>x)&1))ok=false;if(ok)ca.setComponent(lay.length,1)}} // the slot of each safe channel of the field texture (read by the program with a field channel per slot only)
      const skip=scS.skip;
      if(bind&&skip?.texture&&skip.field===scS.tex&&u.clsTex.value===t.combo&&(settings.skipDiag|0)!==0&&(vis&~(skip.mask|(1<<slot)))===0){
       u.segCutSkip.value=1;u.segCutSkipTex.value=skip.texture;

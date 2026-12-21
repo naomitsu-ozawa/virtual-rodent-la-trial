@@ -56,6 +56,24 @@ describe('the per-slot field with a child index (segCutBuild, the worker\'s buil
     expect(bad).toBe(0); expect(checked).toBeGreaterThan(12 * n); expect(kidPairs).toBeGreaterThan(1000);
     expect(tighter).toBeGreaterThan(0); // without the children's seeds the field would pass over them: the P seeds matter
   });
+  it('build 893: the all-cut channel = min(P of every slot with a field, the other shown slots); from a voxel where both slots are cut it never exceeds the distance to a kept voxel (their children, slot 2)', () => {
+    let bad = 0, checked = 0, longer = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const v = volume(seed), m = { kids: true, chans: [1, 2], groups: [[1, 2], [0, 2], [2]], p: 'c0', ps: ['c0', 'c1', ['c0', 'c1']] }, r = segCutBuild(inputs(v), m, dims, {});
+      const p0 = segCutPBytes(v.cls[0], v.kids, dims), p1 = segCutPBytes(v.cls[1], v.kids, dims);
+      expect(r.out.length).toBe(n * 4);
+      for (let i = 0; i < n; i++) expect(r.out[i * 4 + 2]).toBe(Math.min(p0[i], p1[i], v.dist[2][i]));
+      const kept = []; for (let i = 0; i < n; i++) if ((v.kids[i] && (v.cls[0][i] || v.cls[1][i])) || v.cls[2][i]) kept.push(i);
+      const isKept = new Uint8Array(n); for (const j of kept) isKept[j] = 1;
+      for (let i = 0; i < n; i++) {
+        if (isKept[i]) continue;
+        const f = r.out[i * 4 + 2]; let dmin = Infinity; for (const j of kept) dmin = Math.min(dmin, far(i, j));
+        if (f > dmin) bad++; checked++;
+        if (f > Math.max(r.out[i * 4], r.out[i * 4 + 1])) longer++; // where both slots are cut it jumps further than either slot's own field
+      }
+    }
+    expect(bad).toBe(0); expect(checked).toBeGreaterThan(5 * n); expect(longer).toBeGreaterThan(n);
+  });
   it('a slot whose class bytes hold no child gives 255 (no distance pass), the same bytes as the distance field of an empty set', () => {
     const v = volume(5), soft = v.cls[2];
     expect(segCutPBytes(soft, v.kids, dims)).toEqual(euclideanDistanceBytes(new Uint8Array(n), dims, null));
