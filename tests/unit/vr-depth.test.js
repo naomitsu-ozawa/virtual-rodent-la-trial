@@ -136,7 +136,7 @@ describe('collateral: what lies inside the volume stays visible (source checks)'
   it('the section frame starts without a depth test and never writes depth; the glow has no depth test; all are drawn after the volume; the boards (menu / help), the hand cue and the laser keep the depth test (they are outside the volume)', () => {
     expect(has(src, "new THREE.LineBasicMaterial({color,transparent:true,depthTest:false,depthWrite:false}),h=0.12")).toBe(true);
     expect(has(src, 'frameLine.renderOrder=2')).toBe(true); expect(has(src, 'arrow.renderOrder=2')).toBe(true); expect(has(src, 'glow.renderOrder=3')).toBe(true);
-    expect(src).toMatch(/MeshBasicMaterial\(\{color:0xffffff,transparent:true,opacity:0\.95,side:THREE\.DoubleSide,depthTest:false,depthWrite:false/);
+    expect(src).toMatch(/MeshBasicMaterial\(\{color,transparent:true,opacity:0\.95,side:THREE\.DoubleSide,depthTest:false,depthWrite:false/);
     expect(has(src, 'new THREE.MeshBasicMaterial({map:tex,transparent:true,toneMapped:false}));')).toBe(true); // the boards: a board BEHIND the volume must stay covered by it
     expect(has(src, "{const top=!!rh||res.kind==='point'||res.kind==='mlabel'||res.kind==='section'||!!bd.hu;ray.renderOrder=dot.renderOrder=bd.hu?11:top?8:0;")).toBe(true); // the laser ends on a point / label / frame inside the volume: drawn on top
   });
