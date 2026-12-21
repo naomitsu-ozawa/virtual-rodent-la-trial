@@ -1,16 +1,16 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { indexedGeometryFromTrianglePositions, makeSource3DCoordinates, makeVolume3DCoordinates, Float32FaceBuilder, appendAnalysisRunBoundaryFaces } from './mesh-geometry.js?v=20261218-build886';
+import { indexedGeometryFromTrianglePositions, makeSource3DCoordinates, makeVolume3DCoordinates, Float32FaceBuilder, appendAnalysisRunBoundaryFaces } from './mesh-geometry.js?v=20261221-build887';
 import * as THREE from './vendor/three@0.186.0/build/three.webgpu.js';
-import { createSurfaceMaterial } from './mesh-material.js?v=20261218-build886';
-import { list, surfaceSmoothStrength } from './ui-shell.js?v=20261218-build886';
-import { segmentState, segmentEditState, segmentById, childDrawLook } from './segments.js?v=20261218-build886';
-import { isChildKey } from './segment-look.js?v=20261218-build886';
-import { surfaceSmoothingActive } from './settings.js?v=20261218-build886';
-import { frameYield } from './utils.js?v=20261218-build886';
-import { constrainedSmoothPositions, constrainedSmoothSchedule } from './constrained-smooth.js?v=20261218-build886';
-import { smoothChunkHalo, createSeamLinker, OrderedChunkSmoother } from './smooth-chunks.js?v=20261218-build886';
-import { smoothMethod } from './smooth-workers.js?v=20261218-build886';
+import { createSurfaceMaterial } from './mesh-material.js?v=20261221-build887';
+import { list, surfaceSmoothStrength } from './ui-shell.js?v=20261221-build887';
+import { segmentState, segmentEditState, segmentById, childDrawLook } from './segments.js?v=20261221-build887';
+import { isChildKey } from './segment-look.js?v=20261221-build887';
+import { surfaceSmoothingActive } from './settings.js?v=20261221-build887';
+import { frameYield } from './utils.js?v=20261221-build887';
+import { constrainedSmoothPositions, constrainedSmoothSchedule } from './constrained-smooth.js?v=20261221-build887';
+import { smoothChunkHalo, createSeamLinker, OrderedChunkSmoother } from './smooth-chunks.js?v=20261221-build887';
+import { smoothMethod } from './smooth-workers.js?v=20261221-build887';
 // ignoreCut: runs that are not the segment itself (an analysis region), so the
 // segment's raw cut faces do not apply
 // slices of the neighbouring chunks smoothed with a chunk: smoothChunkHalo

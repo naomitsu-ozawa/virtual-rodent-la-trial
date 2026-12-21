@@ -215,7 +215,7 @@ describe('拡大率: − / ＋ steps and the knob-only grab (pure)', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
     expect(src).toContain('hold:()=>scaleNudge(dir)'); expect(src).toContain('else if(it.id===\'scale:minus\')w.push({...it,...scaleHold(-1)});'); expect(src).toContain('else if(it.id===\'scale:plus\')w.push({...it,...scaleHold(1)});');
     expect(src).toContain("btn(vs.minus.x,vs.minus.y,vs.minus.w,'−',false,scaleHold(-1).action,"); expect(src).toContain("btn(vs.plus.x,vs.plus.y,vs.plus.w,'＋',false,scaleHold(1).action,");
-    expect(src).toContain('const scaleNudge=(dir,steps=1)=>{const lm=realLongMm();if(scaleLimits(lm).locked)return;const s=scaleStep(holder.scale.x,dir,lm,steps);');
+    expect(src).toContain('const scaleNudge=(dir,steps=1)=>{const lm=realLongMm(),max=zoomLimit(lm);if(scaleLimits(lm,max).locked)return;const s=scaleStep(holder.scale.x,dir,lm,steps,max);');
   });
   const W = { x: 552, y: 100, w: 320, h: 72, value: 0.5, knob: KNOB_GRAB_PX }, kx = sliderKnobX(W), P = (x, y = 130) => ({ x, y });
   it('only a press near the knob (within KNOB_GRAB_PX either side) grabs the knob-only slider; the track elsewhere does nothing; rows above / below do not count', () => {
@@ -290,23 +290,23 @@ describe('vr-view.js wiring of the 拡大率 slider (static)', () => {
   const line = re => src.split('\n').find(l => re.test(l)) || '';
   it('the slider sets the scale through clampScale / posToScale and re-bases a running two-hand pinch like the 実寸 button; it is neither saved nor written to the project', () => {
     const f = line(/const scaleSlide=/);
-    expect(f).toContain('clampScale(posToScale(pos,lm),lm)');
+    expect(f).toContain('posToScale(pos,lm,max)');
     expect(f).toContain('twoHand.s0=s;twoHand.d0=Math.max(handDist(),1e-3)');
-    expect(f).toContain('scaleLimits(lm).locked');
+    expect(f).toContain('scaleLimits(lm,max).locked');
     expect(f).not.toMatch(/saveSettings|localStorage|emit\(/);
   });
   it('both menus use it: かんたん (id scale) and the 表示 tab; the knob, text and locked state come from scaleView (the holder scale now)', () => {
     expect(src).toContain("else if(it.id==='scale')w.push({...it,set:scaleSlide});");
     expect(src).toContain('knob:KNOB_GRAB_PX,set:scaleSlide,...(lk?{disabled:true}:{})');
-    for (const t of ['scalePosOf(holder.scale.x,lm)', 'magnificationText(m,language)', 'L.realSizeNo', 'lim.locked']) expect(line(/const scaleView=/)).toContain(t);
+    for (const t of ['scalePosOf(holder.scale.x,lm,max)', 'magnificationText(m,language)', 'L.realSizeNo', 'lim.locked']) expect(line(/const scaleView=/)).toContain(t);
     expect(src).toContain('scale:scaleView(),trigger:');
   });
   it('the menu follows scale changes made elsewhere (pinch, 実寸, 正面に戻す, data switch): redrawn when the holder scale / size changes, tabs 10 and 0 only', () => {
     expect(src).toContain("if(ui.open&&(ui.tab===10||ui.tab===0)){const k=holder.scale.x+'|'+lm+'|'+lim.locked");
   });
   it('the 実寸 button, the pinch and the start scale are untouched', () => {
-    expect(src).toContain('const setRealSize=()=>{const s=realHolderScale(realLongMm());if(!s)return;holder.scale.setScalar(s);if(twoHand){twoHand.s0=s;twoHand.d0=Math.max(handDist(),1e-3)}};');
-    expect(src).toContain('if(twoHand)holder.scale.setScalar(pinchScale(twoHand.s0,twoHand.d0,handDist(),realLongMm()));');
+    expect(src).toContain('const setRealSize=()=>{const s0=realHolderScale(realLongMm());if(!s0)return;const s=zoomClamp(s0);holder.scale.setScalar(s);if(twoHand){twoHand.s0=s;twoHand.d0=Math.max(handDist(),1e-3)}};');
+    expect(src).toContain('if(twoHand)holder.scale.setScalar(pinchScale(twoHand.s0,twoHand.d0,handDist(),realLongMm(),zoomLimit()));');
     expect(src).toContain('startHolderScale(realLongMm(),baseScale,vrInitialScaleOf(globalThis.__vrlOpenSample))');
   });
   it('the added texts are the label 拡大率 / Scale only (the locked text is the 実寸 button\'s)', () => {
