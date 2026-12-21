@@ -164,6 +164,8 @@ jobs:
             node tools/pr60-render1296/check.mjs "$site" --glslang
             node tools/pr60-render1297/emit.mjs "$site"
             node tools/pr60-render1297/check.mjs "$site" --glslang
+            node tools/pr60-edt1298/emit.mjs "$site"
+            node tools/pr60-edt1298/check.mjs "$site"
             node tools/pr60-version-selector/emit.mjs "$site"
           fi
           du -sh "$site"
