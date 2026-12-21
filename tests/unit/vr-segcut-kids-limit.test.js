@@ -45,7 +45,8 @@ describe('fixed-count section programs with child segments', () => {
   });
   it('with child segments the limit N text equals the general text except the two plane-count lines (2..4 planes: the ray end past every cut slot, which a slot with children never takes) and the cap pre-test', () => {
     const gen = extra => preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', ...extra]));
-    const lim = (n, extra) => preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', 'VRL_SEGCUT_LIMIT ' + n, 'SECTION_PLANES ' + n, ...extra]));
+    // build 888: the fixed-count programs composite their slices after the march (VRL_SLICE_LATE, tests/unit/vr-slice-late.test.js); the rest of their text is compared here
+    const lim = (n, extra) => preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', 'VRL_SEGCUT_LIMIT ' + n, 'SECTION_PLANES ' + n, 'VRL_NO_SLICE_LATE', ...extra]));
     const strip = t => t.split('\n').filter(l => !/^#define SECTION_PLANES (\d+|VRL_SEGCUT_LIMIT)$/.test(l) && l !== 'const int planeCount=SECTION_PLANES;' && l !== 'uniform int planeCount;');
     const endBlock = l => {
       const i = l.findIndex(x => x.includes('{float te=-1e30;bool allCut=true;'));

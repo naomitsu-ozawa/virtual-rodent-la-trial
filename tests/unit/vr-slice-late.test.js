@@ -14,7 +14,7 @@ const IN_LOOP = 'VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);';
 
 describe('build 888: the slices of the dedicated-section programs are composited after the march', () => {
   it('in a combined program the march only records the slices; no slice test or colour runs before the composite, which comes before the hit is shaded', () => {
-    for (const limit of [0, 1, 2, 4]) for (const part of [false, true]) {
+    for (const limit of [1, 2, 4]) for (const part of [false, true]) {
       const m = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...(part ? ['VRL_PART'] : [])], limit));
       expect(m).toContain(RECORD);
       const hit = m.indexOf('if(hitIdx>=0){'), comp = m.lastIndexOf('if(lateN>0){', hit);
@@ -34,11 +34,13 @@ describe('build 888: the slices of the dedicated-section programs are composited
     expect(t).toContain('vec4 keepA=vec4(0.0),keepM=vec4(0.0);if(hitIdx>=0){keepA=segAC[hitIdx];keepM=segMC[hitIdx];}');
     expect(t).toContain('if(hitIdx>=0){segAC[hitIdx]=keepA;segMC[hitIdx]=keepM;}');
   });
-  it('every other program composites its slices in the march, as before (not opaque, the general loop, no events, the shared interval, no dedicated planes)', () => {
+  it('every other program composites its slices in the march, as before (not opaque, the general loop, no events, the shared interval, no dedicated planes, the general section program)', () => {
     expect(program(['VRL_NO_GENERAL'])).toContain(IN_LOOP); // segments not opaque: the hits in the loop read the accumulation ('later')
     expect(program(['VRL_OPAQUE'])).toContain(IN_LOOP); // the general loop
     for (const t of [program(['VRL_NO_GENERAL']), program(['VRL_OPAQUE']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_NO_EVENTS']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_SHARED_INTERVAL']),
-      preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_NO_GENERAL', 'VRL_OPAQUE']))]) {
+      preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_NO_GENERAL', 'VRL_OPAQUE'])),
+      program(['VRL_NO_GENERAL', 'VRL_OPAQUE'], 0)]) { // the general section program (10 planes): its ten recorded slices measured 690 ms a frame on Quest 3
+
       expect(t).not.toContain('lateN');
     }
   });
