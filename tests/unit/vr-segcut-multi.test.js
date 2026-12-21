@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { shaderTemplate, preprocess } from '../helpers/glsl-preprocess.js';
 import { segCutFieldBytes, segCutMultiBytes, createSegCutField, SEGCUT_KIDS_MULTI_MAX_VOXELS, segCutMultiFits, segCutFieldKey, segCutTexUsable, segCutNeedsRequest, segCutAcceptAnswer, segCutFieldPhase } from '../../docs/vr-segcut-field.js';
 
 // the per-slot fields of the fixed-size selective-section program (several presets with a plane of their own, no child index): the bytes, the manager that feeds / asks for them, the shader text and the jump rule
@@ -133,12 +134,14 @@ describe('vr-view.js: the per-slot field program and the ray end of the fixed-si
     expect(src).toContain('#if defined(VRL_SEGCUT_MULTI)&&defined(VRL_SEGCUT_LIMIT)&&!defined(VRL_SHARED_INTERVAL)\n');
     expect(src).not.toContain('defined(VRL_SEGCUT)&&!defined(VRL_CHILDREN)'); // the creep skip of the cut side with children too
     expect(count(src, '#define VRL_FIELD_SLOTS')).toBe(1);
-    expect(count(src, 'vec4 scCb=')).toBe(2); // both tight loops
+    expect(count(src, 'FCH scCb=min(FCH(lessThan(FCH(t),fS))+FCH(greaterThan(FCH(t),fE)),FCH(1.0))*fH;')).toBe(2); // both tight loops, per channel (build 893)
+    expect(count(src, 'bool scF=FCH_SUM(scCb)>0.5;')).toBe(2);
     expect(count(src, 'bool scA=segCutMask!=0&&(t<cutS||t>cutE);')).toBe(2);
     expect(count(src, 'bool cutSkip=segCutSkip>0&&scA;')).toBe(2); // the creep-skip bits describe the cut side of the main slot only
     expect(count(src, 'bool cutSkip=segCutSkip>0&&scF;')).toBe(2); // the other programs
     expect(count(src, 'bool scF=segCutMask!=0&&(t<cutS||t>cutE);')).toBe(2);
-    expect(count(src, 'vec4 sfv=segCutMap*texture(segCutField,')).toBe(2);
+    expect(count(src, 'FCH sfv=FCH(texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999))))*255.0;FCH sah=FCH(greaterThan(fS,FCH(t)));sfv=min(sfv,sah*(1.8+clamp(fS-FCH(t),0.0,1e9)/jkA)+(1.0-sah)*1e9)*scCb;dd=FCH_MAX(sfv);')).toBe(2);
+    expect(count(src, 'vec4 sfv=segCutMap*texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)))*255.0;')).toBe(2); // four planes keep the per-slot form (build 893)
     expect(count(src, '.r*255.0;if(dd>=2.7&&cutS>t)dd=min(dd,1.8+(cutS-t)/jkA);')).toBe(2); // the one-field line, unchanged
     expect(count(src, 'chk=')).toBe(3); // the creep gate test counts it: no new assignment
   });
@@ -271,5 +274,73 @@ describe('the jump of a sample on the cut side never passes a voxel that can be 
       expect(firstHit(endT), 'seed ' + seed).toBe(firstHit(T)); same++;
     }
     expect(cut).toBeGreaterThan(20); expect(same).toBe(300);
+  });
+});
+
+// build 893: the march reads the field per channel (FCH = as many as the program has planes), the slot data once per ray (fS / fE / fH = one-hot dots of segCutMap's columns)
+describe('build 893: the per-channel cut-side jump equals the per-slot one', () => {
+  const tpl = shaderTemplate(src);
+  const text = limit => preprocess(tpl, new Set(['VRL_SEGCUT', 'VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_NOHIDE', 'VRL_SEGCUT_MULTI', 'VRL_SEGCUT_LIMIT ' + limit, 'SECTION_PLANES ' + limit]));
+  it('FCH is vec2 / vec3 for 2 / 3 planes (the slot data made once per ray, after the planes); four planes keep the per-slot lines', () => {
+    for (const [n, v] of [[2, 'vec2'], [3, 'vec3']]) {
+      const t = text(n);
+      expect(t).toContain('#define FCH ' + v);
+      expect(t.match(/#define FCH vec\d/g)).toHaveLength(1);
+      expect(t).toContain('FCH fS=FCH(fS4),fE=FCH(fE4),fH=FCH(fH4);');
+      expect(t.indexOf('bool sgOn=sgM!=0||sgK;')).toBeLessThan(t.indexOf('FCH fS=FCH(fS4)'));
+    }
+    const four = text(4); // VRL_FCH (a bare define, for #ifdef) only with FCH
+    expect(four).not.toContain('#define FCH'); expect(four).not.toContain('#define VRL_FCH');
+    expect(four).not.toContain('fS4'); expect(four).not.toContain('FCH sfv=');
+    expect(four.split('vec4 sfv=segCutMap*texture(segCutField,').length - 1).toBe(2); expect(four.split('vec4 scCb=min(vec4(lessThan(vec4(t),sgS))').length - 1).toBe(2);
+    for (const n of [2, 3]) { const t2 = text(n); expect(t2).toContain('#define VRL_FCH'); expect(t2).not.toContain('segCutMap*texture('); expect(t2.split('FCH sfv=FCH(texture(segCutField,').length - 1).toBe(2); expect(t2.split('FCH scCb=').length - 1).toBe(2); }
+    expect(preprocess(tpl, new Set(['VRL_SEGCUT', 'VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_SEGCUT_LIMIT 2', 'SECTION_PLANES 2']))).not.toContain('FCH'); // the one-field program keeps its lines
+  });
+  // the shader's two forms in JS: per slot (before: segCutMap * texel, vec4 per slot) and per channel (now)
+  const jkA = 0.667, BIG = 1e9;
+  const perSlot = ({ t, sgS, sgE, has, map, tex }) => { // map[j] = the slot of channel j or -1
+    let any = false, dd = 0;
+    const sfvS = [0, 0, 0, 0];
+    for (let j = 0; j < 4; j++) if (map[j] >= 0) sfvS[map[j]] = tex[j] * 255;
+    for (let x = 0; x < 4; x++) {
+      const cb = Math.min((t < sgS[x] ? 1 : 0) + (t > sgE[x] ? 1 : 0), 1) * has[x];
+      if (cb > 0.5) any = true;
+      const sah = sgS[x] > t ? 1 : 0, v = Math.min(sfvS[x], sah * (1.8 + Math.min(Math.max(sgS[x] - t, 0), 1e9) / jkA) + (1 - sah) * BIG) * cb;
+      dd = Math.max(dd, v);
+    }
+    return { any, dd };
+  };
+  const perChannel = ({ t, sgS, sgE, has, map, tex }, N) => {
+    let any = false, dd = 0;
+    for (let j = 0; j < N; j++) {
+      const x = map[j], fS = x >= 0 ? sgS[x] : 0, fE = x >= 0 ? sgE[x] : 0, fH = x >= 0 ? has[x] : 0;
+      const cb = Math.min((t < fS ? 1 : 0) + (t > fE ? 1 : 0), 1) * fH;
+      if (cb > 0.5) any = true;
+      const sah = fS > t ? 1 : 0, v = Math.min(tex[j] * 255, sah * (1.8 + Math.min(Math.max(fS - t, 0), 1e9) / jkA) + (1 - sah) * BIG) * cb;
+      dd = Math.max(dd, v);
+    }
+    return { any, dd };
+  };
+  const r = (seed => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)(17);
+  const caseOf = (chans, N) => {
+    const slots = [0, 1, 2, 3].sort(() => r() - 0.5).slice(0, chans), map = [-1, -1, -1, -1], has = [0, 0, 0, 0], sgS = [-1e30, -1e30, -1e30, -1e30], sgE = [1e30, 1e30, 1e30, 1e30];
+    slots.forEach((x, j) => { map[j] = x; has[x] = r() < 0.9 ? 1 : 0; const a = r() * 10 - 2, b = a + r() * 8; sgS[x] = r() < 0.2 ? -1e30 : a; sgE[x] = r() < 0.2 ? 1e30 : b; });
+    return { t: r() * 12 - 3, sgS, sgE, has, map, tex: [r(), r(), r(), r()], N };
+  };
+  it('as many channels as planes (every case the host makes): the same cut side (scF) and the same jump distance', () => {
+    let cut = 0;
+    for (const N of [2, 3, 4]) for (let i = 0; i < 3000; i++) {
+      const c = caseOf(1 + Math.floor(r() * N), N), a = perSlot(c), b = perChannel(c, N);
+      expect(b.any).toBe(a.any); expect(b.dd).toBe(a.dd); if (a.any) cut++;
+    }
+    expect(cut).toBeGreaterThan(2000);
+  });
+  it('a channel past FCH (a field built for more planes, still bound) is read as a slot without a field (has 0): exact, as the per-slot form with that slot without a field', () => {
+    for (let i = 0; i < 2000; i++) {
+      const c = caseOf(3 + Math.floor(r() * 2), 2), off = { ...c, has: c.has.slice() };
+      for (let j = 2; j < 4; j++) if (c.map[j] >= 0) off.has[c.map[j]] = 0;
+      const a = perSlot(off), b = perChannel(c, 2);
+      expect(b.any).toBe(a.any); expect(b.dd).toBe(a.dd);
+    }
   });
 });
