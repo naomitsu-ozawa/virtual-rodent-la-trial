@@ -1,0 +1,208 @@
+{
+ "view": "0e7a2288a8227ec677c4605994ebe723f8046e71",
+ "app": "d2ee29bf273cca5cc224b36af9010e27ea5a2856",
+ "html": "<!doctype html>\n<html lang=\"ja\" data-vrl-preview-edition=\"compare-1256\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\" />\n    <meta name=\"theme-color\" content=\"#0b0d0f\" />\n    <meta http-equiv=\"Cache-Control\" content=\"no-cache, no-store, must-revalidate\" />\n    <meta http-equiv=\"Pragma\" content=\"no-cache\" />\n    <meta http-equiv=\"Expires\" content=\"0\" />\n    <meta name=\"apple-mobile-web-app-capable\" content=\"yes\" />\n    <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\" />\n    <title>Virtual Rodent Lab — DICOM WebGPU Viewer</title>\n    <script>try{var t=localStorage.getItem('vrl-theme');t=({'light-cool':'light-gray','dark-navy':'dark-gray'})[t]||t;if(!/^(light|dark)-[a-z]+$/.test(t||''))t=matchMedia('(prefers-color-scheme: light)').matches?'light-standard':'dark-standard';document.documentElement.dataset.theme=t;document.documentElement.dataset.themeMode=t.indexOf('light')===0?'light':'dark'}catch(e){}</script>\n    <link rel=\"stylesheet\" href=\"./themes.css?v=20261215-build9022\" />\n    <link rel=\"stylesheet\" href=\"./style.css?v=20261215-build9022\" />\n  </head>\n  <body>\n    <div id=\"app\"></div>\n    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1256：断面表示直後の操作不能に絞ったVRL検証候補です。Quest実機での解消は未確認です。旧1254は停止中。</aside>\n    <script type=\"module\" src=\"./app-compare-1256.js?v=compare-1256\"></script>\n  </body>\n</html>",
+ "htmlHash": "24abc3bbe04287e4860614dd58ac0c60026893ab",
+ "edits": [
+  [
+   3045,
+   3046,
+   " if(!alive())return null;\n"
+  ],
+  [
+   3052,
+   3055,
+   " // A load/swap continuation is outside the XR frame and may see the\n // manager's stale framebuffer. Start compilation in canvas output space,\n // then restore immediately (never retain an XR target through an await).\n const target=renderer.getRenderTarget(),face=renderer.getActiveCubeFace(),mip=renderer.getActiveMipmapLevel();\n let ready;\n try{renderer.setRenderTarget(null);ready=compileVariantPrograms(renderer,[direct],[ray],[],alive,remember)}\n finally{restoreCompileTarget(renderer,target,face,mip)}\n const mats=await ready;\n const retained=()=>cache===renderer.properties&&mats.every(m=>{\n"
+  ],
+  [
+   3057,
+   3058,
+   " if(!alive()||!retained())return null;\n"
+  ],
+  [
+   3069,
+   3070,
+   "  if(!alive()||!retained())return null;\n"
+  ],
+  [
+   3073,
+   3074,
+   "   if(!alive()||!retained())return null;\n"
+  ],
+  [
+   3076,
+   3076,
+   "  // Three r186 defers shader reflection until the first use unless queried.\n  p.getUniforms();\n"
+  ],
+  [
+   3077,
+   3078,
+   " return alive()&&retained()?{mats,cache,retained}:null;\n}\nconst sectionWarmKey=(set,nh,part)=>segCutProgramKey(set,nh,0,false)+(part?'|part':'');\nconst sectionWarmQueue=new WeakMap();\nfunction prepareSectionLayouts(renderer,registry,keep,set,four,alive=()=>true){\n // Child-index changes and dataset replacement can overlap. Submit at most\n // one dedicated-layout batch at a time on this renderer.\n const prev=sectionWarmQueue.get(renderer)||Promise.resolve();\n const task=prev.catch(()=>{}).then(()=>warmSectionLayouts(renderer,registry,keep,set,four,alive));\n sectionWarmQueue.set(renderer,task);\n return task.finally(()=>{if(sectionWarmQueue.get(renderer)===task)sectionWarmQueue.delete(renderer)});\n}\nasync function warmSectionLayouts(renderer,registry,keep,set,four,alive){\n // These are the supported combined-body layouts, not special cases for a\n // dataset or count of sections. An uncached program is never compiled by a\n // frame asking to draw a section. No full/screenshot/diagnostic variant here.\n const vk=four?'combined4':'combined';\n const layouts=set==='-'?[[false,false]]:[[false,false],[true,false],[false,true]];\n for(const [nh,part] of layouts){\n  if(!alive()||renderer.getContext().isContextLost())return;\n  const key=sectionWarmKey(set,nh,part)+'|'+vk;\n  if(registry.get(key)?.())continue;\n  const {vars,rays}=segCutMaterials(set,nh,0,{},null,false,part),mats=[vars[vk],rays[vk]];\n  let preparing=true,kept=false;\n  try{\n   const receipt=await withTimeout(compileLinkedSectionPair(renderer,mats[0],mats[1],()=>preparing&&alive()),15000,'preparing the target section');\n   if(!alive())return;\n   if(!receipt?.retained())throw Error('section programs unavailable');\n   keep.push(...receipt.mats);registry.set(key,receipt.retained);kept=true;\n  }catch(e){if(alive())console.warn('[VR] section program warmup:',e)}\n  finally{preparing=false;if(!kept)mats.forEach(m=>m.dispose())}\n }\n"
+  ],
+  [
+   3147,
+   3164,
+   ""
+  ],
+  [
+   3166,
+   3166,
+   "  // Start on the page for both kinds of driver. Eligibility depends on the\n  // data's classification layout, not which resolution is currently shown.\n  assets.segCutWarm=new Map();\n  if(P.cls&&P.dist&&settings?.precompileSets!==false)\n   await prepareSectionLayouts(renderer,assets.segCutWarm,assets.warmMore,own,four,()=>gen===prepareGen);\n"
+  ],
+  [
+   7646,
+   7651,
+   "  const compileSet=async(Pn,st,alive=sectionAlive)=>{\n   const fourth=P4(Pn),keys=(fourth?[...VARIANT_KEYS,...VARIANT_KEYS4]:VARIANT_KEYS).filter(k=>!st.compiled.has(k));\n   if(keys.length){\n    try{await compileVariantPrograms(renderer,keys.map(k=>st.variants[k]),keys.map(k=>st.rays[k]),[],alive);if(alive())keys.forEach(k=>st.compiled.add(k))}\n    catch(e){if(alive())throw e}\n   }\n   if(!alive())return;\n   if(!parallelCompile(renderer))await hideFreeCompile(st,unifs,fourth,alive,true);\n   if(alive()&&Pn.cls&&Pn.dist&&settings?.precompileSets!==false)\n    await prepareSectionLayouts(renderer,scWarm,gpuWarm,st.k,fourth,alive);\n"
+  ],
+  [
+   7671,
+   7672,
+   "     await compileSet(Pn,st,live);if(!live())return;\n"
+  ],
+  [
+   7757,
+   7758,
+   "  const slicedTexture=(key,data,dims,bytesPerVoxel,format,type,filter,sink=swapMade,reuse=null,queue=uploadQueue)=>{\n"
+  ],
+  [
+   7765,
+   7766,
+   "   queue.add({key,dims,depth:dims[2],bytesPerSlice:dims[0]*dims[1]*bytesPerVoxel,tex,src});\n"
+  ],
+  [
+   7775,
+   7780,
+   "  // The exact direct/atlas material pair must already be linked in this\n  // renderer's cache. A missing key cannot trigger compilation from XR.\n  // Park pending cuts instead of activating a whole-body cut.\n  // Optional section transfer never competes with swaps or input. R8\n  // storage is unpublished until all slices arrive, so pausing keeps the\n  // old complete view and full final image precision.\n  const sectionUploadQueue=createUploadQueue({bytesPerTick:1,copy:(j,z0,z1)=>{\n   slabBox.min.set(0,0,z0);slabBox.max.set(j.dims[0],j.dims[1],z1);\n   slabAt.set(0,0,z0);renderer.copyTextureToTexture(j.src,j.tex,slabBox,slabAt);\n  }});\n  const scS={upDemand:'',mgr:null,src:null,gen:0,want:'',pendingField:null,seq:0,tex:null,texKey:'',farFailed:false,upTex:null,upKey:'',upSource:null,upFailKey:'',upRetryKey:'',upRetryAt:0,upRetryUsed:0,t0:0,lastMs:-1,sets:new Map(),ready:null,wasActive:false,cap:-1,skip:null,skipBound:false,mode:''};\n"
+  ],
+  [
+   7781,
+   7782,
+   "  const scFixedPlanes=[null,{value:new Int32Array(1)},{value:new Int32Array(2)},{value:new Int32Array(3)},{value:new Int32Array(4)}],scWarm=gpu?.segCutWarm??new Map();\n"
+  ],
+  [
+   7783,
+   7786,
+   "  const scSelect=(vk,capture=false)=>{\n   // The generic cut program must match the current owning body and layout.\n"
+  ],
+  [
+   7787,
+   7789,
+   "   const nh=!body&&!!hideFreeOf(msets.get(setKey),material.uniforms,vk,true);\n   const k=sectionWarmKey(setKey,nh,!!body);\n   const warm=sectionDirectTarget(renderer)&&!gl.isContextLost()&&scWarm.get(k+'|'+vk)?.();\n   if(!warm&&!capture)return null;\n   let e=scS.sets.get(k);\n"
+  ],
+  [
+   7792,
+   7794,
+   "    e={...segCutMaterials(setKey,nh,0,body?{...body,...unifs}:unifs,null,false,!!body),limit:0,exact:false,compiled:new Set()};\n    scS.sets.set(k,e);\n"
+  ],
+  [
+   7795,
+   7817,
+   "   if(warm&&!e.compiled.has(vk)){e.compiled.add(vk);partLogEv('segCutCompile','warm set='+k+' k='+vk)}\n   return e;\n"
+  ],
+  [
+   7818,
+   7818,
+   "  // Capture is a separate, explicit action; preserve its full-quality path.\n  segCutSet=(vk,capture=false)=>segCut.active&&(capture?material&&scSelect(vk,true):scS.ready?.compiled.has(vk)&&scS.ready)||null;\n"
+  ],
+  [
+   8050,
+   8051,
+   "  segCutDispose=()=>{scS.ready=null;scS.pendingField=null;scS.mgr?.dispose();scS.mgr=null;scS.src=null;scS.want='';sectionUploadQueue.clear();scS.upTex?.dispose();scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.upKey='';scS.upSource=null;scS.upFailKey='';scS.upRetryKey='';scS.upRetryAt=0;scS.upRetryUsed=0;disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};\n"
+  ],
+  [
+   8068,
+   8069,
+   "   sectionUploadQueue.drop(x=>x===k);\n"
+  ],
+  [
+   8105,
+   8105,
+   "  const tickSegCutUpload=(key,t)=>{\n   if(!sectionUploadQueue.pending||scS.upSource!==scS.src||scS.upDemand!==key||!segCutRetryIdle(t))return;\n   sectionUploadQueue.tick();\n  };\n"
+  ],
+  [
+   8109,
+   8110,
+   "   if(oldKey)sectionUploadQueue.drop(k=>k===oldKey?(queued=true):false);\n"
+  ],
+  [
+   8122,
+   8123,
+   "    tex=slicedTexture(k,bytes,d,1,THREE.RedFormat,THREE.UnsignedByteType,THREE.LinearFilter,made,reuse,sectionUploadQueue);\n"
+  ],
+  [
+   8127,
+   8128,
+   "    sectionUploadQueue.drop(x=>x===k);\n"
+  ],
+  [
+   8133,
+   8134,
+   "   scS.upTex=tex;scS.upKey=k;scS.upSource=source;scS.upDemand=kk;\n"
+  ],
+  [
+   8160,
+   8161,
+   "   sectionUploadQueue.whenDone(k).then(finishFieldUpload,err=>{\n"
+  ],
+  [
+   8172,
+   8173,
+   "   if(!ded.length){if(scS.pendingField)scS.want='';scS.pendingField=null;segCut.limit=0;if(u.segCutMask){u.segCutMask.value=0;u.segPlane.value.fill(0);u.segKidsAll.value=0;u.segCutSkip.value=0;u.segCutSkipTex.value=skipDummy()}segCut.active=false;segCut.status=''}\n"
+  ],
+  [
+   8177,
+   8177,
+   "    const vk=variantKey();\n"
+  ],
+  [
+   8180,
+   8180,
+   "    const warmed=why?null:scSelect(vk);\n    if(!why&&!warmed)why=ja?'この表示では使用できません（専用断面の準備が完了していません）':'section unavailable in this view (programs are not ready)';\n"
+  ],
+  [
+   8187,
+   8188,
+   "       segCutDispose();scS.gen++;const cellPort=getRb(t).segCutPort(cellAnswer);scS.mgr=createSegCutField({cls:P.cls,dist:P.dist,chan:P.cls.chan,slot,kidsRg:kids,dims:t.dims,port:cellPort,budgetMs:.45,slabBytes:128<<10});scS.src={cls:P.cls,dist:P.dist,kids,slot,slotKey:slotKeys[slot],dims:t.dims,rb:t.rb,cellPort,cells:cellSource(t,kids)}}\n"
+  ],
+  [
+   8193,
+   8194,
+   "       scS.pendingField=null;scS.want=key;scS.upFailKey='';scS.upRetryKey='';scS.upRetryAt=0;\n"
+  ],
+  [
+   8200,
+   8201,
+   "        if(oldKey)sectionUploadQueue.drop(k=>k===oldKey);\n"
+  ],
+  [
+   8217,
+   8220,
+   "      // Do not allocate storage on the worker completion frame or while\n      // interaction, another upload, or an over-budget XR frame is active.\n      const r=childResident||(retrying&&!retryQuiet)||(scS.mgr.state==='feeding'&&!segCutRetryIdle(t))?null:scS.mgr.tick();\n      if(r&&r.mask===other&&scS.want===key){\n       scS.upRetryKey='';scS.pendingField={r,key,source:scS.src};\n      }\n      tickSegCutUpload(key,t);\n      const pendingField=scS.pendingField;\n      if(pendingField&&r!==pendingField.r&&segCutRetryIdle(t)){\n       scS.pendingField=null;\n       if(pendingField.source===scS.src&&pendingField.key===key&&scS.want===key&&!childResident)\n        stageSegCutUpload(pendingField.r,t,kids);\n      }\n"
+  ],
+  [
+   8234,
+   8234,
+   "      else if(scS.pendingField)fieldStatus=ja?'準備中：操作が落ち着いたらGPUへ転送します':'preparing: waiting for an idle transfer frame';\n"
+  ],
+  [
+   8238,
+   8238,
+   "    if(slot<0&&scS.pendingField){scS.want='';scS.pendingField=null}\n"
+  ],
+  [
+   8240,
+   8252,
+   "    if(!why)scS.ready=warmed;\n    // A parent's missing field is a pending request, not a command to\n    // start a full-rate marching pass while its upload is under way.\n    if(slot>=0&&fieldSlot!==slot&&!why)why=fieldStatus||(ja?'準備中：断面の描画準備':'preparing the section field');\n    segCut.active=!!scS.ready&&(slot<0||fieldSlot===slot);\n"
+  ],
+  [
+   9595,
+   9596,
+   "    compile:async Pn=>{const st=getSet(Pn);await compileSet(Pn,st,()=>live(gen))},\n"
+  ],
+  [
+   9639,
+   9639,
+   "  // If normal page preparation could not supply the renderer, the loading\n  // display remains active until this renderer has had its own warmup.\n  if(P.cls&&P.dist&&settings?.precompileSets!==false){\n   await prepareSectionLayouts(renderer,scWarm,gpuWarm,setKeyOf(P),P4(P),sectionAlive);\n   if(!ownsSession())return;\n  }\n"
+  ]
+ ]
+}

@@ -265,7 +265,11 @@ describe('marchStep (per-texture ray-march step)', () => {
   });
   it('vr-view.js sets the step per texture in useData (and the half copy carries its own step)', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-    const ud = src.slice(src.indexOf('useData=i=>{'), src.indexOf('refreshEdits();', src.indexOf('useData=i=>{')));
+    const start = src.search(/^\s+useData\s*=\s*(?:i|\([^)]*\))\s*=>\s*\{/m);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const end = src.indexOf('refreshEdits();', start);
+    expect(end).toBeGreaterThan(start);
+    const ud = src.slice(start, end);
     expect(ud).toContain('baseStep=marchStep(vd.halfExt,t.dims)');
     expect(ud).toMatch(/material\.uniforms\.stepSize\.value=stepFor\(/); // stepFor = baseStep x the menu step choice x the rung
     expect(src).toContain('step:marchStep(vd.halfExt,vr.half.dims)'); // the half copy is made in the worker (vr-volume-prep.js), the step is set where it comes back (prepareVrData)
@@ -448,8 +452,24 @@ describe('anticipate: predictive drop on a fast zoom', () => {
   });
   it('vr-view.js calls anticipate with the holder scale every frame in Auto, not in the benchmarks', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-    expect(src).toMatch(/if\(!bench\.active&&!anBench\.active\)aq\.anticipate\(holder\.scale\.x,nowA\);/);
-    expect(src.indexOf('aq.anticipate(')).toBeGreaterThan(src.indexOf('if(auto){\n   autoFrames++'));
+    const auto = src.indexOf('const auto=!VRES[settings.vres];');
+    const branch = src.indexOf('if(auto){', auto);
+    const end = src.indexOf('if(autoFrames>0&&nowA-autoAt>=500)', branch);
+    expect(auto).toBeGreaterThanOrEqual(0);
+    expect(branch).toBeGreaterThan(auto);
+    expect(end).toBeGreaterThan(branch);
+    const snippet = src.slice(branch, end).split('\n').find(line => line.includes('aq.anticipate('))?.split('//')[0];
+    expect(snippet).toBeTruthy();
+    // Run the actual live zoom predicate against both bench modes.
+    const run = new Function('bench', 'anBench', 'aq', 'holder', 'nowA', 'let autoEpoch=0,volFrame=1;' + snippet + ';return [autoEpoch,volFrame];');
+    for (const [benchOn, anBenchOn] of [[false, false], [true, false], [false, true], [true, true]]) {
+      for (const changed of [false, true]) {
+        const calls = [], eligible = !benchOn && !anBenchOn;
+        const out = run({active:benchOn}, {active:anBenchOn}, {anticipate:(...args) => (calls.push(args), changed)}, {scale:{x:1.7}}, 42);
+        expect(calls).toEqual(eligible ? [[1.7,42]] : []);
+        expect(out).toEqual(eligible && changed ? [1,-1] : [0,1]);
+      }
+    }
   });
 });
 

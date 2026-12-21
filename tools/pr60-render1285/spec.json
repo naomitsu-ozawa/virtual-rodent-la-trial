@@ -1,0 +1,176 @@
+{
+ "comparison": 1285,
+ "badge": "1285：断面イベント処理の重複を削減（Quest未確認）",
+ "pinnedDeps": {},
+ "sources": [
+  {
+   "src": "1284.html",
+   "dst": "1285.html",
+   "old": "1c3b87281b6ee783852693de0b885a12fdb3a696",
+   "new": "e7edea9100c6c919cf25983b77a2e94b13ca5947",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1285\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1285：断面イベント描画の重複処理を削減。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1285.js?v=compare-1285\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1284.js",
+   "dst": "app-compare-1285.js",
+   "old": "8ffed919e921ba018ed4b589652e2ad3a6078a1b",
+   "new": "c945c4f31a159a289b4fad9f27224a6eb56f32f9",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1285.js?v=compare-1285');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1284.js",
+   "dst": "vr-view-compare-1285.js",
+   "old": "febfd6b77dc03a7c97c08f2bb6a788ef2ebc4d87",
+   "new": "b88f3305765097d007da5590ae90a9b491d53039",
+   "edits": [
+    [
+     1245,
+     1245,
+     "// The event schedule is immutable after it is built in main. Keep the\n// two queues in per-fragment storage rather than passing two arrays by\n// value through each inlined drain site. Mutable cursors stay explicit.\nfloat sliceT[SECTION_PLANES],crossT[SECTION_PLANES];\n"
+    ],
+    [
+     1246,
+     1247,
+     " int entering,int n,\n"
+    ],
+    [
+     1255,
+     1256,
+     "  float sliceAt=next<n?sliceT[next]:1e30,capAt=ct>=0.0?ct:1e30;\n"
+    ],
+    [
+     1267,
+     1268,
+     "   VRL_MP vec4 sc=segSliceColorAndCap(sliceAt,o,dir,dl,crossT,rawSlot,sameCap,tiedCapOwner);\n"
+    ],
+    [
+     1269,
+     1270,
+     "   VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,dl,crossT);\n"
+    ],
+    [
+     1284,
+     1285,
+     "     if(crossT[i]!=sliceAt)continue;\n"
+    ],
+    [
+     1300,
+     1303,
+     "  int ci=capAt==lastSlice&&tiedCapOwner>=-1?tiedCapOwner:sectionCapSlot(cp,capAt,o,dir,crossT,segPlane[plane]==0);\n#else\n  int ci=sectionCapSlot(cp,capAt,o,dir,crossT,segPlane[plane]==0);\n"
+    ],
+    [
+     1346,
+     1347,
+     "     if(i!=plane&&crossT[i]==capAt){sameOwner=false;break;}\n"
+    ],
+    [
+     1363,
+     1364,
+     "   qCapRanks&=~(1<<rank);cpi=qCap(rank);ct=crossT[cpi];\n"
+    ],
+    [
+     1366,
+     1367,
+     "  int pi;float ft=segFace(capAt,crossT,entering,pi);\n"
+    ],
+    [
+     1458,
+     1459,
+     "#ifndef VRL_ORDERED_CUT\n float sliceT[SECTION_PLANES];\n#endif\n int nSlice=0,nextSlice=0;\n"
+    ],
+    [
+     1463,
+     1464,
+     "#if !defined(VRL_ORDERED_CUT) && (defined(VRL_SEGCUT)||!defined(VRL_NO_EVENTS))\n"
+    ],
+    [
+     1785,
+     1786,
+     "  drainSectionEvents(savedT,endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,firstCap);\n"
+    ],
+    [
+     2181,
+     2182,
+     "    drainSectionEvents(min(previousT,t),endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,drainedCap);\n"
+    ],
+    [
+     2644,
+     2645,
+     "      drainSectionEvents(hi,endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,capOwner,hcap);\n"
+    ],
+    [
+     2647,
+     2648,
+     "      drainSectionEvents(hi,endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,hcap);\n"
+    ],
+    [
+     2796,
+     2797,
+     "      drainSectionEvents(hi,endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,capOwner,hcap);\n"
+    ],
+    [
+     2799,
+     2800,
+     "      drainSectionEvents(hi,endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,hcap);\n"
+    ],
+    [
+     2846,
+     2847,
+     ""
+    ],
+    [
+     2963,
+     2964,
+     "// With hit continuation, an eventful ray refines, drains and paints its\n// own pending hit inside that continuation. Only a ray that entered the\n// event-free march can reach this deferred paint, so a second drain is\n// unreachable. Keep it for the variants without hit continuation.\n#if defined(VRL_ORDERED_CUT) && !defined(VRL_EVENT_HIT_CONTINUATION)\n"
+    ],
+    [
+     2969,
+     2970,
+     "    drainSectionEvents(hi,endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,capOwner,orderedCap);\n"
+    ],
+    [
+     2987,
+     2988,
+     "#if defined(VRL_ORDERED_CUT) && !defined(VRL_EVENT_HIT_CONTINUATION)\n"
+    ],
+    [
+     2998,
+     2998,
+     "#undef VRL_EVENT_HIT_CONTINUATION\n"
+    ],
+    [
+     3018,
+     3019,
+     "   drainSectionEvents(min(previousT,t),endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,drainedCap);\n"
+    ],
+    [
+     3215,
+     3216,
+     "      drainSectionEvents(hi,endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,hcap);\n"
+    ],
+    [
+     3283,
+     3284,
+     "  drainSectionEvents(endT+1e-5,endT,o,dir,0.01*step,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,finalCap);\n"
+    ]
+   ]
+  }
+ ]
+}

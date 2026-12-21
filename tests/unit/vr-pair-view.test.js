@@ -105,7 +105,14 @@ describe('uploadQueue.drop', () => {
 describe('vr-view.js: the partner hooks are where the frame needs them', () => {
   it('every pass that renders volScene hides or serves the partner\'s ray mesh (the probe hides it; the low and the periphery pass draw both)', () => {
     expect(src).toMatch(/pairRender\(true\);[^\n]*\n\s*renderer\.xr\.enabled=false;/); // before the low pass renders
-    expect(src).toMatch(/if\(pairRay\)pairRay\.visible=false;[^\n]*renderer\.render\(volScene,sub\);renderer\.readRenderTargetPixels/); // the probe
+    const probeStart=src.indexOf('const measureSamples=');
+    const probeEnd=src.indexOf('const publishProbe=',probeStart);
+    expect(probeStart).toBeGreaterThan(0);
+    expect(probeEnd).toBeGreaterThan(probeStart);
+    const probe=src.slice(probeStart,probeEnd);
+    expect(probe).toContain('const pairRay=pair?.rayMesh,pairRayOn=pairRay?.visible;');
+    expect(probe).toMatch(/try\{[\s\S]*?if\(pairRay\)pairRay\.visible=false;\s*renderer\.render\(volScene,sub\);/);
+    expect(probe).toMatch(/\}finally\{\s*if\(pairRay\)pairRay\.visible=pairRayOn;/);
     expect(src).toContain('pairRender(false);');
     expect(src).toContain('pairFrame(); // the partner');
   });

@@ -1,0 +1,187 @@
+{
+ "comparison": 1279,
+ "badge": "1279：専用断面手前の描画処理を絞る比較版（Quest未確認）",
+ "pinnedDeps": {
+  "point-cls.js": "455380f1f1b5185c54d3242b2688a5de168be98b",
+  "vr-part-view.js": "f100d138b76f00465737b020a398c65d2e0c1946",
+  "distance-field.js": "e45263fd6d5346ca02388dc3d7f81d8bfe7ff9b0",
+  "vr-brick-occupancy.js": "3b7a33a7b7315fd0c190cefcfa4c159a06cfca1f",
+  "gpu-runs.js": "7f204db850205db99122bd0fddbc9362cb3c8be2",
+  "region-visibility.js": "5752dba6bdf71838d8753fd00046596e6ae72eb4",
+  "vr-content-box.js": "be584476da2440628549a55999cf7910796ab25d",
+  "vr-hide-field.js": "504092d699bd89296eb6b9a9def4cefd46b0c671",
+  "vr-skip-occupancy.js": "f48121dbedf6b6980804f62468b0018af01bdb75",
+  "vr-data-switch-compare-1264.js": "4fb25de4f5527e88fcd719eeae8b6019d9ab24ae"
+ },
+ "sources": [
+  {
+   "src": "vr-view-compare-1278.js",
+   "dst": "vr-view-compare-1279.js",
+   "old": "2fd6c8fa325b20aa533f3592592d50fbda31a700",
+   "new": "3e40e9bcd05c36b659043b539228171494392450",
+   "edits": [
+    [
+     46,
+     47,
+     "import { fusedChildPack, makeChildPrefixGate, recoverChildPrefixIdle } from './vr-child-prefix-compare-1279.js?v=compare-1279';\nimport { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep-compare-1279.js?v=compare-1279'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker\n"
+    ],
+    [
+     1367,
+     1367,
+     "#if defined(VRL_ORDERED_RANKS) && defined(VRL_CHILDREN) && defined(VRL_OPAQUE) && !defined(VRL_VISIBLE_CUTS) && SECTION_PLANES <= 10\nuniform highp vec4 prefixChildLo; // w=1 resident union of R/G support, 2 no R/G, 0 unknown\nuniform highp vec3 prefixChildHi;\nbool prefixMissesChildren(vec3 tcO,vec3 tcD,float lo,float hi){\n if(prefixChildLo.w<0.5)return false;\n if(prefixChildLo.w>1.5)return true;\n // Cover float/evaluation margins and nearest R/G support. An edge\n // occupied in clamp mode has no outer boundary.\n highp vec3 reach=abs(tcO)+abs(tcD)*max(abs(lo),abs(hi));\n if(!all(lessThan(reach,vec3(64.0))))return false;\n highp vec3 a=tcO+tcD*lo,b=tcO+tcD*hi;\n highp vec3 l=prefixChildLo.xyz,h=prefixChildHi;\n bvec3 low=lessThan(max(a,b),l-vec3(0.0078125));\n bvec3 high=greaterThan(min(a,b),h+vec3(0.0078125));\n return (l.x>0.0&&low.x)||(l.y>0.0&&low.y)||(l.z>0.0&&low.z)||\n        (h.x<1.0&&high.x)||(h.y<1.0&&high.y)||(h.z<1.0&&high.z);\n}\nbool prefixNoVolume(float t,float cap,vec3 tcO,vec3 tcD,float step){\n // Work-based gate: an already due / near cap has nothing to save.\n if(prefixChildLo.w<0.5||segCutKids==0||sgM==0||!(cap>=t+6.0*step))return false;\n int shown=0;\n for(int s=0;s<4;s++)if(segA[s].w>0.5&&clsChan[s]>=0){\n  int bit=1<<s;shown|=bit;\n  if((sgM&bit)==0||!(cap<=sgS[s]))return false;\n }\n if(shown==0)return false;\n return prefixMissesChildren(tcO,tcD,t,cap);\n}\n// Source: original cap geometry/owner at this same crossing, before\n// any slice changes its appearance state. Restore the probe's own slot.\nbool prefixOpaqueCap(float cap,int plane,vec3 o,vec3 dir,float crossing[SECTION_PLANES]){\n vec3 p=o+dir*cap;\n // Main has not yet executed a surface or event classifier.\n int ci=sectionCapSlot(p,cap,o,dir,crossing,segPlane[plane]==0);\n gQ=vec4(0.0);gHu=0.0;\n#ifdef VRL_REGIONS\n ci=regionVis(p,ci);\n#endif\n // The same bound proves both R and G empty at this cap. Its material\n // necessarily comes from the base segment; no speculative appearance.\n return ci>=0&&uSegA(ci).z>=1.0;\n}\n#endif\n"
+    ],
+    [
+     1705,
+     1705,
+     "#if defined(VRL_ORDERED_RANKS) && defined(VRL_CHILDREN) && defined(VRL_OPAQUE) && !defined(VRL_VISIBLE_CUTS) && SECTION_PLANES <= 10\n if(diag==0&&useCls>0&&distInCls>0&&capT>=0.0&&capPlane>=0&&prefixNoVolume(t,capT,tcO,tcD,step)&&\n    prefixOpaqueCap(capT,capPlane,o,dir,crossT)){\n  // Same first-cap horizon, exact queue and blend. Only a terminal\n  // result replaces the volume-free prefix. Unexpected nonterminal\n  // must retain precisely the original state and march lattice.\n  // The other drain mutables still have their canonical main-entry\n  // state. Preserve the original cap bits and four live queue fields.\n  highp uint savedSlice=uint(nextSlice),savedPlane=uint(capPlane),savedSR=uint(qSliceRanks),savedCR=uint(qCapRanks);\n  highp uint savedQueue=savedSlice|(savedPlane<<4u)|(savedSR<<8u)|(savedCR<<18u);\n  float savedT=capT,firstCap;\n  drainSectionEvents(savedT,endT,o,dir,0.01*step,sliceT,crossT,segEntering,nSlice,nextSlice,capT,capPlane,acc,lastIndex,firstCap);\n  if(!(acc.a>ACC_STOP)){\n   nextSlice=int(savedQueue&15u);capPlane=int((savedQueue>>4u)&15u);capT=savedT;\n   qSliceRanks=int((savedQueue>>8u)&1023u);qCapRanks=int(savedQueue>>18u);\n   qActiveRank=-1;gCutWitness=0;gDepthT=-1.0;gQ=vec4(0.0);gHu=0.0;\n   acc=vec4(0.0);lastIndex=-1;initSegCopies();\n  }\n }\n#endif\n\n"
+    ],
+    [
+     3576,
+     3578,
+     "let ctCacheRecovery=null,ctCacheImmersiveRequests=0,pageChildPrefixRecovery=null;\nfunction stopCtCacheRecovery(){ctCacheRecovery?.cancel?.();ctCacheRecovery=null;pageChildPrefixRecovery?.cancel();pageChildPrefixRecovery=null}\nfunction startPageChildPrefixRecovery(P,gen){\n if(!P?.child||P.child.prefix||pageChildPrefixRecovery?.child===P.child||running||ctCacheImmersiveRequests)return;\n pageChildPrefixRecovery?.cancel();\n pageChildPrefixRecovery=recoverChildPrefixIdle(P.child,{\n  queueIdle:globalThis.requestIdleCallback?.bind(globalThis),cancelIdle:globalThis.cancelIdleCallback?.bind(globalThis),\n  alive:()=>gen===prepareGen&&prepared===P&&!running&&!ctCacheImmersiveRequests,\n  mayRun:()=>true,done:()=>{pageChildPrefixRecovery=null}\n });\n}\n"
+    ],
+    [
+     3641,
+     3641,
+     " prefixChildLo:{value:new THREE.Vector4()},prefixChildHi:{value:new THREE.Vector3()},\n"
+    ],
+    [
+     3962,
+     3963,
+     "   while(performance.now()<until){const r=gl.clientWaitSync(fence,0,0);if(r===gl.ALREADY_SIGNALED||r===gl.CONDITION_SATISFIED){assets.childPrefixReady=!!assets.child;break}if(r===gl.WAIT_FAILED)break;await new Promise(res=>setTimeout(res,5))}gl.deleteSync(fence)}\n"
+    ],
+    [
+     4239,
+     4240,
+     " if(ticket&&ticket!==ctCacheRecovery){ctCacheRecovery?.cancel?.();ctCacheRecovery=ticket}\n"
+    ],
+    [
+     4251,
+     4252,
+     " if(prepared?.key===key&&(vrBodyReady(prepared.vd)||deferBody&&vrDeferredBody(prepared))){startCtCacheRecovery(prepared,prepareGen);startPageChildPrefixRecovery(prepared,prepareGen);return prepared}\n"
+    ],
+    [
+     4271,
+     4272,
+     "  if(gen===prepareGen){prepared=P;startCtCacheRecovery(P,gen);startPageChildPrefixRecovery(P,gen)}\n"
+    ],
+    [
+     4699,
+     4699,
+     " let clearChildPrefix=()=>{};\n"
+    ],
+    [
+     7715,
+     7716,
+     " const onRenderContextLost=e=>{clearChildPrefix();stopForFrameFault('context-lost',e)};\n"
+    ],
+    [
+     8345,
+     8346,
+     "  clearChildPrefix();vrCacheNotify=null;vrSaveGate.frame.live=false;vrSaveGate.frame.fast=0;vrSaveGate.frame.slow=0;vrHold(false);uploadQueue.clear();frameGaps.stop();for(const t of swapMade)t.dispose();swapMade.length=0;loadBoard.dispose();sliceToast.dispose();probeTarget.dispose();volTex?.dispose();brickTex?.dispose();comboT?.combo?.dispose();comboTs.forEach(t=>{t.rb.dispose();t.rb=null});comboTs.length=0;disposeExtra();disposeEdits();for(const st of msets.values()){Object.values(st.variants).forEach(m=>m.dispose());Object.values(st.rays).forEach(m=>m.dispose())}gpuWarm.forEach(m=>m.dispose());compMaterial?.dispose();lowTarget?.dispose();periTarget?.dispose();limTarget?.dispose();limPeri?.dispose();mesh?.geometry.dispose();scaleTag.dispose();menu.dispose();help.dispose();ev?.dispose();unsubHist();unsubLabelHist();labelHist.dispose();hist.dispose();shadeAuto.reset();shadeHist.dispose();unsubShade();unsubRegionVis();unsubRegionHid();unsubLook();unsubShadeKids();clearTimeout(childSyncTimer);regionLut.dispose();childLutTex?.dispose();badge.userData.dispose();\n"
+    ],
+    [
+     8615,
+     8615,
+     "  const childPrefixGate=makeChildPrefixGate(THREE);\n  let sessionChildPrefixRecovery=null;\n  clearChildPrefix=()=>{\n   sessionChildPrefixRecovery?.cancel();sessionChildPrefixRecovery=null;\n   childPrefixGate.invalidate();\n   if(unifs?.prefixChildLo)unifs.prefixChildLo.value.w=0;\n  };\n  const bindChildPrefix=ready=>{\n   clearChildPrefix();\n   if(!ready||!P?.child||!childTex||gl.isContextLost())return;\n   const own=P,g=own.child,tex=childTex,earliest=frameNo+60;\n   const ticket=childPrefixGate.begin(own,g,tex);\n   if(!ticket||childPrefixGate.commit(ticket,{ready:true}))return;\n   sessionChildPrefixRecovery=recoverChildPrefixIdle(g,{\n    queueIdle:globalThis.requestIdleCallback?.bind(globalThis),cancelIdle:globalThis.cancelIdleCallback?.bind(globalThis),\n    alive:()=>running?.session===session&&P===own&&P.child===g&&childTex===tex&&!gl.isContextLost(),\n    mayRun:()=>frameNo>=earliest&&firstDrawMs>=0&&vrSaveGate.frame.live&&!vrSaveGate.hold&&\n              !ui.swapBusy&&!childSyncBusy&&!parts.length&&!pair?.on&&!cellInputBusy()&&\n              !uploadQueue.pending&&!sectionUploadQueue.pending&&\n              !vrSaveGate.flushing&&vrSaveGate.frame.fast<=vrSaveGate.frame.target*1.15&&\n              !saveShouldWait({hold:vrSaveGate.hold,flushing:vrSaveGate.flushing,...vrSaveGate.frame}),\n    done:()=>{sessionChildPrefixRecovery=null;childPrefixGate.commit(ticket,{ready:true});}\n   });\n  };\n"
+    ],
+    [
+     8647,
+     8648,
+     "     const v=gpuVolumeTarget(),dims=(P0.half||P0.vd).dims,child=v&&items.length?fusedChildPack(buildChildIndexOf(items,[v.columns,v.rows,v.slices],dims,{thinKeep:true}),packIndexRg):null,Pn={...P0,child},st=getSet(Pn);\n"
+    ],
+    [
+     8662,
+     8663,
+     "     material.uniforms.childTex.value=childTex||dummyEdit;refreshChildLut();bindChildPrefix(!!tex);\n"
+    ],
+    [
+     8704,
+     8705,
+     "   holder.add(mesh);baseStep=vd.step;applyQuality();bindChildPrefix(assets.childPrefixReady===true);placePending=true;\n"
+    ],
+    [
+     8708,
+     8708,
+     "   clearChildPrefix();\n"
+    ],
+    [
+     8795,
+     8796,
+     "  segCutSet=(vk,capture=false)=>{\n   const e=segCut.active&&(capture?material&&scSelect(vk,true):scS.ready?.compiled.has(vk)&&scS.ready)||null;\n   if(e&&!capture){\n    const u=e.vars[vk].uniforms,r=e.rays[vk].uniforms;\n    if(u.prefixChildLo){\n     const on=(vk==='combined'||vk==='combined4')&&!parts.length&&!partBakeOn()&&!pair?.on&&!ui.swapBusy&&!childSyncBusy&&\n              !diagAn.noRegion&&u.useCls.value>0&&u.distInCls.value>0&&!gl.isContextLost();\n     const b=childPrefixGate.choose(P,P?.child,childTex,childLutTex,u,unifs,r,on,true);\n     if(b[3]){u.prefixChildLo.value.set(b[0],b[1],b[2],b[3]);u.prefixChildHi.value.set(b[4],b[5],b[6])}\n     else u.prefixChildLo.value.w=0;\n    }\n   }else if(!capture&&unifs?.prefixChildLo)unifs.prefixChildLo.value.w=0;\n   return e;\n  };\n"
+    ],
+    [
+     9386,
+     9386,
+     "   assets.childPrefixReady=!!assets.child;\n"
+    ],
+    [
+     10708,
+     10709,
+     "  install(P,{full:(gpuOk&&gpu.full)||makeTextures(vd),half:(gpuOk&&gpu.half)||null,edit:(gpuOk&&gpu.edit)||makeEditTexture(P),region:(gpuOk&&gpu.region)||makeRegionTexture(P),child:(gpuOk&&gpu.child)||makeChildTexture(P),childPrefixReady:!!(gpuOk&&gpu.child&&gpu.childPrefixReady)},true);\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-volume-prep.js",
+   "dst": "vr-volume-prep-compare-1279.js",
+   "old": "364dcb6e589c22477ae5bbd2d1586047aa8d3b3d",
+   "new": "882ebde88b59ed55bbef35c234d7c825632b17e9",
+   "edits": [
+    [
+     19,
+     19,
+     "\nimport { fusedChildPack, childPrefixWorkerSource } from './vr-child-prefix-compare-1279.js?v=compare-1279';\n"
+    ],
+    [
+     536,
+     537,
+     "      let child = null; try { child = fusedChildPack(buildChildIndexOf(m.childItems, m.editSourceDims, m.dims, { thinKeep }), packIndexRg); } catch (e) { warnings.push('child index: ' + String((e && e.message) || e)); } // an earlier change: each index as its one RG array (packIndexRg)\n"
+    ],
+    [
+     563,
+     564,
+     "export const prepWorkerSource = () => [SEGMENT_ORDER_SRC, childPrefixWorkerSource(), computeBricksOf, halveData, halveRangeOf, computeBricksRangeOf, coverRunsOnGrid, thinKeepOf, thinKeepLostOf, thinMarksInit, thinMarksAdd, buildClsData, morph3, euclideanDistanceBytes, combineClassificationDistance, fourthChannelBytes, cellRange, brickOccupancy, gpuRunRowMapToSlice, gpuLowerBound, gpuUpperBound, gpuDilateRuns, gpuRunsForTexture, gpuOwnerOrder, gpuOwnerSlices, buildEditMaskOf, forceThinMask, applyThinCls, partFieldOf, smoothEditMaskOf, smoothEditMaskMemoOf, hideIndexOf, buildRegionIndexOf, rgIndexBytes, packIndexRg, buildChildIndexOf, finishChildIndex, buildDistanceBytesSync, prepRun]\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1278.js",
+   "dst": "app-compare-1279.js",
+   "old": "daa1d51ab2dc15f4f7b31ed9cab996b0344be8ef",
+   "new": "795afe174dc247dc25c18c19c2f92a7b94fc991e",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1279.js?v=compare-1279');\n"
+    ]
+   ]
+  },
+  {
+   "src": "1278.html",
+   "dst": "1279.html",
+   "old": "757165adfbca3c71d7a3cef0be6354ef008d9d91",
+   "new": "ccd6d28d28ba6b56cbeaabcd4ac5131b407ae856",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1279\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1279：専用断面手前の描画処理を絞る比較版。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1279.js?v=compare-1279\"></script>\n"
+    ]
+   ]
+  }
+ ],
+ "added": [
+  {
+   "asset": "./vr-child-prefix-compare-1279.js",
+   "dst": "vr-child-prefix-compare-1279.js",
+   "hash": "d710ffa690dd640348c6fa4e3f60b908029dab65"
+  }
+ ]
+}

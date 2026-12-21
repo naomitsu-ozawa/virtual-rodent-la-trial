@@ -14,6 +14,179 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  preview:
+    name: Deploy PR preview after CI
+    needs: unit
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    permissions:
+      contents: write
+      pull-requests: write
+    concurrency:
+      group: pr-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+      # The practice data (docs/demo) is NOT copied into previews, whatever the PR changes: the preview app reads it
+      # from the main site's /demo/ (docs/sample-config.js flag, set to true in the copy below) and the slices from
+      # this repository's main branch (SLICE_ROOT, as on the main site). docs/ itself is never modified; only the copy is.
+      - name: Prepare preview site
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          site="$RUNNER_TEMP/preview-site"
+          root="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/docs/"
+          echo "preview reads practice data from the site root and the slices from the main branch (docs/demo is not copied)"
+          mkdir -p "$site"
+          tar -C docs --exclude=./demo -cf - . | tar -C "$site" -xf -
+          sed -i 's/DEMO_FROM_SITE_ROOT=false/DEMO_FROM_SITE_ROOT=true/' "$site/sample-config.js"
+          grep -q 'DEMO_FROM_SITE_ROOT=true' "$site/sample-config.js"
+          sed -i "s|SLICE_ROOT='';|SLICE_ROOT='$root';|" "$site/sample-config.js"
+          grep -qF "SLICE_ROOT='$root';" "$site/sample-config.js"
+          if [[ "$PR_NUMBER" == 60 ]]; then
+            node tools/pr60-gap-index-1/prepare.mjs --emit "$site"
+            node tools/pr60-auto-section-window-1/prepare.mjs --emit "$site"
+            node tools/pr60-exit-tail-1/prepare.mjs --emit "$site"
+            node tools/pr60-fixed-gpu-timer-1/prepare.mjs --emit "$site"
+            node tools/pr60-section-span-1/prepare.mjs --emit "$site"
+            node tools/pr60-section-stable-1/prepare.mjs --emit "$site"
+            node tools/pr60-section-ready-1/prepare.mjs --emit "$site"
+            node tools/pr60-xr-start-1/prepare.mjs --emit "$site"
+            node tools/pr60-xr-progress-1/prepare.mjs --emit "$site"
+            node tools/pr60-child-cut-1/prepare.mjs --emit "$site"
+            node tools/pr60-c3-contrast-1/prepare.mjs --emit "$site"
+            node tools/pr60-c3-contrast-fast-1/prepare.mjs --emit "$site"
+            node tools/pr60-c3-spectator-1/prepare.mjs --emit "$site"
+            node tools/pr60-xr-shader-queue-1/prepare.mjs --emit "$site"
+            node tools/pr60-morning-combined-1/prepare.mjs --emit "$site"
+            node tools/pr60-canonical1218/prepare.mjs --emit "$site"
+            node tools/pr60-hz1219/prepare.mjs --emit "$site"
+            node tools/pr60-grab1220/prepare.mjs --emit "$site"
+            node tools/pr60-frame1221/prepare.mjs --emit "$site"
+            node tools/pr60-noise1222/prepare.mjs --emit "$site"
+            node tools/pr60-bounds1223/prepare.mjs --emit "$site"
+            node tools/pr60-detach1224/prepare.mjs --emit "$site"
+            node tools/pr60-settle1225/prepare.mjs --emit "$site"
+            node tools/pr60-anchor1226/prepare.mjs --emit "$site"
+            node tools/pr60-childread1227/prepare.mjs --emit "$site"
+            node tools/pr60-draw1228/prepare.mjs --emit "$site"
+            node tools/pr60-cut1229/prepare.mjs --emit "$site"
+            node tools/pr60-opt1230/prepare.mjs --emit "$site"
+            node tools/pr60-review1231/prepare.mjs --emit "$site"
+            node tools/pr60-mixed1232/prepare.mjs --emit "$site"
+            node tools/pr60-render1233/prepare.mjs --emit "$site"
+            node tools/pr60-render1234/prepare.mjs --emit "$site"
+            node tools/pr60-render1235/prepare.mjs --emit "$site"
+            node tools/pr60-render1236/prepare.mjs --emit "$site"
+            node tools/pr60-render1237/prepare.mjs --emit "$site"
+            node tools/pr60-render1238/prepare.mjs --emit "$site"
+            node tools/pr60-render1239/prepare.mjs --emit "$site"
+            node tools/pr60-render1240/prepare.mjs --emit "$site"
+            node tools/pr60-render1241/prepare.mjs --emit "$site"
+            node tools/pr60-render1242/prepare.mjs --emit "$site"
+            node tools/pr60-render1243/prepare.mjs --emit "$site"
+            node tools/pr60-render1244/prepare.mjs --emit "$site"
+            node tools/pr60-render1245/prepare.mjs --emit "$site"
+            node tools/pr60-render1246/prepare.mjs --emit "$site"
+            node tools/pr60-render1247/prepare.mjs --emit "$site"
+            node tools/pr60-render1248/prepare.mjs --emit "$site"
+            node tools/pr60-render1249/prepare.mjs --emit "$site"
+            node tools/pr60-render1250/prepare.mjs --emit "$site"
+            node tools/pr60-render1251/prepare.mjs --emit "$site"
+            node tools/pr60-render1252/prepare.mjs --emit "$site"
+            node tools/pr60-render1253/prepare.mjs --emit "$site"
+            node tools/pr60-render1254/prepare.mjs --emit "$site"
+            node tools/pr60-render1254/withdraw.mjs "$site"
+            node tools/pr60-freeze-check/emit.mjs "$site"
+            node tools/pr60-render1256/emit.mjs "$site"
+            node tools/pr60-render1257/emit.mjs "$site"
+            node tools/pr60-render1258/emit.mjs "$site"
+            node tools/pr60-render1260/emit.mjs "$site"
+            node tools/pr60-render1261/emit.mjs "$site"
+            node tools/pr60-render1262/emit.mjs "$site"
+            node tools/pr60-render1263/emit.mjs "$site"
+            node tools/pr60-render1264/emit.mjs "$site"
+            node tools/pr60-render1265/emit.mjs "$site"
+            node tools/pr60-render1266/emit.mjs "$site"
+            node tools/pr60-render1267/emit.mjs "$site"
+            node tools/pr60-render1268/emit.mjs "$site"
+            node tools/pr60-render1269/emit.mjs "$site"
+            node tools/pr60-render1270/emit.mjs "$site"
+            node tools/pr60-render1271/emit.mjs "$site"
+            node tools/pr60-render1272/emit.mjs "$site"
+            node tools/pr60-render1273/emit.mjs "$site"
+            node tools/pr60-render1274/emit.mjs "$site"
+            node tools/pr60-render1275/emit.mjs "$site"
+            node tools/pr60-render1276/emit.mjs "$site"
+            node tools/pr60-render1277/emit.mjs "$site"
+            node tools/pr60-render1278/emit.mjs "$site"
+            node tools/pr60-render1279/emit.mjs "$site"
+            node tools/pr60-render1280/emit.mjs "$site"
+            node tools/pr60-render1281/emit.mjs "$site"
+            node tools/pr60-render1282/emit.mjs "$site"
+            node tools/pr60-render1282/verify-prep.mjs "$site"
+            node tools/pr60-render1283/emit.mjs "$site"
+            node tools/pr60-render1284/emit.mjs "$site"
+            node tools/pr60-render1285/emit.mjs "$site"
+            node tools/pr60-render1286/emit.mjs "$site"
+            node tools/pr60-render1287/emit.mjs "$site"
+            node tools/pr60-render1288/emit.mjs "$site"
+            node tools/pr60-render1289/emit.mjs "$site"
+            node tools/pr60-render1289/check-retention.mjs "$site"
+            node tools/pr60-render1290/emit.mjs "$site"
+            node tools/pr60-render1290/check-field.mjs "$site"
+            node tools/pr60-render1288/check-retention.mjs "$site"
+            node tools/pr60-render1287/check-retention.mjs "$site"
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends glslang-tools
+            node tools/pr60-shader-ci/check.mjs "$site" 1290 1289 --protect-noevents
+            node tools/pr60-render1291/emit.mjs "$site"
+            node tools/pr60-render1291/check.mjs "$site" --glslang
+            node tools/pr60-shader-ci/check.mjs "$site" 1291 1290 --protect-noevents
+            node tools/pr60-render1292/emit.mjs "$site"
+            node tools/pr60-render1292/check.mjs "$site"
+            node tools/pr60-shader-ci/check.mjs "$site" 1292 1290 --protect-noevents
+            node tools/pr60-render1293/emit.mjs "$site"
+            node tools/pr60-render1293/check.mjs "$site" --glslang
+            node tools/pr60-render1293/check-resume.mjs "$site"
+            node tools/pr60-render1293/check-worker.mjs "$site"
+            node tools/pr60-render1294/emit.mjs "$site"
+            node tools/pr60-render1294/check.mjs "$site"
+            node tools/pr60-render1294/check-target-handle.mjs "$site" "$site/vr-view-compare-1294.js"
+            node tools/pr60-render1294/check-three-lifecycle.mjs "$site/vendor/three@0.186.0/build/three.module.js" "$site/vr-view-compare-1294.js"
+            node tools/pr60-render1294/check-budget.mjs "$site" "$site/vr-view-compare-1294.js"
+            node tools/pr60-render1295/emit.mjs "$site"
+            node tools/pr60-render1295/check.mjs "$site" --glslang
+            node tools/pr60-render1296/emit.mjs "$site"
+            node tools/pr60-render1296/check.mjs "$site" --glslang
+            node tools/pr60-render1297/emit.mjs "$site"
+            node tools/pr60-render1297/check.mjs "$site" --glslang
+            node tools/pr60-edt1298/emit.mjs "$site"
+            node tools/pr60-edt1298/check.mjs "$site"
+            node tools/pr60-version-selector/emit.mjs "$site"
+          fi
+          du -sh "$site"
+      - name: Ignore stale or closed pull requests
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          current="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq 'select(.state == "open") | [.head.sha, .base.sha] | join(" ")')"
+          echo "publish=$([[ "$current" == "$EXPECTED_HEAD $EXPECTED_BASE" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: rossjrw/pr-preview-action@v1.8.1
+        if: steps.fresh.outputs.publish == 'true'
+        with:
+          source-dir: ${{ runner.temp }}/preview-site
+          preview-branch: gh-pages
+          umbrella-dir: pr-preview
+          qr-code: false
+
   unit:
     name: Static checks + unit tests
     runs-on: ubuntu-latest
@@ -24,6 +197,63 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check isolated comparison assets
+        if: github.event_name == 'pull_request' && github.event.pull_request.number == 60
+        run: |
+          node tools/pr60-gap-index-1/prepare.mjs --check
+          node --check tools/pr60-gap-index-1/vr-view-compare-gap-index-1.js
+          node --check tools/pr60-gap-index-1/vr-gap-index-compare-gap-index-1.js
+          node tools/pr60-auto-section-window-1/prepare.mjs --test
+          node tools/pr60-exit-tail-1/prepare.mjs --check
+          node tools/pr60-fixed-gpu-timer-1/prepare.mjs --check
+          node tools/pr60-section-span-1/prepare.mjs --check
+          node tools/pr60-section-stable-1/prepare.mjs --check
+          node tools/pr60-section-ready-1/prepare.mjs --check
+          node tools/pr60-xr-start-1/prepare.mjs --check
+          node tools/pr60-xr-progress-1/prepare.mjs --check
+          node tools/pr60-child-cut-1/prepare.mjs --check
+          node tools/pr60-c3-contrast-1/prepare.mjs --check
+          node tools/pr60-c3-contrast-fast-1/prepare.mjs --check
+          node tools/pr60-c3-spectator-1/prepare.mjs --check
+          node tools/pr60-xr-shader-queue-1/prepare.mjs --check
+          node tools/pr60-morning-combined-1/prepare.mjs --check
+          node tools/pr60-canonical1218/prepare.mjs --check
+          node tools/pr60-hz1219/prepare.mjs --check
+          node tools/pr60-grab1220/prepare.mjs --check
+          node tools/pr60-frame1221/prepare.mjs --check
+          node tools/pr60-noise1222/prepare.mjs --check
+          node tools/pr60-bounds1223/prepare.mjs --check
+          node tools/pr60-detach1224/prepare.mjs --check
+          node tools/pr60-settle1225/prepare.mjs --check
+          node tools/pr60-anchor1226/prepare.mjs --check
+          node tools/pr60-childread1227/prepare.mjs --check
+          node tools/pr60-draw1228/prepare.mjs --check
+          node tools/pr60-cut1229/prepare.mjs --check
+          node tools/pr60-opt1230/prepare.mjs --check
+          node tools/pr60-review1231/prepare.mjs --check
+          node tools/pr60-mixed1232/prepare.mjs --check
+          node tools/pr60-render1233/prepare.mjs --check
+          node tools/pr60-render1234/prepare.mjs --check
+          node tools/pr60-render1235/prepare.mjs --check
+          node tools/pr60-render1236/prepare.mjs --check
+          node tools/pr60-render1237/prepare.mjs --check
+          node tools/pr60-render1238/prepare.mjs --check
+          node tools/pr60-render1239/prepare.mjs --check
+          node tools/pr60-render1240/prepare.mjs --check
+          node tools/pr60-render1241/prepare.mjs --check
+          node tools/pr60-render1242/prepare.mjs --check
+          node tools/pr60-render1243/prepare.mjs --check
+          node tools/pr60-render1244/prepare.mjs --check
+          node tools/pr60-render1245/prepare.mjs --check
+          node tools/pr60-render1246/prepare.mjs --check
+          node tools/pr60-render1247/prepare.mjs --check
+          node tools/pr60-render1248/prepare.mjs --check
+          node tools/pr60-render1249/prepare.mjs --check
+          node tools/pr60-render1250/prepare.mjs --check
+          node tools/pr60-render1251/prepare.mjs --check
+          node tools/pr60-render1252/prepare.mjs --check
+          node tools/pr60-render1253/prepare.mjs --check
+          node tools/pr60-render1254/prepare.mjs --check
       - name: Lint (undefined references, duplicate declarations)
         run: npm run lint
       - name: Run unit tests (block new failures)

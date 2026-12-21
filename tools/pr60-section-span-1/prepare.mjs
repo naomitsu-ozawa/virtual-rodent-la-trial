@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+
+const [mode, site] = process.argv.slice(2);
+assert(mode === '--check' || (mode === '--emit' && site && process.env.PR_NUMBER === '60'));
+const local = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+const spec = JSON.parse(local('./spec.json'));
+const { id, label, summary, viewer, previousSite } = spec;
+assert.match(id, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+assert(label && summary && !/[<>&]/.test(label + summary));
+const hash = (s) => createHash('sha1').update('blob ' + Buffer.byteLength(s) + '\0').update(s).digest('hex');
+const pin = (s, expected, what) => { assert.equal(hash(s), expected, what); return s; };
+const read = (p, expected) => pin(readFileSync(p, 'utf8'), expected, p);
+const replace = (s, a, b) => {
+  const i = s.indexOf(a);
+  assert(a && i >= 0 && s.indexOf(a,i+a.length) < 0, 'ambiguous or absent anchor: ' + a.slice(0,80));
+  return s.slice(0,i) + b + s.slice(i+a.length);
+};
+const htmlBase = read('docs/index.html','afb4894c1225f41f8475f323e8ff16b28b73dc62');
+const appBase = read('docs/app.js','b4d023cea6d10134342cc7ee56cb8e81f34ea8fb');
+const viewBase = read('docs/vr-view.js','d9ccdcc4acdb55633510315d66023df0306fdfd1');
+const readVersion = () => {
+  read('docs/version.js','4dc5cd0bb49b8557d04c614c8f54098be95703a4');
+  read('docs/version.json','c86ac39381a3ac2e8be6de3252189272711eadd8');
+};
+readVersion();
+assert.equal(viewer.base, hash(viewBase));
+assert(viewer.replacements.length > 0);
+const view = pin(viewer.replacements.reduce((s,[a,b,n=1])=>{
+  assert(a&&Number.isSafeInteger(n)&&n>0);
+  const pieces=s.split(a);
+  assert.equal(pieces.length,n+1,'unexpected viewer anchor occurrence count');
+  return pieces.join(b);
+},viewBase),viewer.candidate,'reviewed viewer');
+assert.notEqual(view, viewBase);
+const importLines = (s) => Array.from(s.matchAll(/^\s*(?:import |export .* from ).*$/gm), (m) => m[0].trim());
+assert.deepEqual(importLines(view), importLines(viewBase), 'candidate must not alter imports');
+const appName = 'app-compare-' + id + '.js';
+const viewName = 'vr-view-compare-' + id + '.js';
+const htmlName = 'compare-' + id + '.html';
+const app = replace(appBase,"import('./vr-view.js?v=20261215-build9022-gpufixes1')","import('./" + viewName + "?v=" + id + "')");
+const mount = '    <div id="app"></div>\n';
+const badge = '    <aside aria-label="VRL 比較版" style="position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui">比較版：' + summary + ' Questでの効果は未確認です。 <a href="./?preview=gpufixes1" style="color:#afe1ff">通常の #60 に戻る</a></aside>\n';
+const html = replace(replace(replace(htmlBase,'data-vrl-preview-edition="gpufixes1"','data-vrl-preview-edition="compare-'+id+'"'),'src="./app.js?v=20261215-build9022-gpufixes1"','src="./'+appName+'?v='+id+'"'),mount,mount+badge);
+const link = (href, title) => '    <a id="vrl-open-comparison" href="./'+href+'" style="position:fixed;right:12px;bottom:12px;z-index:2147483647;background:#13243a;color:#fff;border:1px solid #6c8eb5;border-radius:8px;padding:10px 14px;font:14px system-ui;text-decoration:none">'+title+'</a>\n';
+const oldLink = link('compare-fixed-gpu-timer-1.html','GPU計測の比較版を開く');
+const homePrior = pin(replace(htmlBase,mount,mount+oldLink),'2f8dc920555f0ad221589669efa0a3f5f022e767','previous landing page');
+const newLink = link(htmlName,label);
+const home = replace(homePrior,oldLink,newLink);
+assert.equal(replace(home,newLink,''),htmlBase);
+assert.equal(replace(home,newLink,oldLink),homePrior);
+if(mode === '--check') {
+  for(const s of [view,app]) execFileSync(process.execPath,['--input-type=module','--check'],{ input:s });
+  console.log(JSON.stringify({ [htmlName]:hash(html),[appName]:hash(app),[viewName]:hash(view),'index.html':hash(home) }));
+} else {
+  for (const [name, h] of Object.entries(previousSite)) read(join(site,name),h);
+  read(join(site,'index.html'),hash(homePrior));
+  read(join(site,'app.js'),hash(appBase));
+  read(join(site,'vr-view.js'),hash(viewBase));
+  for (const [name, bytes] of [[htmlName,html],[appName,app],[viewName,view]]) writeFileSync(join(site,name),bytes,{flag:'wx'});
+  writeFileSync(join(site,'index.html'),home);
+}

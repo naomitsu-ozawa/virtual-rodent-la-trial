@@ -1,0 +1,51 @@
+{
+ "comparison": 1289,
+ "badge": "1289：再試行時の表示と検査を修正（Quest未計測）",
+ "pinnedDeps": {},
+ "sources": [
+  {
+   "src": "1288.html",
+   "dst": "1289.html",
+   "old": "9cbd8b5e5edfd4aaebc6007f5a93469fefe7843e",
+   "new": "a6412ef9454050e14811da2ee1c31c55ef96e30a",
+   "edits": [
+    [
+     1,
+     2,
+     "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1289\">\n"
+    ],
+    [
+     18,
+     20,
+     "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1289：再試行時の表示と検査を修正（Quest未計測）</aside>\n    <script type=\"module\" src=\"./app-compare-1289.js?v=compare-1289\"></script>\n"
+    ]
+   ]
+  },
+  {
+   "src": "app-compare-1288.js",
+   "dst": "app-compare-1289.js",
+   "old": "c4dafcac90eca7238189b3f09eeff7f386896bef",
+   "new": "779c50e06813f4988f2cb8734273b27cdf00b787",
+   "edits": [
+    [
+     409,
+     410,
+     "{const vrModule=()=>import('./vr-view-compare-1289.js?v=compare-1289');\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-view-compare-1288.js",
+   "dst": "vr-view-compare-1289.js",
+   "old": "5bcf416578ae96c4883ce152c93ac4ed27224bb5",
+   "new": "928e433461ad7a65e2ec110d473475a243555296",
+   "edits": [
+    [
+     9620,
+     9621,
+     "      const deferred=st==='feeding'||(retrying&&!retryQuiet&&st==='ready')||scS.pendingField||scS.upTex&&scS.upSource===scS.src&&scS.upDemand===key||scS.upFailKey===key;\n"
+    ]
+   ]
+  }
+ ]
+}

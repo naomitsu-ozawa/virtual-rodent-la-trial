@@ -1,0 +1,70 @@
+(cand,base,log)=>{
+const must=(v,m)=>{if(!v) throw Error(m)};
+const eq=(a,b,m)=>must(JSON.stringify(a)===JSON.stringify(b),m+' '+JSON.stringify([a,b]));
+function controller(out,options={}){
+const first=out.indexOf(" const gl=renderer.getContext(),timerExt=gl.getExtension('EXT_disjoint_timer_query_webgl2');");
+const last=out.indexOf(" const avg=k=>",first);
+must(first>=0&&last>first,'exact source span');
+const source=out.slice(first,last);
+let before=0,resultTime=0,created=0,body=0,polled=0,deleted=0,disjoint=false,currentKind='';
+const ledger=[],qDeletion=new Set(),open=[];
+const gl={createQuery(){if(options.drop?.(currentKind,before))return null;const q={id:++created,kind:currentKind,t:before};ledger.push(q);return q},beginQuery(k,q){open.push(q)},endQuery(){must(open.length===1,'nested/unbegun');open.pop()},deleteQuery(q){must(!qDeletion.has(q),'delete twice');qDeletion.add(q);deleted++},getExtension(){return options.noExtension?null:{TIME_ELAPSED_EXT:1,GPU_DISJOINT_EXT:2}},getQueryParameter(q,key){if(key===1){polled++;return options.ready?.(q,resultTime)??(q.t<resultTime);}return options.result?.(q,resultTime)??1e6},getParameter(){const d=disjoint;disjoint=false;return d},QUERY_RESULT_AVAILABLE:1,QUERY_RESULT:2};
+let flags={vres:1},ui={open:false,tab:0};const opt={all:false,an:false,self:false,probe:false,openProbe:false,part:0,pair:false,cut:false,load:false,swap:false};
+const original=!source.includes('sampledCounts');
+const env=Function('renderer','drawDiagFactory','partLog','performance','settings','ui','opt',
+`const createDrawDiagnostics=drawDiagFactory, VRES=[0,1,.7,.5];
+const bench={get active(){return opt.all}},anBench={get active(){return opt.an}},selfCheck={get active(){return opt.self}};
+const parts={get length(){return opt.part}},pair={get on(){return opt.pair}};
+const partCutLive=()=>opt.cut;let probeReq=null,loadInfo=null;
+let frameNo=0;
+${source}
+return {
+ step(now,hz,low,render,afterPoll){
+  probeReq=opt.probe;loadInfo=opt.load;
+  ui.probeOnOpen=opt.openProbe;ui.swapBusy=opt.swap;
+  syncAutoTiming(hz,now);
+  ${original?"if(timerExt)pollTimers();":"pollFrameTimers(now);"}
+  afterPoll?.();
+  if(timerExt&&(!VRES[settings.vres])!==autoTimer)syncAutoTiming(hz,now);
+  frameNo++;
+  ${original?"":"chooseFrameTimer(now);"}
+  if(low)render('vol',timed);render('main',timed);
+ },
+ clear(){${original?"":"clearFrameTimers();"}},
+ snapshot(){return {pending:pending.length,ctrl:{...ctrl},ctrlN:{...ctrlN},counts:{...counts},sums:{...sums},sampled:${original?"null":"{...sampledCounts}"},epoch:autoEpoch};}
+};`)({getContext:()=>gl},()=>({submit(){}}),{setMeta:()=>{}},{now:()=>before},flags,ui,opt);
+return {opt,flags,ui,ledger, counts(){return {created,body,polled,deleted}}, step(now,{low=false,hz=120,afterPoll,bad=false}={}){before=resultTime=now;if(bad)disjoint=true;env.step(now,hz,low,(kind,timed)=>{currentKind=kind;timed(kind,()=>body++)},afterPoll)},snapshot:env.snapshot,clear:env.clear};
+}
+const a=controller(cand);for(let i=0;i<120;i++)a.step(i*1000/120);
+eq(a.counts().body,120,'direct renders preserved');
+must(a.ledger.length<=8&&a.ledger.length>=7,'bounded direct sampled cadence');
+must(a.ledger.every((q,i)=>i===0||q.t-a.ledger[i-1].t>=125),'period cap');
+const low=controller(cand);for(let i=0;i<120;i++)low.step(i*1000/120,{low:true});eq(low.counts().body,240,'both scaled renders');
+eq(low.ledger.length,a.ledger.length*2,'sample is one vol/main group');
+must(low.ledger.every((q,i)=>i%2===0?q.kind==='vol':q.kind==='main'&&q.t===low.ledger[i-1].t),'matched queued group');
+eq(low.snapshot().sampled.vol,low.snapshot().sampled.main,'only matched accepted pairs');
+const p=controller(cand,{ready:(q,t)=>q.kind==='vol'?t>q.t:t>=250});p.step(0,{low:true});p.step(125,{low:true});
+eq(p.snapshot().sampled,{vol:0,main:0},'unmatched partial not reported');p.step(250,{low:true});
+eq(p.snapshot().sampled,{vol:1,main:1},'readiness match rejoined');
+const missing=controller(cand,{drop:(k,t)=>k==='main'&&t===0});missing.step(0,{low:true});missing.step(125,{low:true});eq(missing.snapshot().sampled,{vol:0,main:0},'main allocation drop');missing.step(250,{low:true});eq(missing.snapshot().sampled,{vol:1,main:1},'next healthy pair');
+const dis=controller(cand,{ready:(q,t)=>q.kind==='vol'?t>0:t>=250});dis.step(0,{low:true});dis.step(125,{low:true});dis.step(250,{low:true,bad:true});eq(dis.snapshot().sampled,{vol:0,main:0},'staged vol must be discarded on disjoint');dis.step(375,{low:true});eq(dis.snapshot().sampled,{vol:1,main:1},'recovery after disjoint');
+for(const enable of [x=>Object.assign(x.ui,{open:true,tab:4}),x=>Object.assign(x.ui,{open:true,tab:8}),x=>x.opt.all=true,x=>x.opt.an=true,x=>x.opt.self=true,x=>x.opt.probe=true,x=>x.opt.openProbe=true,x=>x.opt.part=1,x=>x.opt.cut=true,x=>x.opt.pair=true,x=>x.opt.load=true,x=>x.opt.swap=true]){
+ const explicit=controller(cand);enable(explicit);for(let i=0;i<10;i++)explicit.step(i*9,{low:true});
+ eq(explicit.counts().created,20,'explicit diagnostics remain per pass');eq(explicit.snapshot().sampled,{vol:0,main:0},'not tagged sampled');
+}
+const na=controller(cand),ba=controller(base);
+na.flags.vres=ba.flags.vres=0;
+for(let i=0;i<120;i++){na.step(i*1000/120,{low:i%3!==0,hz:i<60?120:90});ba.step(i*1000/120,{low:i%3!==0,hz:i<60?120:90});eq(na.snapshot().ctrl,ba.snapshot().ctrl,'unchanged Auto controller sums');eq(na.snapshot().ctrlN,ba.snapshot().ctrlN,'unchanged Auto control pairing');}
+eq(na.counts(),ba.counts(),'unchanged Auto GL traffic including Hz change');
+const trans=controller(cand,{ready:(q,t)=>q.t!==0&&q.t+20<=t});
+trans.step(0,{low:true});trans.step(10,{low:true,afterPoll:()=>trans.flags.vres=0});eq(trans.counts().created,4,'same transition frame submits Auto pair');eq(trans.counts().deleted,2,'abandoned potentially never-ready fixed pair');
+trans.step(20,{low:true});eq(trans.snapshot().ctrlN.main,0,'pre-Auto results cannot enter Auto');
+trans.step(30,{low:true});eq(trans.snapshot().ctrlN.main,1,'first Auto result counted immediately when ready');trans.clear();eq(trans.snapshot().pending,0,'cleanup drains storage');eq(trans.counts().deleted,trans.counts().created,'each created query removed once');
+const no=controller(cand,{noExtension:true});for(let i=0;i<120;i++)no.step(i,{low:true});eq(no.counts(),{created:0,body:240,polled:0,deleted:0},'extension absent');
+const stripped=log.replaceAll(/^export /gm,'');
+const fmt=Function(stripped+'\nreturn formatHeader;')();
+must(fmt({gpuFixedSamplePeriod:125},{}).includes('gpuSampledVol/Main'), 'export how to read counts');
+must(!fmt({},{}).includes('gpuSampledVol/Main'), 'legacy log header stable');
+must(cand.includes('gpuSampledMain='+""+"'"+'+sampledCounts.main'),'per-second count exists');
+return {directGroups:a.ledger.length,lowGroups:low.ledger.length/2,directPollCalls:a.counts().polled,explicitModes:12,autoFrames:120,autoMatched:na.snapshot().ctrlN.main};
+}

@@ -1,0 +1,211 @@
+{
+  "branchHead": "caecf19db655b9c38070be22793c669d87adabd3",
+  "baselineCommit": "3216f02cc8cdefcef84a7e63b049ad694dfcea10",
+  "comparison": 1292,
+  "mode": "?trial=initial-section",
+  "pinnedDeps": {
+    "vr-segcut-field-compare-1290.js": "6bb65318dab623e54b498f0701530b06955118b2",
+    "vr-combo-rebuild-compare-1290.js": "65c9b45f0023cdb9bf42b7be24b2cc6e9dcc0095",
+    "distance-field-compare-1290.js": "7f93230ece30db1a546ffd782a2189fc41c08bcf",
+    "lighting.js": "73a4becb8e5f5da0035966b2449b1905c5e1afb3",
+    "vr-part-view.js": "f100d138b76f00465737b020a398c65d2e0c1946",
+    "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65",
+    "vr-data-switch-compare-1264.js": "4fb25de4f5527e88fcd719eeae8b6019d9ab24ae"
+  },
+  "sources": [
+    {
+      "src": "1290.html",
+      "dst": "1292.html",
+      "old": "cf77b52bedd8ac15ad85e05e941bdb6597a8e812",
+      "new": "cd3dc100e6e1905689e37d34051ffe4bf0c9ac7f",
+      "edits": [
+        [
+          1,
+          2,
+          "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1292\">\n"
+        ],
+        [
+          18,
+          20,
+          "    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1292：専用断面が初めて出るまでの待ち時間を比較<br />\n      <strong id=\"vrl-comparison-active\">OFF：1290 基準</strong>\n      <a id=\"vrl-comparison-trial\" style=\"color:#cce8ff;margin:0 .55em\" href=\"./1292.html?trial=initial-section\">ON に切り替える</a>\n      <a style=\"color:#cce8ff\" href=\"./1290.html\">1290 を開く</a><br />\n      <span>同じ画質・転送上限。1291の描画変更は含めません。Quest未計測。</span>\n      <span id=\"vrl-section-timing\" role=\"status\"></span>\n      <script>\n      if(new URLSearchParams(location.search).getAll('trial').join(',')==='initial-section'){\n        document.getElementById('vrl-comparison-active').textContent='ON：1292 断面の先行確保';\n        const a=document.getElementById('vrl-comparison-trial');a.textContent='OFF に切り替える';a.href='./1292.html';\n        document.addEventListener('vrl-1292-section-timing',e=>{\n          const d=e.detail,ms=v=>v===null?'未記録':v+'ms';\n          document.getElementById('vrl-section-timing').textContent=' / '+(d.mode==='reserved'?'先行確保を使用':'通常の確保')+' · 描画準備 '+ms(d.eligible)+'（プログラム待ち '+ms(d.programme)+'、入力 '+ms(d.feed)+'、Worker '+ms(d.worker)+'、転送枠待ち '+ms(d.readyWait)+'、転送 '+ms(d.copy)+'）';\n        });\n      }\n      </script></aside>\n    <script type=\"module\" src=\"./app-compare-1292.js?v=compare-1292\"></script>\n"
+        ]
+      ]
+    },
+    {
+      "src": "app-compare-1290.js",
+      "dst": "app-compare-1292.js",
+      "old": "acdd9da51a64b346bf2422de43dc9b324d5348ba",
+      "new": "349b346d71a220f9e64777ec6e36ce9dafca608f",
+      "edits": [
+        [
+          409,
+          410,
+          "{const useTrial=new URLSearchParams(location.search).getAll('trial').join(',')==='initial-section';\nconst vrModule=useTrial?()=>import('./vr-view-compare-1292.js?v=compare-1292'):()=>import('./'+'vr-view-compare-1290.js?v=compare-1290');\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-view-compare-1290.js",
+      "dst": "vr-view-compare-1292.js",
+      "old": "a0b669d73cd1a1ecb965a9c88b5431c839735e10",
+      "new": "a871a92e1d9d9c55624cf4271329cd6accba389a",
+      "edits": [
+        [
+          5321,
+          5322,
+          " let dropUnsubmittedSegCutStorage=()=>{};\n const partCutVis=()=>{sectionCadence.reset();invalidateZoomWarning();partResetHeldTrack();if(document.visibilityState==='hidden'||session?.visibilityState==='hidden'){\n  dropUnsubmittedSegCutStorage();partCutEnd();\n }};\n"
+        ],
+        [
+          9036,
+          9037,
+          "   slabAt.set(0,0,z0);\n   const tr=scS.trialTransfer;\n   if(tr?.k===j.key&&tr.firstCopy===null)tr.firstCopy=performance.now();\n   renderer.copyTextureToTexture(j.src,j.tex,slabBox,slabAt);\n"
+        ],
+        [
+          9038,
+          9039,
+          "  const scS={reserve:null,reserveFailKey:'',trialDemand:null,trialTransfer:null,trialPublication:null,upDemand:'',upStageFrame:-1,upTickFrame:-1,mgr:null,src:null,gen:0,want:'',pendingField:null,seq:0,tex:null,texKey:'',texSource:null,texOthers:0,farFailed:false,upTex:null,upKey:'',upSource:null,upFailKey:'',upRetryKey:'',upRetryAt:0,upRetryUsed:0,t0:0,lastMs:-1,sets:new Map(),ready:null,wasActive:false,cap:-1,skip:null,skipBound:false,mode:''};\n"
+        ],
+        [
+          9141,
+          9142,
+          "   if(m.t!=='sccells'){\n    const cur=scS.src?.postedJob;\n    if(m.t==='scerror'&&cur?.id===m.id&&cur.input===m.input){scS.src.postedJob=null;dropSegCutReservation()}\n    scS.mgr?.answer(m);return;\n   }\n"
+        ],
+        [
+          9319,
+          9320,
+          "  const dropSegCutReservation=()=>{\n   const p=scS.reserve;scS.reserve=null;\n   if(p)p.tex.dispose();\n  };\n  dropUnsubmittedSegCutStorage=dropSegCutReservation;\n  segCutDispose=()=>{dropSegCutReservation();scS.trialTransfer=null;scS.trialPublication=null;scS.reserveFailKey='';scS.ready=null;scS.pendingField=null;scS.mgr?.dispose();scS.mgr=null;scS.src=null;scS.want='';sectionUploadQueue.clear();scS.upTex?.dispose();scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.texSource=null;scS.texOthers=0;scS.upKey='';scS.upSource=null;scS.upFailKey='';scS.upRetryKey='';scS.upRetryAt=0;scS.upRetryUsed=0;disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};\n"
+        ],
+        [
+          9324,
+          9324,
+          "   const reservation=scS.reserve;\n   if(reservation&&(!section.on||bench.noSection||!settings.cut||\n      !planes.some(p=>p.cut&&p.target?.kind==='preset'&&p.target.key===reservation.source.slotKey)))dropSegCutReservation();\n"
+        ],
+        [
+          9333,
+          9334,
+          "   scS.upKey='';scS.upTex=null;scS.upSource=null;scS.trialTransfer=null;\n"
+        ],
+        [
+          9389,
+          9390,
+          "  const trackSegCutPosts=(source,port)=>{\n   const original=port.post;\n   port.post=(m,tr)=>{\n    const ok=original(m,tr);\n    if(ok&&scS.src===source){\n     if(m.t==='scinit'){source.postedJob=null;dropSegCutReservation()}\n     else if(m.t==='scbuild')source.postedJob={key:scS.want,id:m.id,input:m.input,gen:port.gen,at:performance.now()};\n    }\n    return ok;\n   };\n   return port;\n  };\n  const segCutReservationFor=(key,t,r=null)=>{\n   const p=scS.reserve;\n   return p&&p.key===key&&p.source===scS.src&&p.job===scS.src?.postedJob&&p.dims===t.dims&&p.renderer===renderer&&p.gl===gl&&\n    p.job.gen===scS.src.cellPort.gen&&renderer.properties.get(p.tex).__webglTexture===p.handle&&(!r||p.job.id===r.fieldJob&&p.job.input===r.input)&&!sectionUploadQueue.pending&&!scS.upTex?p:null;\n  };\n  const reserveSegCutStorage=(key,t)=>{\n   const src=scS.src,d=t.dims,job=src?.postedJob;\n   if(scS.reserve||scS.reserveFailKey===key||scS.upTex||sectionUploadQueue.pending||\n      !job||job.key!==key||job.gen!==src.cellPort.gen||src.dims!==d||scS.want!==key||scS.texKey===key||scS.mgr.state!=='building'||\n      d.length!==3||!d.every(a=>Number.isSafeInteger(a)&&a>0)||d[0]*d[1]*d[2]>(16<<20)||\n      !segCutRetryIdle(t)||!sectionCadence.nearRate(session.frameRate))return;\n   // Move only the existing empty allocation for this explicit, dispatched\n   // cut into a strictly safe frame. No array, upload, binding or fallback.\n   let tex=null,handle=null;\n   try{\n    tex=new THREE.Data3DTexture(null,...d);\n    tex.format=THREE.RedFormat;tex.type=THREE.UnsignedByteType;\n    tex.minFilter=tex.magFilter=THREE.LinearFilter;tex.unpackAlignment=1;tex.generateMipmaps=false;\n    tex.wrapS=tex.wrapT=tex.wrapR=THREE.ClampToEdgeWrapping;\n    let ready=false,verifyMs=0;const allocStart=performance.now();\n    // Three r186 calls this while the new TEXTURE_3D is still bound.\n    // A fresh mutable texture reports zero levels after a silent allocation\n    // failure. Require that exact one-level immutable allocation, not\n    // merely the presence of a WebGL object or a void initTexture return.\n    tex.onUpdate=made=>{\n     const before=performance.now();\n     try{handle=renderer.properties.get(tex).__webglTexture;ready=made===tex&&!!handle&&!gl.isContextLost()&&Number.isInteger(gl.TEXTURE_IMMUTABLE_LEVELS)&&\n      gl.getTexParameter(gl.TEXTURE_3D,gl.TEXTURE_IMMUTABLE_LEVELS)===1}\n     catch{ready=false}\n     finally{verifyMs=performance.now()-before}\n    };\n    try{tex.source.dataReady=false;tex.needsUpdate=true;renderer.initTexture(tex)}\n    finally{tex.onUpdate=null}\n    if(!ready||gl.isContextLost())throw Error('unverified R8 allocation');\n    partLogEv('segCutTrialStorage','accepted allocation+receipt '+(performance.now()-allocStart).toFixed(2)+'ms receipt '+verifyMs.toFixed(2)+'ms');\n   }catch(e){tex?.dispose();scS.reserveFailKey=key;partLogEv('segCutTrialStorage','ordinary setup: '+(e?.message||e));return}\n   scS.reserve={tex,key,source:src,job,dims:d,renderer,gl,handle,at:performance.now()};\n  };\n  const canAdoptSegCutResult=(key,t,r)=>{\n   if(segCutRetryIdle(t))return 1;\n   if(!segCutReservationFor(key,t,r)||!segCutQuiet(t))return 0;\n   const now=performance.now();\n   return now-scS.t0>=750&&sectionCadence.allowCopy(now,session.frameRate)?2:0;\n  };\n  const stageSegCutUpload=(r,t,kids,place)=>{\n"
+        ],
+        [
+          9392,
+          9392,
+          "   const reservation=segCutReservationFor(kk,t,r);\n   // A mild cadence may only initialize the queue wrapper for already\n   // allocated exact storage. A failing/stale receipt cannot allocate here.\n   if(place!==1&&(!reservation||place!==2))return false;\n   if(reservation&&(!(bytes instanceof Uint8Array)||bytes.length!==d[0]*d[1]*d[2])){\n    dropSegCutReservation();segCutUploadFailed(kk,source);return true;\n   }\n   if(reservation)scS.reserve=null;else dropSegCutReservation();\n"
+        ],
+        [
+          9401,
+          9401,
+          "   const target=reservation?.tex||reuse;\n"
+        ],
+        [
+          9406,
+          9407,
+          "    tex=slicedTexture(k,bytes,d,1,THREE.RedFormat,THREE.UnsignedByteType,THREE.LinearFilter,made,target,sectionUploadQueue);\n"
+        ],
+        [
+          9412,
+          9413,
+          "    const failed=tex||target||made[0];\n"
+        ],
+        [
+          9415,
+          9416,
+          "    return true;\n"
+        ],
+        [
+          9418,
+          9418,
+          "   const phase={k,key:kk,early:!!reservation,request:t0,post:source?.postedJob?.at??null,\n    warmed:scS.trialDemand?.key===kk?scS.trialDemand.warmAt:null,demand:scS.trialDemand?.key===kk?scS.trialDemand.seenAt:null,\n    worker:r.workerMs,receipt:t0+r.totalMs,allocation:reservation?.at??tu,queue:tu,firstCopy:null};\n   scS.trialTransfer=phase;\n"
+        ],
+        [
+          9426,
+          9426,
+          "    if(scS.trialTransfer===phase)scS.trialTransfer=null;\n"
+        ],
+        [
+          9440,
+          9441,
+          "    const tn=performance.now();scS.lastMs=tn-t0;phase.complete=tn;scS.trialPublication=phase;\n"
+        ],
+        [
+          9447,
+          9447,
+          "   return true;\n"
+        ],
+        [
+          9484,
+          9487,
+          "   else if(p&&p.r.mask===mask){\n    const place=canAdoptSegCutResult(key,t,p.r);\n    if(place&&stageSegCutUpload(p.r,t,src.kids,place))scS.pendingField=null;\n"
+        ],
+        [
+          9499,
+          9500,
+          "   if(!ded.length){scS.trialDemand=null;if(scS.pendingField)scS.want='';scS.pendingField=null;segCut.limit=0;if(u.segCutMask){u.segCutMask.value=0;u.segPlane.value.fill(0);u.segKidsAll.value=0;u.segCutSkip.value=0;u.segCutSkipTex.value=skipDummy()}segCut.active=false;segCut.status=''}\n"
+        ],
+        [
+          9507,
+          9508,
+          "    let slot=-1,demanded=null;\n"
+        ],
+        [
+          9514,
+          9515,
+          "       if(slot<0&&P?.cls?.chan[s]>=0){slot=s;demanded=tg;}\n"
+        ],
+        [
+          9545,
+          9545,
+          "    if(!demanded)scS.trialDemand=null;\n    else if(scS.trialDemand?.target!==demanded||scS.trialDemand.source!==P)\n     scS.trialDemand={target:demanded,source:P,seenAt:performance.now(),warmAt:null,key:null};\n"
+        ],
+        [
+          9546,
+          9546,
+          "    if(warmed&&scS.trialDemand&&scS.trialDemand.warmAt===null)scS.trialDemand.warmAt=performance.now();\n"
+        ],
+        [
+          9555,
+          9556,
+          "       segCutDispose();scS.gen++;\n       const cellPort=getRb(t).segCutPort(cellAnswer),source={cls:P.cls,dist:P.dist,kids,slot,slotKey:slotKeys[slot],dims:t.dims,rb:t.rb,cellPort,cells:cellSource(t,kids),postedJob:null};\n       scS.src=source;\n       scS.mgr=createSegCutField({cls:P.cls,dist:P.dist,chan:P.cls.chan,slot,kidsRg:kids,dims:t.dims,port:trackSegCutPosts(source,cellPort),budgetMs:.45,slabBytes:128<<10});\n      }\n"
+        ],
+        [
+          9561,
+          9561,
+          "       dropSegCutReservation();scS.src.postedJob=null;scS.reserveFailKey='';\n       scS.trialTransfer=null;scS.trialPublication=null;\n       if(scS.trialDemand?.key===null)scS.trialDemand.key=key;\n"
+        ],
+        [
+          9572,
+          9573,
+          "        scS.t0=performance.now();scS.src.postedJob=null;scS.mgr.request(other);\n"
+        ],
+        [
+          9583,
+          9584,
+          "       scS.t0=performance.now();scS.src.postedJob=null;scS.mgr.request(other);\n"
+        ],
+        [
+          9595,
+          9599,
+          "      if(scS.reserve&&!segCutReservationFor(key,t))dropSegCutReservation();\n      if(!resident&&!pendingField&&!retrying)reserveSegCutStorage(key,t);\n      if(pendingField&&r!==pendingField.r&&pendingField.source===scS.src&&\n       pendingField.key===key&&scS.want===key&&!resident){\n       const place=canAdoptSegCutResult(key,t,pendingField.r);\n       if(place&&stageSegCutUpload(pendingField.r,t,kids,place))scS.pendingField=null;\n"
+        ],
+        [
+          9600,
+          9600,
+          "      if(scS.mgr.state==='error')dropSegCutReservation();\n"
+        ],
+        [
+          9630,
+          9630,
+          "    if(slot<0||why)dropSegCutReservation();\n"
+        ],
+        [
+          9686,
+          9686,
+          "    }\n    const observed=scS.trialPublication;\n    if(segCut.active&&fieldSlot>=0&&observed&&scS.tex&&observed.key===scS.texKey&&observed.key===scS.want){\n     scS.trialPublication=null;\n     const ms=(a,b)=>a===null||b===null?null:Math.max(0,Math.round(b-a));\n     const d={mode:observed.early?'reserved':'ordinary',programme:ms(observed.demand,observed.warmed),\n      feed:ms(observed.request,observed.post),worker:Math.round(observed.worker),\n      readyWait:ms(observed.receipt,observed.queue),copy:ms(observed.firstCopy,observed.complete),\n      eligible:ms(observed.request,performance.now())};\n     partLogEv('segCutTrialTiming',JSON.stringify(d));\n     if(typeof document!=='undefined'&&typeof CustomEvent==='function')\n      queueMicrotask(()=>{if(sectionAlive())document.dispatchEvent(new CustomEvent('vrl-1292-section-timing',{detail:d}))});\n"
+        ]
+      ]
+    }
+  ]
+}

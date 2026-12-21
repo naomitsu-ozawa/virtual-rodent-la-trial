@@ -1,0 +1,105 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1264.js",
+   "dst": "vr-view-compare-1265.js",
+   "old": "b75f8813ee83282f981b2eba95f928e964bc8cec",
+   "new": "a0419025e8af392680f980961ab736c1cf14524f",
+   "edits": [
+    [
+     51,
+     53,
+     "import { createSegCutField } from './vr-segcut-field-compare-1265.js?v=compare-1265'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1265.js?v=compare-1265';\n"
+    ]
+   ]
+  },
+  {
+   "src": "distance-field.js",
+   "dst": "distance-field-compare-1265.js",
+   "old": "e45263fd6d5346ca02388dc3d7f81d8bfe7ff9b0",
+   "new": "6219db8d207ee036af5752d30b9bde7c801cf34b",
+   "edits": [
+    [
+     30,
+     31,
+     "export function euclideanDistanceBytes(inside,dims,scratch=null,sparse=false){\n"
+    ],
+    [
+     32,
+     32,
+     " const CAP2=65536;\n let ylo=0,yhi=h-1,zlo=0,zhi=d-1;\n if(sparse){\n  // Every seed touches a member of the sparse class. Mark both sides\n  // of every valid neighboring pair; clamped neighbors add no seeds.\n  D.fill(CAP2);ylo=h;yhi=-1;zlo=d;zhi=-1;\n  for(let i=0;i<n;i++){\n   if(!inside[i])continue;\n   const x=i%w,y=((i/w)|0)%h,z=(i/wh)|0;\n   for(let zz=Math.max(0,z-1),z1=Math.min(d-1,z+1);zz<=z1;zz++)\n    for(let yy=Math.max(0,y-1),y1=Math.min(h-1,y+1);yy<=y1;yy++)\n     for(let xx=Math.max(0,x-1),x1=Math.min(w-1,x+1),u=zz*wh+yy*w+xx;xx<=x1;xx++,u++){\n      if(!inside[u]&&D[u]!==0){\n       D[u]=0;\n       if(yy<ylo)ylo=yy;if(yy>yhi)yhi=yy;if(zz<zlo)zlo=zz;if(zz>zhi)zhi=zz;\n      }\n      if(!inside[u]&&D[i]!==0){\n       D[i]=0;\n       if(y<ylo)ylo=y;if(y>yhi)yhi=y;if(z<zlo)zlo=z;if(z>zhi)zhi=z;\n      }\n     }\n  }\n }else{\n"
+    ],
+    [
+     40,
+     41,
+     ""
+    ],
+    [
+     42,
+     42,
+     " }\n"
+    ],
+    [
+     43,
+     44,
+     " for(let z=zlo;z<=zhi;z++)for(let y=ylo;y<=yhi;y++){const r=z*wh+y*w;let last=-1;\n"
+    ],
+    [
+     62,
+     63,
+     " for(let z=zlo;z<=zhi;z++)for(let x=0;x<w;x++)line(h,z*wh+x,w);\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-combo-rebuild-compare-1262.js",
+   "dst": "vr-combo-rebuild-compare-1265.js",
+   "old": "d3fd4ee4e1c6fdc6d01cfc854ab2481016415361",
+   "new": "fc29910f6ff0dd759c2b984e793c147b077eeab4",
+   "edits": [
+    [
+     21,
+     22,
+     "import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field-compare-1265.js?v=compare-1265';\n"
+    ],
+    [
+     23,
+     24,
+     "import { sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1265.js?v=compare-1265'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+    ],
+    [
+     147,
+     148,
+     "export const comboWorkerSource = () => [combinedAlphaRange, morph3, euclideanDistanceBytes, hiddenClassBytes, hideFieldMin, sparseCutKeptClass, segCutFieldBytes, comboWorkerMain].map(f => f.toString()).join('\\n') + '\\n(' + comboWorkerMain.name + ')(self);';\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-segcut-field-compare-1262.js",
+   "dst": "vr-segcut-field-compare-1265.js",
+   "old": "9de314d588387a44cbd18177e1cf9e7f2e7a2917",
+   "new": "7db1213d696ad0d23e08a17fbfb1be161d85dd26",
+   "edits": [
+    [
+     13,
+     14,
+     "import { euclideanDistanceBytes } from './distance-field-compare-1265.js?v=compare-1265';\n"
+    ],
+    [
+     15,
+     15,
+     "\n// P is zero outside G. For sparse G, evaluate the exact 3x3x3\n// support only where it can contribute; dense data uses the same pass.\nexport function sparseCutKeptClass(soft,kids,dims) {\n  const [w,h,d]=dims, wh=w*h, n=wh*d;\n  if(soft.length!==n||kids.length!==n)return null;\n  let active=0;\n  const limit=n>>>4;\n  for(let i=0;i<n;i++)if(kids[i]&&++active>limit)return null;\n  if(!active)return {inside:null,any:false};\n  const inside=new Uint8Array(n);\n  let any=false;\n  for(let i=0;i<n;i++){\n    if(!kids[i])continue;\n    if(soft[i]>=128){inside[i]=1;any=true;continue}\n    const x=i%w,y=((i/w)|0)%h,z=(i/wh)|0;\n    find:for(let k=Math.max(0,z-1),k1=Math.min(d-1,z+1);k<=k1;k++)\n      for(let j=Math.max(0,y-1),j1=Math.min(h-1,y+1);j<=j1;j++)\n        for(let a=Math.max(0,x-1),a1=Math.min(w-1,x+1),q=k*wh+j*w+a;a<=a1;a++,q++)\n          if(!kids[q]&&soft[q]>=128){inside[i]=1;any=true;break find}\n  }\n  return {inside,any};\n}\n"
+    ],
+    [
+     26,
+     29,
+     "      const sparse = sparseCutKeptClass(soft,kids,dims);\n      if(sparse)pd=sparse.any?euclideanDistanceBytes(sparse.inside,dims,null,true):new Uint8Array(n).fill(255);\n      else {\n        const bits = new Uint8Array(256); bits[0] = 1; // entry 0 (no child) hidden on slot 0 of the one-channel view below\n        const P = hiddenClassBytes({ data: soft, C: 1 }, 0, dims, [{ ids: kids, bits }], 0, new Uint8Array(n));\n        pd = euclideanDistanceBytes(P, dims, null);\n      }\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "6d7b814936db9feb9c2be0290aab71e61db3a66d",
+ "app": "1cccc7a3462f70b3c4a7d633b00623fdb32accea",
+ "oldHtml": "47fdecd06c3c2bbcf1d5ff0cd80e36b8c9b3c263",
+ "html": "371ef27f215c7e4512fb9f974942c2acb61b37f3"
+}

@@ -15,15 +15,15 @@
 //   - MPR planes and the 3D C/S preview are NOT read back from here (hasResident / hasPreview are false): the page uses the MPR cache (CPU) for them
 // Switch: ?webglvolume=0 turns it off (the page then shows the surface view only, as before), ?webglvolume=1 turns it on; WEBGL_VOLUME_DEFAULT is the default.
 import * as THREE from './vendor/three@0.186.0/build/three.module.js';
-import { volumeTexturePlan, reduceSliceArea, packedRgSlice, packCtSlice } from './medical-volume.js?v=20261212-build873';
-import { computeBricksOf, buildEditMaskOf, buildRegionIndexOf, buildChildIndexOf, packIndexRg, BRICK, smoothEditMaskOf } from './vr-volume-prep.js?v=20261212-build873';
-import { PART_FIELD, runEditMaskField } from './vr-part-view.js?v=20261212-build873';
-import { gpuRunsForTexture } from './gpu-runs.js?v=20261212-build873';
-import { MATERIALS, materialKey, materialVec } from './lighting.js?v=20261212-build873';
-import { MAX_SECTION_PLANES } from './vr-section-frame.js?v=20261212-build873';
-import { SHADE_BRIGHT_DEFAULT, SHADE_CONTRAST_DEFAULT, brightOf, contrastOf } from './cap-shade.js?v=20261212-build873';
-import { pickRay, hiddenTestOf } from './webgl-volume-pick.js?v=20261212-build873';
-import { regionLutAlpha, regionLutHiddenSlots } from './region-visibility.js?v=20261212-build873';
+import { volumeTexturePlan, reduceSliceArea, packedRgSlice, packCtSlice } from './medical-volume.js?v=20261215-build9022';
+import { computeBricksOf, buildEditMaskOf, buildRegionIndexOf, buildChildIndexOf, packIndexRg, BRICK, smoothEditMaskOf } from './vr-volume-prep.js?v=20261215-build9022';
+import { PART_FIELD, runEditMaskField } from './vr-part-view.js?v=20261215-build9022';
+import { gpuRunsForTexture } from './gpu-runs.js?v=20261215-build9022';
+import { MATERIALS, materialKey, materialVec } from './lighting.js?v=20261215-build9022';
+import { MAX_SECTION_PLANES } from './vr-section-frame.js?v=20261215-build9022';
+import { SHADE_BRIGHT_DEFAULT, SHADE_CONTRAST_DEFAULT, brightOf, contrastOf } from './cap-shade.js?v=20261215-build9022';
+import { pickRay, hiddenTestOf } from './webgl-volume-pick.js?v=20261215-build9022';
+import { regionLutAlpha, regionLutHiddenSlots } from './region-visibility.js?v=20261215-build9022';
 
 export const WEBGL_VOLUME_DEFAULT = true;
 export const webglVolumeEnabled = (search = typeof location !== 'undefined' ? location.search : '', m = /[?&]webglvolume=(\d)(&|$)/.exec(search || '')) => (m ? m[1] !== '0' : WEBGL_VOLUME_DEFAULT); // one line: the public gate reads a URL key from the line that reads location.search
@@ -182,6 +182,12 @@ export function fillChildLut(a, list, entries, rgbOf, materialsOf) {
 const dummyTexture = () => { const t = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.needsUpdate = true; return t; };
 const skipDummyTexture = () => { const t = new THREE.Data3DTexture(new Uint32Array(2), 1, 1, 1); t.format = THREE.RGIntegerFormat; t.type = THREE.UnsignedIntType; t.internalFormat = 'RG32UI'; t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; return t; };
 
+// Exactly the immutable File/Blob and packing inputs consumed by packedRgSlice.
+const rawFields = ['file', 'pixelOffset', 'bits', 'samples', 'ts', 'rows', 'columns', 'signed', 'bitsStored', 'highBit'];
+const rawSliceOf = m => Object.fromEntries(rawFields.map(k => [k, m[k]]));
+const sameRawSlices = (series, raw) => raw.length === series.slices.length &&
+  raw.every((a, z) => rawFields.every(k => Object.is(a[k], series.slices[z]?.[k])));
+
 export class WebGlVolumeRenderer {
   constructor({ renderer, host, vr, onProgress, onStatus, onRedraw } = {}) {
     this.renderer = renderer; this.host = host;
@@ -229,7 +235,10 @@ export class WebGlVolumeRenderer {
     superseded();
     if (inPlace) this.dataSignature = 'partial';
     const first = s.slices[0], signed = !!first.signed, slope = first.slope || 1, intercept = first.intercept || 0, bias = signed ? 32768 : 0;
-    const sliceBytes = dataSignature ? async z => { cancelled(); return packCtSlice(await v.sliceData(z), first); } : async z => { cancelled(); return packedRgSlice(s.slices[z]); };
+    // Stamp the exact slice view used for an unfiltered, unreduced upload.
+    // Never keep another copy of any source bytes: these are Blob references.
+    const raw = !dataSignature && !plan.reduced ? s.slices.map(rawSliceOf) : null;
+    const sliceBytes = dataSignature ? async z => { cancelled(); return packCtSlice(await v.sliceData(z), first); } : async z => { cancelled(); return packedRgSlice(raw ? raw[z] : s.slices[z]); };
     const data = new Uint8Array(tw * th * td * 2), sliceSize = tw * th * 2;
     const spans = (n, t) => { const a = new Uint32Array(t + 1); for (let i = 0; i <= t; i++) a[i] = Math.min(n, Math.round(i * n / t)); for (let i = 0; i < t; i++) if (a[i + 1] <= a[i]) a[i + 1] = Math.min(n, a[i] + 1); return a; };
     const xs = spans(s.columns, tw), ys = spans(s.rows, th), rowSum = new Float64Array(tw), rowCnt = new Uint32Array(tw);
@@ -249,7 +258,7 @@ export class WebGlVolumeRenderer {
     this.halfExtents = [px * scale * 0.5, py * scale * 0.5, pz * scale * 0.5];
     this.step = Math.max(1e-5, Math.min(px / tw, py / th, pz / td) * scale * 0.85);
     const old = [this.texture, this.bricksTexture]; // the previous data of the same series (a filter changed): replaced in one go
-    this.texture = vol; this.bricksTexture = brickTex; this.cpu = { data, dims: [tw, th, td], calibration }; this.brickDims = brickDims;
+    this.texture = vol; this.bricksTexture = brickTex; this.cpu = { data, dims: [tw, th, td], calibration, raw, series: s, bricks, brickDims }; this.brickDims = brickDims;
     this.calibration = { slope, intercept, signedBias: bias }; this.textureDims = [tw, th, td]; this.reducedVolume = !!plan.reduced; this.textureBytes = plan.bytes;
     this.planSignature = planSignature; this.dataSignature = dataSignature; this.seriesId = s.id;
     this.ensureMaterial(); this.bindData();
@@ -257,6 +266,38 @@ export class WebGlVolumeRenderer {
     this.applyEdits(); this.applyRegions(true); this.applyChildren();
     this.onStatus(plan.reduced ? 'WEBGL VOLUME RESIDENT · REDUCED' : 'WEBGL VOLUME RESIDENT');
     this.onRedraw();
+  }
+  // The page owns this texture's CPU bytes. Give VR its own transferable
+  // output, never the resident array, and treat an invalidated copy as a miss.
+  async copyRawVolumeForVr(v, dims, calibration, allocate, live, onProgress, brick = 0) {
+    const { cpu: resident, texture, dataGeneration: gen } = this, s = v?.series;
+    if (!s || v.filterSignature || !resident?.raw || resident.series !== s ||
+      !texture || this.reducedVolume || texture.image?.data !== resident.data ||
+      resident.data.byteLength !== dims[0] * dims[1] * dims[2] * 2 ||
+      !resident.dims.every((a, i) => a === dims[i]) || !resident.calibration.every((a, i) => a === calibration[i])) return false;
+    const current = () => live() && this.dataGeneration === gen && this.cpu === resident && this.texture === texture &&
+      this.dataSignature === '' && this.volume?.series === s;
+    if (!current() || !sameRawSlices(s, resident.raw)) return false;
+    const out = allocate(), stride = dims[0] * dims[1] * 2, group = Math.max(1, Math.min(16, Math.floor((8 << 20) / stride)));
+    for (let z = 0; z < dims[2];) {
+      if (!current()) return false;
+      const end = Math.min(z + group, dims[2]);
+      out.set(resident.data.subarray(z * stride, end * stride), z * stride);
+      z = end;
+      onProgress?.(z, dims[2]); await new Promise(r => setTimeout(r, 0));
+    }
+    if (!current() || !sameRawSlices(s, resident.raw)) return false;
+    // This is the full-grid min/max from the same immutable raw packing.
+    // The page keeps its texture/array; VR owns a bounded copy for mask occupancy.
+    const { bricks, brickDims } = resident, bt = this.bricksTexture;
+    if (brick === BRICK && bt?.image?.data === bricks && this.brickDims === brickDims &&
+      brickDims?.length === 3 && brickDims.every((n, i) => n === Math.ceil(dims[i] / brick)) &&
+      bricks instanceof Float32Array && bricks.length === 4 * brickDims[0] * brickDims[1] * brickDims[2] &&
+      bricks.byteLength <= (4 << 20)) {
+      try { return { bricks: bricks.slice(), brickDims: [...brickDims] }; }
+      catch (e) { console.warn('VR: page brick copy failed, computing it in the worker', e); }
+    }
+    return true; // a missing brick table never undoes a completed body copy
   }
   // ---- material / uniforms ----
   uniformSet() {

@@ -1,0 +1,116 @@
+{
+  "comparison": 1298,
+  "basis": 1297,
+  "head": "8c842665d53581de4cec170b1440446126c0b08a",
+  "expectedBase": "29be3cc81ee3270a62e1da5589ed7c738f92de80",
+  "pinnedDeps": {
+    "1297.html": "ca7bf0a5b312b952344eb9d0cd7bf58f25afa7e3",
+    "app-compare-1297.js": "203240f10649813020614996e8662933ba61fa15",
+    "vr-view-compare-1297.js": "826acdb9620d14aa922c69b931c0357dfbadfd10",
+    "vr-segcut-field-compare-1293-resume.js": "32f917a57d123913056208ead848c5af7f04e477",
+    "vr-combo-rebuild-compare-1293-resume.js": "59ca311b649cc272ba0b66cb3be24c6ab6178a1b",
+    "distance-field-compare-1290.js": "7f93230ece30db1a546ffd782a2189fc41c08bcf",
+    "vr-hide-field.js": "504092d699bd89296eb6b9a9def4cefd46b0c671",
+    "lighting.js": "73a4becb8e5f5da0035966b2449b1905c5e1afb3"
+  },
+  "sources": [
+    {
+      "src": "1297.html",
+      "dst": "1298.html",
+      "old": "ca7bf0a5b312b952344eb9d0cd7bf58f25afa7e3",
+      "new": "902af59dbf92d62cd56a37befb2750714cd7f310",
+      "edits": [
+        [
+          1,
+          2,
+          "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1298\">\n"
+        ],
+        [
+          18,
+          20,
+          "    <aside aria-label=\"VRL 1298 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:4px 7px;border-radius:4px;font:12px/1.4 system-ui\">\n      <strong>1298 比較版</strong><br />断面距離場のCPU計算\n"
+        ],
+        [
+          21,
+          22,
+          "    <script type=\"module\" src=\"./app-compare-1298.js?v=compare-1298\"></script>\n"
+        ]
+      ]
+    },
+    {
+      "src": "app-compare-1297.js",
+      "dst": "app-compare-1298.js",
+      "old": "203240f10649813020614996e8662933ba61fa15",
+      "new": "fd1f8ed8d9d9d8a3f37f78529579a890a06495fa",
+      "edits": [
+        [
+          409,
+          410,
+          "{const vrModule=()=>import('./vr-view-compare-1298.js?v=compare-1298');\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-view-compare-1297.js",
+      "dst": "vr-view-compare-1298.js",
+      "old": "826acdb9620d14aa922c69b931c0357dfbadfd10",
+      "new": "788ba2fb23f22574fd2f917cd0631289a16ba659",
+      "edits": [
+        [
+          52,
+          54,
+          "import { createSegCutField } from './vr-segcut-field-compare-1298.js?v=compare-1298'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1298.js?v=compare-1298';\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-combo-rebuild-compare-1293-resume.js",
+      "dst": "vr-combo-rebuild-compare-1298.js",
+      "old": "59ca311b649cc272ba0b66cb3be24c6ab6178a1b",
+      "new": "740092a374e2f45070bf413de8de2e1a8f166d3d",
+      "edits": [
+        [
+          21,
+          22,
+          "import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field-compare-1298.js?v=compare-1298';\n"
+        ],
+        [
+          23,
+          24,
+          "import { packedCutFieldBytes, sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1298.js?v=compare-1298'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-segcut-field-compare-1293-resume.js",
+      "dst": "vr-segcut-field-compare-1298.js",
+      "old": "32f917a57d123913056208ead848c5af7f04e477",
+      "new": "63ef4e3af9db5864cfdd780e9076c5c4ee771cd6",
+      "edits": [
+        [
+          13,
+          14,
+          "import { euclideanDistanceBytes,morph3 } from './distance-field-compare-1298.js?v=compare-1298';\n"
+        ],
+        [
+          81,
+          82,
+          " return euclideanDistanceBytes(null,dims,{D,cutSeedExtent:[ylo,yhi,zlo,zhi],packedCutBinarySeeds:true},false,out);\n"
+        ]
+      ]
+    },
+    {
+      "src": "distance-field-compare-1290.js",
+      "dst": "distance-field-compare-1298.js",
+      "old": "7f93230ece30db1a546ffd782a2189fc41c08bcf",
+      "new": "533207ab156cd3b4d574efd17dd838602b3e5536",
+      "edits": [
+        [
+          77,
+          77,
+          " }\n // Internal packed-cut contract: D enters with only zero seeds and CAP2 non-seeds.\n // cutSeedExtent alone does not imply binary seeds; weighted scratch stays on the legacy transform.\n if(scratch?.cutSeedExtent&&scratch.packedCutBinarySeeds===true){\n // The X pass can only produce finite costs on a row that had a seed.\n // Keep conservative Y source bounds while performing the original X scans.\n // X and Y never depend on a different Z plane; Z is still performed last.\n const m=Math.max(h,d),f=new Int32Array(m),v=new Int32Array(m),zs=new Float64Array(m+1);\n \n const line=(len,base,stride,lo=0,hi=len-1)=>{\n  let first=-1;\n  for(let q=lo,j=base+lo*stride;q<=hi;q++,j+=stride){\n    const x=D[j];f[q]=x;\n    if(first<0&&x<CAP2)first=q;\n  }\n  if(first<0)return;\n  let k=0;v[0]=first;zs[0]=-1e30;zs[1]=1e30;\n  for(let q=first+1;q<=hi;q++){\n   const qf=f[q];if(qf===CAP2)continue;\n   const fq=qf+q*q;let s;\n   for(;;){const p=v[k];s=(fq-(f[p]+p*p))/(2*(q-p));if(s<=zs[k])k--;else break}\n   k++;v[k]=q;zs[k]=s;zs[k+1]=1e30;\n  }\n  k=0;\n  for(let q=0,j=base;q<len;q++,j+=stride){\n   while(zs[k+1]<q)k++;\n   const p=v[k],e=q-p,g=e*e+f[p];D[j]=g<CAP2?g:CAP2;\n  }\n };\n\n for(let z=zlo;z<=zhi;z++){\n  let lo=h,hi=-1;\n  for(let y=ylo;y<=yhi;y++){\n   const r=z*wh+y*w;let last=-1;\n   for(let x=0;x<w;x++){if(D[r+x]===0)last=x;else if(last>=0){const q=x-last,s=q*q;if(s<D[r+x])D[r+x]=s}}\n   last=-1;\n   for(let x=w-1;x>=0;x--){if(D[r+x]===0)last=x;else if(last>=0){const q=last-x,s=q*q;if(s<D[r+x])D[r+x]=s}}\n   if(last>=0){if(lo===h)lo=y;hi=y;}\n  }\n  if(lo<=hi)for(let x=0;x<w;x++)line(h,z*wh+x,w,lo,hi);\n }\n if(zlo<=zhi)for(let y=0;y<h;y++)for(let x=0;x<w;x++)line(d,y*w+x,wh,zlo,zhi);\n  out ||= new Uint8Array(n);\n for(let i=0;i<n;i++)out[i]=Math.floor(Math.sqrt(D[i]));\n return out;\n"
+        ]
+      ]
+    }
+  ]
+}

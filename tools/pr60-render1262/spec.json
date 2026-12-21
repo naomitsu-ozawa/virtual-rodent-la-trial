@@ -1,0 +1,327 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1261.js",
+   "dst": "vr-view-compare-1262.js",
+   "old": "230f85b725474042fb503eeec41f0940a553d240",
+   "new": "35ad2bc28bc8afb0d1c1bae5beeee94d1502fcfb",
+   "edits": [
+    [
+     51,
+     53,
+     "import { createSegCutField } from './vr-segcut-field-compare-1262.js?v=compare-1262'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1262.js?v=compare-1262';\n"
+    ],
+    [
+     768,
+     768,
+     "#if defined(VRL_CHILDREN) && defined(VRL_NO_GENERAL) && !defined(VRL_SHARED_INTERVAL) && !defined(VRL_SEGCUT_LIMIT) && !defined(VRL_FIXED_CUT_QUEUE) && !defined(VRL_NO_EVENTS)\n#define VRL_CHILD_CROSS_MEMO\n#endif\n"
+    ],
+    [
+     827,
+     827,
+     "#ifdef VRL_CHILD_CROSS_MEMO\n// Bit 0 is the open limit immediately before the event; bit 1 is after.\nint intervalCutPair(float tt,float lo,float hi){\n return (tt<=lo||tt>hi?1:0)|(tt<lo||tt>=hi?2:0);\n}\n#if defined(VRL_CHILDREN) && !defined(VRL_SHARED_INTERVAL)\nint childSectionCutPair(int child,float tt,vec3 o,vec3 dir,float crossing[SECTION_PLANES]){\n int cut=0;\n for(int i=0;i<SECTION_PLANES;i++){\n  if(i>=planeCount)break;\n  if(segPlane[i]!=16+child)continue;\n  vec4 pl=cutPlanes[i];float slope=dot(pl.xyz,dir);\n  if(abs(slope)<=1e-8){\n   if(dot(pl.xyz,o)-pl.w<0.0)return 3;\n  }else{\n   float cr=crossing[i];\n   cut|=slope>0.0?((tt<=cr?1:0)|(tt<cr?2:0)):((tt>cr?1:0)|(tt>=cr?2:0));\n   if(cut==3)break;\n  }\n }\n return cut;\n}\n#endif\n// Owners before and after, followed by their cut masks. Both sides share\n// one lazy child ID/LUT read and at most one matching-plane scan per event.\nivec4 sectionSideOwners(int first,float tt,vec3 tc,vec3 o,vec3 dir,float crossing[SECTION_PLANES],int sides){\n ivec4 owners=ivec4(-1,-1,0,0);\n if(first<0)return owners;\n#if defined(VRL_CHILDREN) && !defined(VRL_SHARED_INTERVAL)\n int childParents=-1,childCut=-1,child=0;\n int childGate=sgK?intervalCutPair(tt,sgKS,sgKE):0;\n#endif\n for(int s=first;s<4;s++){\n  if(s!=first&&!(sectionSlotMember(s,tc)))continue;\n#ifdef VRL_SHARED_INTERVAL\n  int cut=((segCutMask>>s)&1)==1?intervalCutPair(tt,cutS,cutE):0;\n#else\n  int cut=((sgM>>s)&1)==1?intervalCutPair(tt,sgS[s],sgE[s]):0;\n#ifdef VRL_CHILDREN\n  int replace=childGate|(((segCutKids>>s)&1)==1?cut:0);\n  if(replace!=0){\n   if(childParents<0){\n    child=childHideIdAt(tc);\n    childParents=child>0?(int(texelFetch(childLut,ivec2(child,1),0).b+0.5)>>4)&15:0;\n   }\n   if(((childParents>>s)&1)==1){\n    if(childGate!=0&&childCut<0)childCut=childSectionCutPair(child,tt,o,dir,crossing);\n    cut=(cut&~replace)|(childGate!=0?childCut&childGate:0);\n   }\n  }\n#endif\n#endif\n  if((sides&1)!=0&&(cut&1)==0){owners.x=s;owners.z=cut;sides&=~1;}\n  if((sides&2)!=0&&(cut&2)==0){owners.y=s;owners.w=cut;sides&=~2;}\n  if(sides==0)break;\n }\n return owners;\n}\nint sectionCapSlot(vec3 p,float tt,vec3 o,vec3 dir,float crossing[SECTION_PLANES],bool ordinary){\n vec3 tc=texCoord(p);int first=segmentIndexAt(tc);\n if(ordinary)return keptSectionSlot(first,tt,tc,p);\n ivec4 owners=sectionSideOwners(first,tt,tc,o,dir,crossing,2);\n return (owners.w&1)!=0?owners.y:-1;\n}\n#else\n"
+    ],
+    [
+     868,
+     868,
+     "#endif\n"
+    ],
+    [
+     909,
+     910,
+     "bool segSliceShown(float ts,vec3 o,vec3 dir,float dl,float ct[SECTION_PLANES],out int rawSlot\n#ifdef VRL_CHILD_CROSS_MEMO\n ,bool wantCapOwner,out int tiedCapOwner\n#endif\n ){\n#ifdef VRL_CHILD_CROSS_MEMO\n tiedCapOwner=-2;\n#endif\n"
+    ],
+    [
+     925,
+     926,
+     "  if(ci<0||rawSlot>=0){\n#ifdef VRL_CHILD_CROSS_MEMO\n   if(wantCapOwner){\n    ivec4 owns=sectionSideOwners(ci,ts,tc,o,dir,ct,2);\n    tiedCapOwner=(owns.w&1)!=0?owns.y:-1;\n   }\n#endif\n   return true;\n  }\n"
+    ],
+    [
+     933,
+     933,
+     "#ifdef VRL_CHILD_CROSS_MEMO\n ivec4 owners=sectionSideOwners(ci,ts,tc,o,dir,ct,3);\n if(wantCapOwner)tiedCapOwner=(owners.w&1)!=0?owners.y:-1;\n if(owners.x==owners.y)return false;\n if((owners.w&1)!=0){rawSlot=owners.y;return true;}\n if((owners.z&2)!=0){rawSlot=owners.x;return true;}\n#else\n"
+    ],
+    [
+     938,
+     938,
+     "#endif\n"
+    ],
+    [
+     942,
+     942,
+     "#ifdef VRL_CHILD_CROSS_MEMO\nvec4 segSliceColorAndCap(float ts,vec3 o,vec3 dir,float dl,float ct[SECTION_PLANES],out int rawSlot,bool wantCapOwner,out int tiedCapOwner){\n#else\n"
+    ],
+    [
+     943,
+     943,
+     "#endif\n"
+    ],
+    [
+     947,
+     948,
+     " bool showSlice=segSliceShown(ts,o,dir,dl,ct,rawSlot\n#ifdef VRL_CHILD_CROSS_MEMO\n ,wantCapOwner,tiedCapOwner\n#endif\n );\n"
+    ],
+    [
+     963,
+     963,
+     "#ifdef VRL_CHILD_CROSS_MEMO\nvec4 segSliceColorWithSlot(float ts,vec3 o,vec3 dir,float dl,float ct[SECTION_PLANES],out int rawSlot){\n int unused;\n return segSliceColorAndCap(ts,o,dir,dl,ct,rawSlot,false,unused);\n}\n#endif\n"
+    ],
+    [
+     982,
+     982,
+     "#ifdef VRL_CHILD_CROSS_MEMO\n int tiedCapOwner=-2;\n#endif\n"
+    ],
+    [
+     988,
+     989,
+     "#ifdef VRL_CHILD_CROSS_MEMO\n   int rawSlot;\n   bool sameCap=ct==sliceAt&&cpi>=0&&segPlane[cpi]>0;\n   VRL_MP vec4 sc=segSliceColorAndCap(sliceAt,o,dir,dl,crossing,rawSlot,sameCap,tiedCapOwner);\n#elif defined(VRL_SEGCUT)\n"
+    ],
+    [
+     1015,
+     1015,
+     "#ifdef VRL_CHILD_CROSS_MEMO\n  // The slice used this same position, classification and child-G ownership.\n  // It updates appearance only, not an ownership input. Keep cap ordering,\n  // visibility and material handling below exactly as before.\n  int ci=capAt==lastSlice&&tiedCapOwner>=-1?tiedCapOwner:sectionCapSlot(cp,capAt,o,dir,crossing,segPlane[plane]==0);\n#else\n"
+    ],
+    [
+     1016,
+     1016,
+     "#endif\n"
+    ],
+    [
+     1040,
+     1041,
+     "  if(diag==9&&a>0.02){\n   int target=segPlane[plane];\n   bool sameOwner=target==ci+1;\n#ifdef VRL_CHILDREN\n   if(target>16){\n    int child=childHideIdAt(texCoord(cp));\n    sameOwner=child==target-16&&sectionChildBelongs(child,ci);\n   }\n#endif\n   if(sameOwner){\n    for(int i=0;i<SECTION_PLANES;i++){\n     if(i>=planeCount)break;\n     if(i!=plane&&crossing[i]==capAt){sameOwner=false;break;}\n    }\n    if(sameOwner)gCutWitness|=1<<plane;\n   }\n  }\n"
+    ],
+    [
+     5435,
+     5436,
+     " const planeOwnerPair=pl=>!pl.target&&!!pair?.on&&!!pl.own;\n"
+    ],
+    [
+     5448,
+     5450,
+     " const planeOwnerNow=pl=>!pl.target&&pairSectionOwnerIn(!!pl.own,inPairBox(pl.obj.position,false),inPairBox(pl.obj.position,true)); // the holder of a frame from where its centre is now (vr-pair-view.js pairSectionOwnerIn)\n const planeStartOwner=pl=>!pl.target&&!!pair?.on&&planeNearerPartner(pl.obj.position.length(),pl.obj.position.distanceTo(pair.mesh.position)); // a new / restored frame: the dataset whose box centre is nearer\n"
+    ],
+    [
+     5572,
+     5573,
+     "  const companion=!sn.target&&sn.ownerKind==='pair'&&pair?.on&&pair.mesh.parent===holder&&pair.job.gen===sn.ownerId?pair:null;\n"
+    ],
+    [
+     6106,
+     6107,
+     " const BENCH_MIN_INTERVALS=45,BENCH_MIN_PHASE=20;\n"
+    ],
+    [
+     6108,
+     6109,
+     " const benchmarkTargets=targets=>targets.map((t,index)=>({index,kind:t.kind,key:t.kind==='preset'?t.key:null,visible:t.visible,cut:t.cut,side:t.side}));\n"
+    ],
+    [
+     6110,
+     6110,
+     " const finishAfterGpu=b=>{\n  if(dedicatedBench!==b)return;\n  if(!timerExt||b.frameSet.size===b.gpu.length){stopDedicatedBench();return}\n  // Retire pending async timer queries outside the measured window;\n  // missing samples do not count toward a percentile or an improvement.\n  if(b.finishTimer==null)b.finishTimer=setTimeout(()=>{if(dedicatedBench===b)stopDedicatedBench()},300);\n };\n"
+    ],
+    [
+     6132,
+     6133,
+     "    if(dedicatedBench===b){b.witness[stage]=0;if(stage==='end')finishAfterGpu(b)}\n"
+    ],
+    [
+     6140,
+     6141,
+     "   if(stage==='end')finishAfterGpu(b);\n"
+    ],
+    [
+     6147,
+     6148,
+     "  b.vw===vrWindow.w&&b.vc===vrWindow.c&&b.fov===settings.foveation&&b.cutMode===settings.cut;\n"
+    ],
+    [
+     6149,
+     6150,
+     "  const b=dedicatedBench;if(!b)return;dedicatedBench=null;stopWitness(b);if(b.finishTimer!=null)clearTimeout(b.finishTimer);\n"
+    ],
+    [
+     6156,
+     6158,
+     "  const steady=reduce('steady'),moving=reduce('moving'),transition=reduce('transition');\n  const gt=b.gpu.sort((a,b)=>a-b),measured=steady.frames+moving.frames+transition.frames;\n"
+    ],
+    [
+     6159,
+     6160,
+     "  const gpuValid=timingValid&&gt.length===measured;\n"
+    ],
+    [
+     6169,
+     6169,
+     "   if(transition.frames)lines.push((ja?'操作開始・終了での最長 ':'longest start/stop interval ')+ms(transition.max)+' ms · '+transition.late+'/'+transition.frames+' >1.5×');\n"
+    ],
+    [
+     6173,
+     6176,
+     "    lost:b.missing,waitingFrames:b.waiting,changed:b.changed,expectedMask:b.wantMask,pixelMasks:b.witness,targets:benchmarkTargets(b.targets),\n    steady:timingValid&&steady.frames>=BENCH_MIN_PHASE?steady:null,moving:timingValid&&moving.frames>=BENCH_MIN_PHASE?moving:null,transition:timingValid?{frames:transition.frames,max:transition.max,late:transition.late}:null,\n    gpuP95,gpuFrames:gt.length,measuredIntervals:measured,overallMaxMs:measured?Math.max(steady.max||0,moving.max||0,transition.max||0):null,config:b.actual||null}};\n"
+    ],
+    [
+     6180,
+     6181,
+     "  const u=material.uniforms,targets=planes.map(pl=>({pl,kind:pl.target?.kind||null,key:pl.target?.key||null,own:pl.own,part:planePart(pl),visible:pl.obj.visible,cut:pl.cut,side:pl.side}));\n"
+    ],
+    [
+     6187,
+     6188,
+     "   sourceRef:P,requestAt:performance.now(),waiting:0,ct:u.ctShade.value,ctBright:u.ctShadeBright.value,ctContrast:u.ctShadeContrast.value,cap:u.capOn.value,opacity:settings.sliceOpacity,vw:vrWindow.w,vc:vrWindow.c,fov:settings.foveation,cutMode:settings.cut,\n"
+    ],
+    [
+     6189,
+     6190,
+     "   steady:byPhase(),moving:byPhase(),transition:byPhase(),frameSet:new Set(),gpuVol:null,gpu:[],actual:null,\n"
+    ],
+    [
+     6194,
+     6195,
+     " const sampleDedicatedBench=(xrTs,now,js0,hz,submitted,offscreen,fov,sectionSet,scrollMoving=false)=>{\n"
+    ],
+    [
+     6198,
+     6200,
+     "     b.sourceRef!==P||!sameBenchSettings(b,u)||planes.length!==b.targets.length||\n     !b.targets.every((x,i)=>x.pl===planes[i]&&(x.pl.target?.kind||null)===x.kind&&(x.pl.target?.key||null)===x.key&&x.pl.own===x.own&&planePart(x.pl)===x.part&&x.pl.obj.visible===x.visible&&x.pl.cut===x.cut&&x.pl.side===x.side)){\n"
+    ],
+    [
+     6220,
+     6221,
+     "  const lutTag=holder=>{const q=holder?.value;return q?[q.id,q.version].join(':'):null;};\n  const actual={grid:dim,childVisibility:lutTag(eff.childLut),regionVisibility:lutTag(eff.regionLut),visibleSlots:maskSlots,flatSlots,childHidden:u.childAnyHidden?.value??null,regionHidden:u.regionAnyHidden?.value??null,\n"
+    ],
+    [
+     6226,
+     6228,
+     "  if(b.start===null){\n   if(!eligible){\n    b.waiting++;\n    if(now-b.requestAt>3000)stopDedicatedBench(ja?'専用断面の準備が完了しませんでした':'targeted sections never became ready');\n    return;\n   }\n   if(!('start' in b.witness)&&!b.witnessRead){\n    // Readback and the wait for readiness aren't part of frame timing.\n    b.settleUntil=now+480;\n    if(!observeSectionPixels(b,'start',sectionSet))b.witness.start=0;\n   }\n   if(b.witnessRead||now<b.settleUntil)return;\n   b.start=now;b.actual=actual;\n  }\n  if(b.finishRequested)return;\n  if(Object.keys(actual).some(k=>k!=='window'&&actual[k]!==b.actual[k]))b.changed++;\n"
+    ],
+    [
+     6229,
+     6239,
+     "  const moving=scrollMoving||grabbing.size||controllers.some(c=>!!(c.userData.drag||c.userData.press?.dragPl))||parts.some(p=>p.held||p.anim);\n  const group=b.last&&b.last.moving!==!!moving?b.transition:moving?b.moving:b.steady;\n  if(eligible&&b.last?.eligible&&Number.isFinite(xrTs)&&xrTs>b.last.ts&&group.intervals.length<1536){\n"
+    ],
+    [
+     6244,
+     6245,
+     "   if(!eligible||!observeSectionPixels(b,'end',sectionSet)){b.witness.end=0;finishAfterGpu(b)}\n"
+    ],
+    [
+     6252,
+     6252,
+     "  if(b.finishRequested&&'end' in b.witness&&!b.witnessRead&&b.gpu.length===b.frameSet.size)finishAfterGpu(b);\n"
+    ],
+    [
+     6618,
+     6619,
+     "   btn(X,y0+640,460,section.on&&planes.some(p=>p.target&&p.obj.visible)?(ja?'専用断面ベンチ（8秒）':'Targeted benchmark (8 s)'):L.bench,bench.active||!!dedicatedBench,()=>startBench(),{size:28});btn(X+480,y0+640,440,L.anBench,anBench.active,()=>startAnBench(),{size:28});if(ui.benchLine){\n    const ls=wrapMenuText(ui.benchLine,MENU_W-2*X,t=>menu.measure(t,24)).slice(0,3);\n    ls.forEach((line,i)=>label(X,y0+716+i*30,line,{size:24,color:'#9fb3c3'}));\n   }\n   label(X,y0+814,section.on&&planes.some(p=>p.target&&p.obj.visible)?(ja?'専用断面：設定を変更せず、静止と操作を分けて計測':'Targeted: measures still and moving separately, without changing settings'):L.benchHelp,{size:22,color:'#9fb3c3'});\n"
+    ],
+    [
+     7278,
+     7279,
+     "     if(pOn&&!pl.target&&!bench.active&&pl.undoPairGen!==pair.job.gen){const o=planeOwnerNow(pl);if(o!==!!pl.own)setPlaneOwner(pl,o)} // the ONE place the holder of a section is decided (from the earlier holder and which box the frame's centre is in)\n"
+    ],
+    [
+     7638,
+     7639,
+     "  if(shotRequested){\n   if(dedicatedBench)stopDedicatedBench(ja?'撮影が行われました':'screenshot taken during timing');\n   shotRequested=false;try{takeScreenshot()}catch(e){console.error(e)}\n  }\n"
+    ],
+    [
+     7641,
+     7642,
+     "   dedicatedSubmitted&&!!mesh?.parent&&mesh.visible&&rs.cover>0,rs.low,fov,dedicatedSet,!!(scrollHeld&&scroll&&section.selected));\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-combo-rebuild-c3.js",
+   "dst": "vr-combo-rebuild-compare-1262.js",
+   "old": "56392b7eafa80851513618cee0e24a2d850053a0",
+   "new": "d3fd4ee4e1c6fdc6d01cfc854ab2481016415361",
+   "edits": [
+    [
+     23,
+     24,
+     "import { segCutFieldBytes } from './vr-segcut-field-compare-1262.js?v=compare-1262'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+    ],
+    [
+     66,
+     70,
+     "          if (!dist || distReceived !== dist.length || dist.length !== sc.n * C ||\n              !Array.isArray(m.chans) || m.chans.length < 1 || m.chans.length > 3 ||\n              !m.chans.every(c => Number.isInteger(c) && c >= 0 && c < C)) {\n"
+    ],
+    [
+     72,
+     74,
+     "          if (m.kids) {\n            // Same kept-child EDT and bytewise min as the private columns,\n            // without allocating those columns or making another volume.\n            out = segCutFieldBytes(sc.arr.soft, sc.arr.kids, [], sc.dims, sc.keep);\n            const [a,b=a,c=b]=m.chans;\n            for(let i=0,j=0;i<sc.n;i++,j+=C)out[i]=Math.min(out[i],dist[j+a],dist[j+b],dist[j+c]);\n          } else {\n            out = new Uint8Array(sc.n);\n            combinedAlphaRange({ data: dist, C }, m.chans, (1 << m.chans.length) - 1, out, 0, sc.n);\n          }\n"
+    ],
+    [
+     75,
+     75,
+     "        sc.sharedDistances=m.resident?dist:null;sc.sharedChannels=m.resident?m.chans.slice():null;\n"
+    ],
+    [
+     84,
+     84,
+     "      const shared=!!cur?.sharedDistances&&cur.sharedDistances===dist&&distReceived===n*C&&\n        Array.isArray(ch)&&ch.length===cur.sharedChannels?.length&&ch.every((c,i)=>c===cur.sharedChannels[i]);\n"
+    ],
+    [
+     86,
+     87,
+     "        distCols.length<1||distCols.length>3||(!shared&&distCols.some(v=>v?.length!==n))){\n"
+    ],
+    [
+     92,
+     93,
+     "      const [ia,ib=ia,ic=ib]=ch;\n      const ok=shared?i=>G[i]===0&&(dist[i*C+ia]<=2||dist[i*C+ib]<=2||dist[i*C+ic]<=2):i=>G[i]===0&&(a[i]<=2||b[i]<=2||c[i]<=2);\n"
+    ],
+    [
+     262,
+     262,
+     "      const residentCutReady=(source,voxels)=>!!wk&&!broken&&source===dist&&source.data===originalDist&&source.C===C&&\n        voxels===n&&originalDist.length===n*C&&sent===originalDist.length;\n"
+    ],
+    [
+     267,
+     270,
+     "        cutReady: residentCutReady,\n        cutReadyKids: residentCutReady,\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-segcut-field.js",
+   "dst": "vr-segcut-field-compare-1262.js",
+   "old": "709d3149ca9e2d5801e827328ef32df631f3bafa",
+   "new": "9de314d588387a44cbd18177e1cf9e7f2e7a2917",
+   "edits": [
+    [
+     99,
+     100,
+     "        else if (job.resident) { privateOnly = true; job.resident = false; job.feed = job.privateFeed; job.posted = false; job.id = ++nextCutJobId; state = 'feeding'; }\n"
+    ],
+    [
+     106,
+     107,
+     "      job = { id: ++nextCutJobId, mask, feed: active, privateFeed: active, t0: now(), posted: false, resident: false }; result = null;\n"
+    ],
+    [
+     115,
+     116,
+     "        job.posted = false; job.resident = false; job.feed = job.privateFeed; privateOnly = false; retryG = false; inflight = 0; state = 'feeding';\n"
+    ],
+    [
+     119,
+     126,
+     "      // Reuse the exact immutable distance array already present for the\n      // ordinary body. The cut's class and nearest-child columns still have\n      // to reach this worker. If the worker cannot reuse its body array,\n      // re-read the private feed once; never build on incomplete inputs.\n      if (!job.resident && !privateOnly && job.privateFeed.some(f => f.bit && !complete(f)) &&\n          (kidStride ? port.cutReadyKids?.(dist, n) : port.cutReady?.(dist, n)) === true) {\n        job.resident = true;\n        job.feed = kidStride ? job.privateFeed.filter(f => !f.bit) : [];\n"
+    ],
+    [
+     129,
+     130,
+     "      if (done && post({ t: 'scbuild', id: job.id, resident: job.resident, kids: kidStride > 0, chans: maskChans(job.mask) })) { state = 'building'; job.posted = true; inflight = job.id; }\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "520dfcf0f5b839c6ca936f552af1176179e974ad",
+ "app": "fcd167f24a20ddfa5f01e54c7f3d03ebe3017eb6",
+ "html": "<!doctype html>\n<html lang=\"ja\" data-vrl-preview-edition=\"compare-1262\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, viewport-fit=cover\" />\n    <meta name=\"theme-color\" content=\"#0b0d0f\" />\n    <meta http-equiv=\"Cache-Control\" content=\"no-cache, no-store, must-revalidate\" />\n    <meta http-equiv=\"Pragma\" content=\"no-cache\" />\n    <meta http-equiv=\"Expires\" content=\"0\" />\n    <meta name=\"apple-mobile-web-app-capable\" content=\"yes\" />\n    <meta name=\"apple-mobile-web-app-status-bar-style\" content=\"black-translucent\" />\n    <title>Virtual Rodent Lab — DICOM WebGPU Viewer</title>\n    <script>try{var t=localStorage.getItem('vrl-theme');t=({'light-cool':'light-gray','dark-navy':'dark-gray'})[t]||t;if(!/^(light|dark)-[a-z]+$/.test(t||''))t=matchMedia('(prefers-color-scheme: light)').matches?'light-standard':'dark-standard';document.documentElement.dataset.theme=t;document.documentElement.dataset.themeMode=t.indexOf('light')===0?'light':'dark'}catch(e){}</script>\n    <link rel=\"stylesheet\" href=\"./themes.css?v=20261215-build9022\" />\n    <link rel=\"stylesheet\" href=\"./style.css?v=20261215-build9022\" />\n  </head>\n  <body>\n    <div id=\"app\"></div>\n    <aside aria-label=\"VRL 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:6px 9px;border-radius:5px;font:12px system-ui\">1262：複数断面の描画・準備の負荷と計測判定を改善。Quest実機は未確認です。</aside>\n    <script type=\"module\" src=\"./app-compare-1262.js?v=compare-1262\"></script>\n  </body>\n</html>",
+ "htmlHash": "cfc47641f70dd495e9bb46eaaafe287c5f9c88a7"
+}

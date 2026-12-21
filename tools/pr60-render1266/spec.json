@@ -1,0 +1,148 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1265.js",
+   "dst": "vr-view-compare-1266.js",
+   "old": "a0419025e8af392680f980961ab736c1cf14524f",
+   "new": "d0190bfed52f02d2deb723eb4c279e0526b86ead",
+   "edits": [
+    [
+     51,
+     53,
+     "import { createSegCutField } from './vr-segcut-field-compare-1266.js?v=compare-1266'; // PROTOTYPE (selective section): the cut side's field, built in a worker\nimport { createComboRebuild } from './vr-combo-rebuild-compare-1266.js?v=compare-1266';\n"
+    ],
+    [
+     3314,
+     3314,
+     "  hasMildJitter(hz){\n   if(count!==samples.length||!Number.isFinite(hz)||hz<=0)return false;\n   const period=1000/hz;\n   let outliers=0;\n   for(let i=0;i<samples.length;i++){\n    const dt=samples[(at+7-i)&7];\n    if(dt>=period*.73&&dt<=period*1.18)continue;\n    if(i<3||++outliers>1||dt<period*1.18||dt>period*2.15)return false;\n   }\n   return outliers===1;\n  },\n  allowFeed(now,hz){\n   const age=now-last;\n   // An existing ~.45ms sliced CPU feed, not GL work. Use the known\n   // display period; unknown rates and severe jitter use the old gate.\n   return age>=0&&age<=Math.min(8,1000/hz*.60)&&\n    (this.nearRate(hz)||this.hasMildJitter(hz));\n  },\n  allowCopy(now,hz){\n   const age=now-last;\n   return age>=0&&age<=2&&this.hasMildJitter(hz);\n  },\n"
+    ],
+    [
+     4238,
+     4239,
+     " const segCut={requestedMask:0,active:false,limit:0,shared:false,status:''};let segCutTick=()=>{},segCutStageEarly=()=>{},segCutSet=()=>null,segCutDispose=()=>{},segCutDropUnused=()=>{};\n"
+    ],
+    [
+     7522,
+     7522,
+     "   if(segCut.requestedMask)segCutStageEarly(u,slotKeys,sh); // only previous exact field; no copy on allocation frame\n"
+    ],
+    [
+     8297,
+     8298,
+     "  const scS={upDemand:'',upStageFrame:-1,upTickFrame:-1,mgr:null,src:null,gen:0,want:'',pendingField:null,seq:0,tex:null,texKey:'',farFailed:false,upTex:null,upKey:'',upSource:null,upFailKey:'',upRetryKey:'',upRetryAt:0,upRetryUsed:0,t0:0,lastMs:-1,sets:new Map(),ready:null,wasActive:false,cap:-1,skip:null,skipBound:false,mode:''};\n"
+    ],
+    [
+     8320,
+     8321,
+     "    e={...segCutMaterials(setKey,nh,0,body?{...body,...unifs}:unifs,null,false,!!body),limit:0,exact:false,warmKey:k,compiled:new Set()};\n"
+    ],
+    [
+     8607,
+     8608,
+     "  const segCutQuiet=t=>{\n"
+    ],
+    [
+     8612,
+     8613,
+     "   return !gl.isContextLost();\n  };\n  const segCutRetryIdle=t=>segCutQuiet(t)&&sectionCadence.allow(performance.now());\n  const segCutFeedIdle=t=>{\n   if(!segCutQuiet(t))return false;\n   const now=performance.now();\n   return sectionCadence.allow(now)||(now-scS.t0>=750&&sectionCadence.allowFeed(now,session.frameRate));\n"
+    ],
+    [
+     8615,
+     8616,
+     "   if(!sectionUploadQueue.pending||scS.upSource!==scS.src||scS.upDemand!==key||scS.upStageFrame===frameNo||scS.upTickFrame===frameNo||!segCutQuiet(t))return;\n   const now=performance.now(),normal=sectionCadence.allow(now);\n   if(!normal&&!(now-scS.t0>=750&&sectionCadence.allowCopy(now,session.frameRate)))return;\n"
+    ],
+    [
+     8618,
+     8619,
+     "   // Never allocate storage or copy more than one slice on the jitter gate.\n   scS.upTickFrame=frameNo;\n   sectionUploadQueue.tick(normal&&sectionCadence.nearRate(session.frameRate)?256<<10:1);\n"
+    ],
+    [
+     8648,
+     8649,
+     "   scS.upTex=tex;scS.upKey=k;scS.upSource=source;scS.upDemand=kk;scS.upStageFrame=frameNo;\n"
+    ],
+    [
+     8678,
+     8678,
+     "  };\n  // Under identical source/visibility, storage for an already finished\n  // result may go before the content box scan and skip work. No new GL\n  // work on an unstable frame, no staging on the worker's result frame,\n  // and no copy in the same frame as staging. With dynamic hide/parts,\n  // leave ordering alone: hideTick may request a required rebuild.\n  segCutStageEarly=(u,slotKeys,shown)=>{\n   const p=scS.pendingField,up=sectionUploadQueue.pending;if(!p&&!up)return;\n   const src=scS.src,t=comboT;\n   if(!src||p&&(p.source!==src||p.key!==scS.want||scS.texKey===p.key)||\n      !section.on||!settings.cut||bench.noSection||parts.length||pair?.on||pageHides()||\n      !t||t.dims!==src.dims||t.rb!==src.rb||P?.cls!==src.cls||P?.dist!==src.dist||\n      (P?.child?.rg||null)!==src.kids||!u.distInCls.value||!u.useCls.value)return;\n   let vis=0,soon=0;\n   for(let i=0;i<4;i++){\n    if(u.segA.value[i].w>0.5)vis|=1<<i;\n    const k=slotKeys[i];if(((shown>>i)&1)&&segAvail(segmentState[k])&&segMode[k]!==2)soon|=1<<i;\n   }\n   let slot=-1;\n   for(let i=0,n=Math.min(u.planeCount.value|0,planes.length);i<n;i++){\n    const pl=planes[i],tg=pl.target;\n    if(tg?.kind!=='preset'||!((u.planeCut.value>>i)&1))continue;\n    const j=slotKeys.indexOf(tg.key);\n    if(j>=0&&j<4&&((vis>>j)&1)&&src.cls.chan[j]>=0){slot=j;break}\n   }\n   const mask=(vis|soon)&~(1<<slot)&15;\n   const key=scS.gen+'|'+mask;\n   if(slot!==src.slot||slotKeys[slot]!==src.slotKey||key!==scS.want)return;\n   const vk=variantKey(),ready=scS.ready;\n   // Reuse the previous frame's actual generic body material only.\n   // Do not allocate a wrapper or ask Three to select/link a program here.\n   if(!ready?.compiled.has(vk)||ready.vars[vk]?.uniforms!==u||!sectionDirectTarget(renderer)||\n      !scWarm.get(ready.warmKey+'|'+vk)?.())return;\n   if(up)tickSegCutUpload(key,t);\n   else if(p&&p.r.mask===mask&&segCutRetryIdle(t)){\n    scS.pendingField=null;\n    stageSegCutUpload(p.r,t,src.kids);\n   }\n"
+    ],
+    [
+     8745,
+     8746,
+     "      const r=resident||(retrying&&!retryQuiet)||(scS.mgr.state==='feeding'&&!segCutFeedIdle(t))?null:scS.mgr.tick();\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-combo-rebuild-compare-1265.js",
+   "dst": "vr-combo-rebuild-compare-1266.js",
+   "old": "fc29910f6ff0dd759c2b984e793c147b077eeab4",
+   "new": "585fd4ae2204cde548c1823a2d91c6a200c855a8",
+   "edits": [
+    [
+     23,
+     24,
+     "import { sparseCutKeptClass, segCutFieldBytes } from './vr-segcut-field-compare-1266.js?v=compare-1266'; // PROTOTYPE (selective section): built by this worker too (segCutPort)\n"
+    ],
+    [
+     49,
+     50,
+     "      sc = { n: m.n, dims: m.dims, arr: kids ? { kids } : {}, received: Object.create(null), keep: {}, gTag: m.gTag || 0, kidsAt: kids ? m.n : 0 };\n"
+    ],
+    [
+     54,
+     55,
+     "      if (m.name === 'kids') {\n        if (m.at === sc.kidsAt) sc.kidsAt += b.length;\n      } else if (m.at === (sc.received[m.name] ?? 0)) sc.received[m.name] = m.at + b.length;\n"
+    ],
+    [
+     62,
+     63,
+     "          scope.postMessage({ t: 'scerror', id: m.id, cutGIncomplete: true, cutInputIncomplete: true, message: 'incomplete child index' });\n          return;\n        }\n        if (!sc ||\n            (m.kids && sc.received.soft !== sc.n) ||\n            (!m.resident && m.chans.some(c=>sc.received['d'+c] !== sc.n))) {\n          scope.postMessage({ t: 'scerror', id: m.id, cutInputIncomplete: true, message: 'incomplete section inputs' });\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-segcut-field-compare-1265.js",
+   "dst": "vr-segcut-field-compare-1266.js",
+   "old": "7db1213d696ad0d23e08a17fbfb1be161d85dd26",
+   "new": "864f01146a4763ee3c62f3c70ddb94aa9688f11f",
+   "edits": [
+    [
+     81,
+     82,
+     "  let carriedG = false, retryG = false, resend = false, recoverUsed = 0;\n"
+    ],
+    [
+     127,
+     127,
+     "        else if (m.cutInputIncomplete === true && !(recoverUsed & (1 << job.mask))) {\n          recoverUsed |= 1 << job.mask; // one delayed re-feed per exact visibility mask\n          job.posted = false; job.id = ++nextCutJobId; job.recoverAt = now() + 750;\n          resend = true; state = 'feeding';\n        }\n"
+    ],
+    [
+     134,
+     135,
+     "      state = !resend && gen === port.gen && active.every(complete) ? 'building' : 'feeding';\n"
+    ],
+    [
+     138,
+     139,
+     "      if (state === 'error' || !job || (job.recoverAt && now() < job.recoverAt)) return null;\n      if (job.recoverAt) job.recoverAt = 0;\n"
+    ],
+    [
+     140,
+     141,
+     "      if (gen !== port.gen || resend) { // a new worker or a verified incomplete input: send exact columns again\n"
+    ],
+    [
+     142,
+     143,
+     "        job.posted = false; job.resident = false; job.feed = job.privateFeed; privateOnly = false; retryG = resend; resend = false; inflight = 0; state = 'feeding';\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "1cccc7a3462f70b3c4a7d633b00623fdb32accea",
+ "app": "9f6f42df2af65aabd21be53cd07bd382c7d52bc9",
+ "oldHtml": "371ef27f215c7e4512fb9f974942c2acb61b37f3",
+ "html": "ca110f8e0b159911e624674374e68ee691a1d4cb",
+ "badge": "1266：専用断面の準備と転送の停止を改善"
+}

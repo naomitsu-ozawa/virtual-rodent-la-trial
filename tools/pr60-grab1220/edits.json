@@ -1,0 +1,26 @@
+{
+  "hover": [
+    [
+      " const hlTracker=createHighlightTracker(),hlChildTracker=createHighlightTracker(),setRegionHighlight=(rid,crid=0)=>{rid=rid|0;crid=crid|0;if(rid===highlightRid&&crid===highlightChildRid)return;highlightRid=rid;highlightChildRid=crid;if(running&&material){try{refreshRegionLut();refreshChildLut()}catch(e){console.warn(e)}}}; // the tables (4 KB + 8 KB) are rewritten only when the lit result / child changes, never per frame; the shader is not touched",
+      " const hlTracker=createHighlightTracker(),hlChildTracker=createHighlightTracker(),setRegionHighlight=(rid,crid=0)=>{rid=rid|0;crid=crid|0;if(rid===highlightRid&&crid===highlightChildRid)return;const regionOnly=crid===highlightChildRid;highlightRid=rid;highlightChildRid=crid;if(running&&material){try{refreshRegionLut();refreshChildLut(regionOnly)}catch(e){console.warn(e)}}}; // compare the child table on a region-only hover transition; the shader and visible highlight stay the same"
+    ],
+    [
+      " const refreshChildLut=()=>{",
+      " let hoverLutScratch=null,hoverLutWords=null,hoverLutDest=null,hoverLutDestWords=null;\n const refreshChildLut=(regionHoverOnly=false)=>{"
+    ],
+    [
+      "  const a=getChildLut().image.data,R=256*4,ents=new Map(childRenderEntries().map(x=>[x.key,x]));a.fill(0);",
+      "  const lut=getChildLut(),dst=lut.image.data,R=256*4;\n  // Keep the same CPU reads and texels even if a page-side look changed.\n  // Only the ordinary, already-bound table is eligible, never the part LUTs.\n  const compare=regionHoverOnly&&!parts.length&&material?.uniforms.childLut.value===lut;\n  if(compare&&hoverLutDest!==dst){\n   hoverLutScratch=new Float32Array(dst.length);hoverLutWords=new Uint32Array(hoverLutScratch.buffer);\n   hoverLutDest=dst;hoverLutDestWords=new Uint32Array(dst.buffer,dst.byteOffset,dst.length);\n  }\n  const a=compare?hoverLutScratch:dst,ents=new Map(childRenderEntries().map(x=>[x.key,x]));a.fill(0);"
+    ],
+    [
+      "  {const lut=getChildLut();lut.needsUpdate=true;if(material)material.uniforms.childLut.value=lut;",
+      "  {\n   let changed=!compare;\n   if(compare)for(let i=0;i<a.length;i++)if(hoverLutWords[i]!==hoverLutDestWords[i]){changed=true;break}\n   if(changed){if(compare)hoverLutDestWords.set(hoverLutWords);lut.needsUpdate=true}\n   if(material)material.uniforms.childLut.value=lut;"
+    ]
+  ],
+  "grab": [
+    [
+      "    if(!pair?.on&&!parts.length&&volScene.children.length===1&&volScene.children[0]===rayMesh&&\n       mesh.parent===holder&&holder.parent===scene&&!scene.parent&&!camera.parent&&\n       scene.matrixAutoUpdate&&scene.matrixWorldAutoUpdate&&holder.matrixAutoUpdate&&holder.matrixWorldAutoUpdate&&mesh.matrixAutoUpdate&&mesh.matrixWorldAutoUpdate)\n     mesh.updateWorldMatrix(true,false);\n    else scene.updateMatrixWorld();",
+      "    const hp=holder.parent,heldSolo=hp!==scene&&hp?.parent===scene&&hp.matrixWorldAutoUpdate&&grabbing.size===1&&controllers.some(c=>grabbing.has(c)&&holdOf(c)===hp);\n    if(!pair?.on&&!parts.length&&volScene.children.length===1&&volScene.children[0]===rayMesh&&\n       mesh.parent===holder&&(hp===scene||heldSolo)&&!scene.parent&&!camera.parent&&\n       scene.matrixAutoUpdate&&scene.matrixWorldAutoUpdate&&holder.matrixAutoUpdate&&holder.matrixWorldAutoUpdate&&mesh.matrixAutoUpdate&&mesh.matrixWorldAutoUpdate){\n     if(heldSolo){\n      // XR controllers may supply their local matrix directly. Force only world updates on this ancestry.\n      hp.updateWorldMatrix(true,false,true);holder.updateWorldMatrix(false,false,true);mesh.updateWorldMatrix(false,false,true);\n     }else mesh.updateWorldMatrix(true,false);\n    }else scene.updateMatrixWorld();"
+    ]
+  ]
+}

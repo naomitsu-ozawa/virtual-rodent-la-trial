@@ -1,0 +1,138 @@
+{
+  "comparison": 1297,
+  "branchHead": "5754edb1b0e92767ec1efc5890286f8439ffe1d7",
+  "pinnedDeps": {
+    "vr-segcut-field-compare-1290.js": "6bb65318dab623e54b498f0701530b06955118b2",
+    "vr-combo-rebuild-compare-1290.js": "65c9b45f0023cdb9bf42b7be24b2cc6e9dcc0095",
+    "distance-field-compare-1290.js": "7f93230ece30db1a546ffd782a2189fc41c08bcf",
+    "lighting.js": "73a4becb8e5f5da0035966b2449b1905c5e1afb3",
+    "vr-part-view.js": "f100d138b76f00465737b020a398c65d2e0c1946",
+    "vr-child-prefix-compare-1279.js": "d710ffa690dd640348c6fa4e3f60b908029dab65",
+    "vr-data-switch-compare-1264.js": "4fb25de4f5527e88fcd719eeae8b6019d9ab24ae",
+    "vr-hide-field.js": "504092d699bd89296eb6b9a9def4cefd46b0c671",
+    "1290.html": "cf77b52bedd8ac15ad85e05e941bdb6597a8e812",
+    "app-compare-1290.js": "acdd9da51a64b346bf2422de43dc9b324d5348ba",
+    "vr-view-compare-1290.js": "a0b669d73cd1a1ecb965a9c88b5431c839735e10",
+    "1291.html": "252022786b5b6506dc7af51a1dd265fcdba03ff4",
+    "app-compare-1291.js": "e6fa4dc45788a88b7bf05014d6ea4e0c302a191c",
+    "vr-view-compare-1291.js": "48f290693ef1cb3661a5de8334f31a548c772a4d",
+    "1292.html": "cd3dc100e6e1905689e37d34051ffe4bf0c9ac7f",
+    "app-compare-1292.js": "349b346d71a220f9e64777ec6e36ce9dafca608f",
+    "vr-view-compare-1292.js": "a871a92e1d9d9c55624cf4271329cd6accba389a",
+    "1293.html": "b465e72d8c5e8b577c6eeed38b2d9b2369a4e3a7",
+    "app-compare-1293.js": "5536ba09db5733112f947cb373708e51f37e8dca",
+    "vr-view-compare-1293.js": "066aea83bc86041486189bd98fb642ea6b168dbc",
+    "vr-segcut-field-compare-1293-resume.js": "32f917a57d123913056208ead848c5af7f04e477",
+    "vr-combo-rebuild-compare-1293-resume.js": "59ca311b649cc272ba0b66cb3be24c6ab6178a1b",
+    "1294.html": "5ca0aa78880e3134c8e0f25b19c0702b8566e6e5",
+    "app-compare-1294.js": "dc071f4fa650708e8b30189a7d3f43ee739d058f",
+    "vr-view-compare-1294.js": "6a8ae9bda80e4da5ea911fbd2a8fcc30fdd290c3",
+    "1295.html": "98f42be117ce846add40c6d06af942ecb22b1224",
+    "app-compare-1295.js": "f5afa6579a3c352daa7ef756c793a95d8ba18ead",
+    "vr-view-compare-1295.js": "0ba5168cfdb041547bfa968488e44f5091ca4298",
+    "1296.html": "16b4f0c178832158b2a2325de03ad6181698c744",
+    "app-compare-1296.js": "df9ce133789e8dc11299a37104e59a08801b9e99",
+    "vr-view-compare-1296.js": "dc5f0309f2af864ace0140735e695875d3819b38"
+  },
+  "sources": [
+    {
+      "src": "1296.html",
+      "dst": "1297.html",
+      "old": "16b4f0c178832158b2a2325de03ad6181698c744",
+      "new": "ca7bf0a5b312b952344eb9d0cd7bf58f25afa7e3",
+      "edits": [
+        [
+          1,
+          2,
+          "<html lang=\"ja\" data-vrl-preview-edition=\"compare-1297\">\n"
+        ],
+        [
+          18,
+          20,
+          "    <aside aria-label=\"VRL 1297 比較版\" style=\"position:fixed;right:8px;bottom:8px;z-index:2147483647;background:#111;color:#fff;padding:4px 7px;border-radius:4px;font:12px/1.4 system-ui\">\n      <strong>1297 比較版</strong>\n"
+        ],
+        [
+          21,
+          22,
+          "    <script type=\"module\" src=\"./app-compare-1297.js?v=compare-1297\"></script>\n"
+        ]
+      ]
+    },
+    {
+      "src": "app-compare-1296.js",
+      "dst": "app-compare-1297.js",
+      "old": "df9ce133789e8dc11299a37104e59a08801b9e99",
+      "new": "203240f10649813020614996e8662933ba61fa15",
+      "edits": [
+        [
+          409,
+          410,
+          "{const vrModule=()=>import('./vr-view-compare-1297.js?v=compare-1297');\n"
+        ]
+      ]
+    },
+    {
+      "src": "vr-view-compare-1296.js",
+      "dst": "vr-view-compare-1297.js",
+      "old": "dc5f0309f2af864ace0140735e695875d3819b38",
+      "new": "826acdb9620d14aa922c69b931c0357dfbadfd10",
+      "edits": [
+        [
+          708,
+          708,
+          "\n#if defined(VRL_CAP_CHILD_LOOK) && defined(VRL_SEGCUT) && defined(VRL_NOHIDE) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE)\n// One nearest R/G fetch at the unchanged slice point. Use original R\n// for CT range; the separately resolved R/G still controls visible\n// colour and material, including the original parent fallback.\nvec4 sliceFillExactRGMemo(vec3 p,vec3 rd,vec3 ro,int s,float hu){\n ivec2 ids=childIdsAt(texCoord(p));int r=ids.x,k=r;\n vec4 rc=r>0?texelFetch(childLut,ivec2(r,0),0):vec4(0.0);\n vec4 e=r>0?texelFetch(childLut,ivec2(r,1),0):vec4(0.0);\n bool shownR=((int(rc.a+0.5)>>s)&1)==1;\n vec4 lc=rc;\n if(r>0&&!shownR&&((int(e.a+0.5)>>s)&1)==1){\n  k=ids.y==r?0:ids.y;\n  lc=k>0?texelFetch(childLut,ivec2(k,0),0):vec4(0.0);\n }\n bool child=k>0&&((int(lc.a+0.5)>>s)&1)==1;\n float lum=1.0;\n if(!shownR)lum=ctLumHU(hu,s);\n else if(!(ctShade<0.5||diag==3||((int(e.b+0.5)>>s)&1)==1)){\n  float t=clamp((hu-e.x)/max(e.y-e.x,1e-3),0.0,1.0);\n  float g=1.0/max(ctShadeBright,0.1),l=pow(mix(CT_SHADE_MIN,1.0,t),g);\n  if(ctShadeContrast==1.0)lum=l;\n  else{float p0=0.5*(pow(CT_SHADE_MIN,g)+1.0);lum=clamp(p0+(l-p0)*ctShadeContrast,0.05,1.0);}\n }\n vec3 col=capRegionColor(p,child?lc.rgb:segC[s].rgb,s)*lum;\n if(child){vec4 row=texelFetch(childLut,ivec2(k,2),0);segAC[s].z=row.w;segMC[s]=vec4(row.xyz,0.0);}\n else{segAC[s].z=uSegA(s).z;segMC[s]=uSegM(s);}\n vec4 m=segM[s];\n if(!(m.w<0.5||m.w>3.5)){\n  int bi=0;float bd=1e30;\n  for(int i=0;i<SECTION_PLANES;i++){if(i>=planeCount)break;float dd=abs(dot(cutPlanes[i].xyz,p)-cutPlanes[i].w);if(dd<bd){bd=dd;bi=i;}}\n  col=vrlRealCut(col,cutPlanes[bi].xyz,-rd,vLightOff,vrlDepth01(dot(p-ro,rd),ro,halfExt));\n }\n return vec4(col,ctShade>0.5?SEG_ALPHA:sliceTint);\n}\n#endif\n"
+        ],
+        [
+          714,
+          714,
+          "#if defined(VRL_CAP_CHILD_LOOK) && defined(VRL_SEGCUT) && defined(VRL_NOHIDE) && defined(VRL_NO_GENERAL) && defined(VRL_OPAQUE)\n if(sliceSegOnly>0.5){int si=(ctShade>0.5||sliceTint>0.0)?childVis(p,CHILD_REG_VIS(p,SLICE_RAW_SLOT)):-1;\n  if(si<0)return vec4(0.0);return sliceFillExactRGMemo(p,rd,ro,si,hu);}\n#else\n"
+        ],
+        [
+          715,
+          715,
+          "#endif\n"
+        ],
+        [
+          2101,
+          2101,
+          "#ifdef VRL_EXACT_CHILD_CELL\n    if(!localEmpty)childIds=childIdsOnMarch(t,tcO+tcD*t);\n#else\n"
+        ],
+        [
+          2102,
+          2102,
+          "#endif\n"
+        ],
+        [
+          2574,
+          2574,
+          "#ifdef VRL_EXACT_CHILD_CELL\n    if(!localEmpty)childIds=childIdsOnMarch(t,tcO+tcD*t);\n#else\n"
+        ],
+        [
+          2575,
+          2575,
+          "#endif\n"
+        ],
+        [
+          2581,
+          2581,
+          "#ifdef VRL_EXACT_CHILD_CELL\n    childIds=childIdsOnMarch(t,tcO+tcD*t);\n#else\n"
+        ],
+        [
+          2582,
+          2582,
+          "#endif\n"
+        ]
+      ]
+    }
+  ],
+  "changedFactoryKeys": [
+    "highp/C/section-hidefree/combined",
+    "highp/C/section-hidefree/combined4",
+    "highp/RC/section-hidefree/combined",
+    "highp/RC/section-hidefree/combined4",
+    "mediump/C/section-hidefree/combined",
+    "mediump/C/section-hidefree/combined4",
+    "mediump/RC/section-hidefree/combined",
+    "mediump/RC/section-hidefree/combined4"
+  ]
+}

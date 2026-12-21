@@ -1,0 +1,114 @@
+{
+ "sources": [
+  {
+   "src": "vr-view-compare-1263.js",
+   "dst": "vr-view-compare-1264.js",
+   "old": "5f507abc97a81a8efd0d0027111c818afa7b4355",
+   "new": "b75f8813ee83282f981b2eba95f928e964bc8cec",
+   "edits": [
+    [
+     47,
+     48,
+     "import { createSwapGuard, runDataSwap, createUploadQueue, createSettleGate, createFrameGapMonitor, swapPlan, SWAP_STAGES, SETTLE_TIMEOUT_MS, LOAD_TIMEOUT_MS, CACHE_READ_TIMEOUT_MS, VR_STORE_FLUSH_MS, saveShouldWait, withTimeout } from './vr-data-switch-compare-1264.js?v=compare-1264'; // switching the data inside a running session\n"
+    ],
+    [
+     3307,
+     3307,
+     "  },\n  nearRate(hz){\n   if(!Number.isFinite(hz)||hz<=0||count!==samples.length)return false;\n   const period=1000/hz;\n   for(const dt of samples)if(dt<period*0.73||dt>period*1.18)return false;\n   return true;\n"
+    ],
+    [
+     8285,
+     8286,
+     "  // Cap each quiet frame to a quarter MiB; a 256-wide R8 layer is 64 KiB.\n  // The cadence/input checks and publish-on-completion barrier stay in place.\n  const sectionUploadQueue=createUploadQueue({bytesPerTick:256<<10,budgetMs:1,copy:(j,z0,z1)=>{\n"
+    ],
+    [
+     8296,
+     8299,
+     "   let nh=vk!=='full'&&!body&&!!hideFreeOf(msets.get(setKey),material.uniforms,vk,true);\n   let k=sectionWarmKey(setKey,nh,!!body);\n   const liveTarget=sectionDirectTarget(renderer)&&!gl.isContextLost();\n   let warm=liveTarget&&scWarm.get(k+'|'+vk)?.();\n   if(!warm&&liveTarget&&nh&&!capture){\n    // Hide-free is optional: the linked dynamic-hide program is exact\n    // with both hide flags zero. Never park a cut just because the\n    // optional program has not linked, and never link it here.\n    const fallback=sectionWarmKey(setKey,false,!!body);\n    if(scWarm.get(fallback+'|'+vk)?.()){nh=false;k=fallback;warm=true}\n   }\n"
+    ],
+    [
+     8600,
+     8601,
+     "   // A stable cadence can still be a consistently missed frame (e.g. 36\n   // delivered callbacks on a 72 Hz session). Batch only near XR's rate.\n   sectionUploadQueue.tick(sectionCadence.nearRate(session.frameRate)?256<<10:1);\n"
+    ],
+    [
+     8698,
+     8699,
+     "      const resident=!!(scS.tex&&scS.texKey===key);\n"
+    ],
+    [
+     8701,
+     8702,
+     "       if(resident){\n"
+    ],
+    [
+     8705,
+     8706,
+     "        if(prior?.field===superseded&&superseded!==scS.tex)disposeSegCutSkip();\n        else if(prior?.workerJob){prior.workerJob=null;prior.workerTried=false}\n"
+    ],
+    [
+     8717,
+     8718,
+     "      const retryDue=!resident&&canRetry&&performance.now()>=scS.upRetryAt,retrying=scS.upRetryKey===key&&scS.mgr.state!=='error';\n"
+    ],
+    [
+     8726,
+     8727,
+     "      const r=resident||(retrying&&!retryQuiet)||(scS.mgr.state==='feeding'&&!segCutRetryIdle(t))?null:scS.mgr.tick();\n      if(resident&&scS.mgr.state==='ready')scS.mgr.tick(); // discard the result of a superseded mask\n"
+    ],
+    [
+     8734,
+     8735,
+     "       if(pendingField.source===scS.src&&pendingField.key===key&&scS.want===key&&!resident)\n"
+    ],
+    [
+     8749,
+     8751,
+     "      if((st==='error'||scS.upFailKey===key&&!canRetry)&&!resident)fieldStatus=ja?'使えません（場の作成に失敗）':'failed to build the field';\n      else if(scS.upFailKey===key&&!resident)fieldStatus=ja?'準備中：操作が落ち着いたら再試行します':'preparing: will retry when idle';\n"
+    ],
+    [
+     8753,
+     8753,
+     "      // Keep the completed field for exactly the slots this frame draws.\n      if(scS.tex&&scS.texKey===scS.gen+'|'+(vis&~(1<<slot)&15))fieldSlot=slot;\n"
+    ],
+    [
+     8790,
+     8791,
+     "     if(fieldSlot>=0&&scS.texKey===scS.want&&!kids&&skip?.texture&&skip.field===scS.tex&&u.clsTex.value===t.combo&&(settings.skipDiag|0)!==0&&(vis&~(skip.mask|(1<<slot)))===0&&(skip.uploaded||!cellInputBusy())){\n"
+    ],
+    [
+     8792,
+     8793,
+     "     }else if(kids&&scS.texKey===scS.want&&skip?.cells&&fieldSlot>=0&&setKey==='C'&&(vk==='combined'||vk==='combined4')&&\n"
+    ]
+   ]
+  },
+  {
+   "src": "vr-data-switch.js",
+   "dst": "vr-data-switch-compare-1264.js",
+   "old": "d0b7b61bb475e03009b06508923ebcad6d4c23a4",
+   "new": "4fb25de4f5527e88fcd719eeae8b6019d9ab24ae",
+   "edits": [
+    [
+     90,
+     91,
+     "    tick(byteLimit = Infinity) {\n"
+    ],
+    [
+     95,
+     96,
+     "        const j = jobs[0], per = Math.max(1, j.bytesPerSlice | 0), left = Math.max(per, Math.min(bytesPerTick, byteLimit) - bytes), z0 = j.next, z1 = Math.min(j.depth, z0 + Math.max(1, Math.floor(left / per)));\n"
+    ],
+    [
+     102,
+     103,
+     "        if (bytes >= Math.min(bytesPerTick, byteLimit) || now() - t0 >= budgetMs) break;\n"
+    ]
+   ]
+  }
+ ],
+ "oldApp": "bda54beca5f1ae3e74f0b8ff71795a512e5c40d5",
+ "app": "6d7b814936db9feb9c2be0290aab71e61db3a66d",
+ "oldHtml": "5705fc790840dab5103a24814ac82671cb8c00a3",
+ "html": "47fdecd06c3c2bbcf1d5ff0cd80e36b8c9b3c263"
+}
