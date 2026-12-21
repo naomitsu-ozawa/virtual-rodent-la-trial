@@ -25,8 +25,14 @@ describe('build 888: the slices of the dedicated-section programs are composited
       expect(m.slice(hit)).toContain('while(HAS_SLICE&&acc.a<=ACC_STOP){');
     }
   });
-  it('the one-pass slice (lateSlice) only where its written-out test and tint are those of segSliceShown + sliceColorC (child segments, no VRL_PART / VRL_REGIONS), and only outside segment-only mode', () => {
-    expect(mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE']))).toContain('if(sliceSegOnly<=0.5){for(int i=0;i<lateN;i++){VRL_MP vec4 sc=lateSlice(');
+  it('the one-pass slice (lateSlice) only where its written-out test and tint are those of segSliceShown + sliceColorC (child segments, no VRL_PART / VRL_REGIONS), in both modes (build 891)', () => {
+    const fast = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE']));
+    expect(fast).toContain('for(int i=0;i<lateN;i++){VRL_MP vec4 sc=lateSlice(');
+    // build 891: no second copy of the composite (segSliceColor) beside it: lateSlice has the segment-only colour of sliceColorC (its test is the shown test above it)
+    expect(fast).not.toContain('segSliceColor(lateT[i]');
+    const full = program(['VRL_NO_GENERAL', 'VRL_OPAQUE']), late = full.slice(full.indexOf('vec4 lateSlice('), full.indexOf('void main(){', full.indexOf('vec4 lateSlice(')));
+    const segOnly = full.slice(full.indexOf('vec4 sliceColorC(')).match(/if\(sliceSegOnly>0\.5\)\{int si=\(ctShade>0\.5\|\|sliceTint>0\.0\)\?childVis\(p,CHILD_REG_VIS\(p,segmentIndexAt\(texCoord\(p\)\)\)\):-1;([^\n]*)\n/)[1];
+    expect(late).toContain('if(sliceSegOnly>0.5){int si=(ctShade>0.5||sliceTint>0.0)?childVis(p,ci):-1;' + segOnly.replace('sliceLook(p,sr.rgb,si,rd,ro)', 'sliceLook(p,sr.rgb,si,dir,o)'));
     for (const extra of [['VRL_PART'], ['VRL_REGIONS']]) expect(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...extra])).not.toContain('lateSlice(');
     expect(preprocess(tpl, new Set(['VRL_SEGCUT', 'VRL_SEGCUT_LIMIT 1', 'SECTION_PLANES 1', 'VRL_NO_GENERAL', 'VRL_OPAQUE']))).not.toContain('lateSlice('); // no child segments
     // segment-only mode keeps the hit's own look: segSliceColor's childLook (the slot at the slice) is undone for the hit's slot
