@@ -109,3 +109,34 @@ describe('combineClassificationDistance with four stored channels', () => {
   expect(fourthChannelBytes({C:2,chan:[0,1,-1,-1],data:new Uint8Array(4)})).toBeNull();
  });
 });
+
+// the passes were rewritten for speed (32-bit words, capped entries left out of the envelope, the z pass on a turned copy). The bytes are checked against the definition: seeds = voxels with a 26-neighbour of the
+// other class, byte = min(255, floor(distance to the nearest seed)).
+import { morph3 } from '../../docs/distance-field.js';
+describe('distance bytes against the definition, any grid size', () => {
+  let seed = 29; const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const at = ([w, h], x, y, z) => (z * h + y) * w + x;
+  const near = (src, dims, x, y, z, op) => {
+    const [w, h, d] = dims; let r = src[at(dims, x, y, z)];
+    for (let k = Math.max(0, z - 1); k <= Math.min(d - 1, z + 1); k++) for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) { const v = src[at(dims, i, j, k)]; r = op ? r | v : r & v; }
+    return r;
+  };
+  const DIMS = [[1, 1, 1], [4, 1, 1], [8, 9, 7], [7, 9, 8], [4, 3, 15], [13, 1, 6], [300, 2, 2], [2, 2, 300], [4, 290, 1]]; // rows of whole words and not, longer than 255
+  for (const dims of DIMS) it(`${dims.join(' x ')}`, () => {
+    const [w, h, d] = dims, n = w * h * d;
+    for (const p of [0, 0.01, 0.4, 1]) {
+      const a = Uint8Array.from({ length: n }, () => rnd() < p ? 1 : 0), max = new Uint8Array(n), min = new Uint8Array(n), off = new Uint8Array(n + 1).subarray(1);
+      morph3(a, max, dims, 1); morph3(a, min, dims, 0); morph3(a, off, dims, 1);
+      expect([...off]).toEqual([...max]); // a view that does not start on a word takes the byte path: the same bytes
+      const seeds = [];
+      for (let z = 0; z < d; z++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = at(dims, x, y, z), hi = near(a, dims, x, y, z, 1), lo = near(a, dims, x, y, z, 0);
+        if (max[i] !== hi || min[i] !== lo) throw Error(`morph3 at ${x},${y},${z}`);
+        if (hi && !lo) seeds.push([x, y, z]);
+      }
+      const want = new Uint8Array(n).fill(255);
+      for (let z = 0; z < d; z++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let b = 65025; for (const s of seeds) b = Math.min(b, (s[0] - x) ** 2 + (s[1] - y) ** 2 + (s[2] - z) ** 2); want[at(dims, x, y, z)] = Math.floor(Math.sqrt(b)); }
+      for (const T of [Int32Array, Uint16Array]) expect([...euclideanDistanceBytes(a, dims, { D: new T(n) })]).toEqual([...want]);
+    }
+  });
+});

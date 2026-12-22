@@ -1,10 +1,10 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { sourceVolume, volume, sceneState, residentMprEpoch, setResidentMprReadbackDisabled, residentMprReadbackDisabled, setSourceOrthogonalPlaneCacheBytes, sourceOrthogonalPlaneCacheBytes } from './state.js?v=20261222-build901';
-import { state } from './ui-shell.js?v=20261222-build901';
-import { sourceFilterStages } from './source-filters.js?v=20261222-build901';
-import { frameYield, isTabletRuntime } from './utils.js?v=20261222-build901';
-import { readSourceRows, readSourceColumn } from './volume-io.js?v=20261222-build901';
+import { sourceVolume, volume, sceneState, residentMprEpoch, setResidentMprReadbackDisabled, residentMprReadbackDisabled, setSourceOrthogonalPlaneCacheBytes, sourceOrthogonalPlaneCacheBytes } from './state.js?v=20261222-build902';
+import { state } from './ui-shell.js?v=20261222-build902';
+import { sourceFilterStages } from './source-filters.js?v=20261222-build902';
+import { frameYield, isTabletRuntime } from './utils.js?v=20261222-build902';
+import { readSourceRows, readSourceColumn } from './volume-io.js?v=20261222-build902';
 export const residentMprJobs={axial:{running:false,current:null,pending:null},coronal:{running:false,current:null,pending:null},sagittal:{running:false,current:null,pending:null}};
 export function residentGpuMprAvailable(v=sourceVolume||volume){
  const mv=sceneState?.medicalVolume;return !!(!residentMprReadbackDisabled&&mv?.hasResident?.(v));

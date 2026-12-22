@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from '../../docs/vendor/three@0.186.0/build/three.module.js';
 import { shaderTemplate, preprocess } from '../helpers/glsl-preprocess.js';
 
-// Build 891: the VRL_SEGCUT programs draw the body while a part is out (the cut baked into clsTex), so they compile VRL_BAKE_CUT (bakeField) too, and the slot selectors of the march
+// the VRL_SEGCUT programs draw the body while a part is out (the cut baked into clsTex), so they compile VRL_BAKE_CUT (bakeField) too, and the slot selectors of the march
 // are uniforms set by the host (selU / offU). The Quest's fragment programs have 16 texture units: every program the app makes must stay within them.
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
 const tpl = shaderTemplate(src);
@@ -24,7 +24,7 @@ const COPIES = {
   ...Object.fromEntries([1, 2, 3, 4].flatMap(n => [[`limit${n}`, ['VRL_SEGCUT', `VRL_SEGCUT_LIMIT ${n}`, `SECTION_PLANES ${n}`]], [`limit${n}Multi`, ['VRL_SEGCUT', `VRL_SEGCUT_LIMIT ${n}`, `SECTION_PLANES ${n}`, 'VRL_SEGCUT_MULTI']], [`limit${n}Shared`, ['VRL_SEGCUT', `VRL_SEGCUT_LIMIT ${n}`, `SECTION_PLANES ${n}`, 'VRL_SHARED_INTERVAL']]])),
 };
 
-describe('build 891: the sampler budget and the dedicated sections while a part is out', () => {
+describe('the sampler budget and the dedicated sections while a part is out', () => {
   it('every program the app makes names at most 16 samplers (the texture units of a Quest fragment program)', () => {
     let worst = 0, checked = 0;
     for (const set of Object.values(SETS)) for (const four of [false, true]) for (const v of Object.values(VARIANTS)) for (const c of Object.values(COPIES)) {
@@ -49,12 +49,12 @@ describe('build 891: the sampler budget and the dedicated sections while a part 
     expect(src).toContain('if(parts.length&&partBodySet(variantKey()))why=1;');
     expect(src).not.toContain('if(parts.length)why=1;');
     // while the cut is baked the body's set is the ordinary one (partBodySet null), which segCutSet replaces by its VRL_SEGCUT copy
-    // build 899: nor while the bake can still come (the targets are hidden by their voxels, the hidden state is loose); a bake that cannot be made: the VRL_PART body
+    // nor while the bake can still come (the targets are hidden by their voxels, the hidden state is loose); a bake that cannot be made: the VRL_PART body
     expect(src).toContain('partBodySet=vk=>partRes?.bakeBound||partCutHeld()?null:partBodySetRaw(vk);');
     expect(src).toContain('const partCutHeld=()=>!!(parts.length&&planes.some(p=>p.target&&p.cut)&&partBakeCan());');
     expect(src).toContain('if(!r.bakeBound&&partCutHeld())return true;');
     expect(src).toContain('scEnsure(vk,true,drawLimit,drawMulti,true)');
-    // build 900: without a parallel compile (Quest) the page links the hidden-capable copies before the session
+    // without a parallel compile (Quest) the page links the hidden-capable copies before the session
     expect(src).toContain('for(const hides of nh?[false,true]:[false])for(const limit of hides?[0,1,2]:[0,1,2,3,4])');
     expect(src).toContain("warmSec.keys.add(segCutProgramKey(own,nhx,limit,shared,multi)+'|'+vk);");
   });

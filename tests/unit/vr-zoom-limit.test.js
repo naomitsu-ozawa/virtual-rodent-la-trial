@@ -1,4 +1,4 @@
-// Build 887: the display-size cap (idea from the Dot PR 60 previews 1250+). Mouse abdomen 512 x 0.118 mm x 3 = 181 mm is the
+// the display-size cap (idea from the Dot PR 60 previews 1250+). Mouse abdomen 512 x 0.118 mm x 3 = 181 mm is the
 // shared normal cap; longer data stays at real size; 0.30 m is the absolute cap. The cap goes through every scale path in vr-view.js.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -31,7 +31,7 @@ describe('vr-view.js: the shared cap', () => {
     for (const mm of [182, 245, 300]) expect(normalZoomM(mm)).toBeCloseTo(mm / 1000, 12);
     expect(normalZoomM(570)).toBeCloseTo(0.30, 12);
   });
-  it('build 901: the cap holds while a section has a target; without one 30 cm', () => {
+  it('the cap holds while a section has a target; without one 30 cm', () => {
     const line = src.split('\n').find(l => l.startsWith(' const zoomLimit='));
     const limit = planes => new Function('planes', 'realLongMm', `${policy}\n${line}\nreturn zoomLimit;`)(planes, () => 60.416)();
     expect(limit([])).toBeCloseTo(0.30, 12);

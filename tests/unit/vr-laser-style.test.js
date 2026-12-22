@@ -100,7 +100,7 @@ describe('surface / section cursor takes the pointing hand\'s laser colour', () 
   });
 });
 
-describe('section frame emphasis (build 892): the frame reads thicker in its own colour while pointed at or held (no white, no laser colour)', () => {
+describe('section frame emphasis: the frame reads thicker in its own colour while pointed at or held (no white, no laser colour)', () => {
   const block = grab(/if\(section\.on\)\{const glowBy=new Set\(\);[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n/);
   it('the band is narrow (h +- 0.75 mm) and made in the plane\'s own colour; nothing sets another colour on it', () => {
     expect(src).toContain('const go=h+0.00075,gi=h-0.00075,');

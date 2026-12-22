@@ -10,7 +10,7 @@ const text = (limit, extra = []) => preprocess(tpl, new Set([...base, 'VRL_SEGCU
 
 describe('fixed-count section programs with child segments', () => {
   it('the host keeps every set on the fixed-count programs (any target kind), never shares the interval with children, and splits the field per slot with children too', () => {
-    const line = src.split('\n').find(l => l.includes('segCut.limit=count<=4&&ded.length>0?count:0;')); // build 890: an ordinary section among the entries too
+    const line = src.split('\n').find(l => l.includes('segCut.limit=count<=4&&ded.length>0?count:0;')); // an ordinary section among the entries too
     expect(line).toBeTruthy();
     expect(line).not.toContain("includes('C')"); expect(line).not.toContain("'preset'");
     expect(src).toContain("segCut.shared=segCut.limit>1&&slot>=0&&!setKey.includes('C')&&sharedSectionInterval(");
@@ -45,14 +45,14 @@ describe('fixed-count section programs with child segments', () => {
   });
   it('with child segments the limit N text equals the general text except the two plane-count lines (2..4 planes: the ray end past every cut slot, which a slot with children never takes) and the cap pre-test', () => {
     const gen = extra => preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', ...extra]));
-    // build 888: the fixed-count programs composite their slices after the march (VRL_SLICE_LATE, tests/unit/vr-slice-late.test.js); the rest of their text is compared here
+    // the fixed-count programs composite their slices after the march (VRL_SLICE_LATE, tests/unit/vr-slice-late.test.js); the rest of their text is compared here
     const lim = (n, extra) => preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', 'VRL_SEGCUT_LIMIT ' + n, 'SECTION_PLANES ' + n, 'VRL_NO_SLICE_LATE', ...extra]));
     const strip = t => t.split('\n').filter(l => !/^#define SECTION_PLANES (\d+|VRL_SEGCUT_LIMIT)$/.test(l) && l !== 'const int planeCount=SECTION_PLANES;' && l !== 'uniform int planeCount;');
     const endBlock = l => {
       const i = l.findIndex(x => x.includes('{float te=-1e30;bool allCut=true;'));
       if (i < 0) return { l, found: false };
       const block = l.slice(i, i + 4);
-      expect(block[1]).toBe('for(int i=0;i<SECTION_PLANES;i++)if(segPlane[i]==0)allCut=false;'); // build 890: not with an ordinary plane in the program
+      expect(block[1]).toBe('for(int i=0;i<SECTION_PLANES;i++)if(segPlane[i]==0)allCut=false;'); // not with an ordinary plane in the program
       expect(block[2]).toContain('((segCutKids>>s)&1)==1)allCut=false');
       return { l: [...l.slice(0, i), ...l.slice(i + 4)], found: true };
     };

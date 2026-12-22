@@ -11,19 +11,22 @@
 // 3 x 3 x 3 maximum (op 1: dilate) or minimum (op 0: erode) of a 0 / 1 byte volume, as three separable 3-tap passes (the grid edge replicated); dst may not be src.
 // Self-contained (no outer names): it is also part of the workers' sources.
 export function morph3(src,dst,dims,op){
- const [w,h,d]=dims,wh=w*h;
- // x axis
- for(let z=0;z<d;z++)for(let y=0;y<h;y++){const r=z*wh+y*w;for(let x=0;x<w;x++){let v=src[r+x];const l=x>0?src[r+x-1]:v,rr=x<w-1?src[r+x+1]:v;dst[r+x]=op?(v|l|rr):(v&l&rr)}}
- // y axis (in place on dst via a row buffer)
- const rowBuf=new Uint8Array(w);
- for(let z=0;z<d;z++){const layer=z*wh;let prev=null;for(let y=0;y<h;y++){const r=layer+y*w;rowBuf.set(dst.subarray(r,r+w));const nxt=y<h-1?r+w:r;
-  for(let x=0;x<w;x++){const v=rowBuf[x],up=y>0?prev[x]:v,dn=dst[nxt+x];dst[r+x]=op?(v|up|dn):(v&up&dn)}
-  prev=prev||new Uint8Array(w);prev.set(rowBuf)}}
- // z axis
- const layBuf=new Uint8Array(wh);let prevL=null;
- for(let z=0;z<d;z++){const r=z*wh;layBuf.set(dst.subarray(r,r+wh));const nxt=z<d-1?r+wh:r;
-  for(let i=0;i<wh;i++){const v=layBuf[i],up=z>0?prevL[i]:v,dn=dst[nxt+i];dst[r+i]=op?(v|up|dn):(v&up&dn)}
-  prevL=prevL||new Uint8Array(wh);prevL.set(layBuf)}
+ const [w,h,d]=dims,n=w*h*d;
+ // rows of whole 32-bit words: four voxels at a time (bytewise | and & do not carry between bytes, so the bytes are the same); otherwise byte by byte
+ const wide=w%4===0&&src.byteOffset%4===0&&dst.byteOffset%4===0;
+ const A=wide?new Uint32Array(src.buffer,src.byteOffset,n>>2):src,B=wide?new Uint32Array(dst.buffer,dst.byteOffset,n>>2):dst,W=wide?w>>2:w,wh=W*h,N=wh*d;
+ // x axis (words: little endian, the voxel to the left is the byte below)
+ if(wide)for(let r=0;r<N;r+=W){let v=A[r],l=v<<24;
+  for(let x=0;x<W;x++){const nx=x<W-1?A[r+x+1]:v>>>24,a=v<<8|l>>>24,b=v>>>8|nx<<24;B[r+x]=op?(v|a|b):(v&a&b);l=v;v=nx}}
+ else for(let r=0;r<N;r+=W)for(let x=0;x<W;x++){const v=A[r+x],l=x>0?A[r+x-1]:v,rr=x<W-1?A[r+x+1]:v;B[r+x]=op?(v|l|rr):(v&l&rr)}
+ // y and z axes (in place on dst: prev = the line before as it was, cur = this one)
+ const T=wide?Uint32Array:Uint8Array;
+ const pass=(base,count,len)=>{let prev=new T(len),cur=new T(len);
+  for(let k=0;k<count;k++){const r=base+k*len,nxt=k<count-1?r+len:r;cur.set(B.subarray(r,r+len));if(k===0)prev.set(cur);
+   if(op)for(let i=0;i<len;i++)B[r+i]=cur[i]|prev[i]|B[nxt+i];else for(let i=0;i<len;i++)B[r+i]=cur[i]&prev[i]&B[nxt+i];
+   const t=prev;prev=cur;cur=t}};
+ for(let z=0;z<d;z++)pass(z*wh,h,W);
+ pass(0,d,wh);
 }
 // inside: Uint8Array (non-zero = inside), dims [w,h,d]; returns Uint8Array
 // scratch: optional {D:Int32Array(n), a, b, dil: Uint8Array(n)} reused across channels. D may be a Uint16Array(n) (half the memory): the squared distances are then capped at 65535 instead of 65536, which
@@ -41,30 +44,46 @@ export function euclideanDistanceBytes(inside,dims,scratch=null){
  // squared distances, capped at CAP2 (> 255^2: such a voxel is 255 anyway; capping before a pass changes only values that would be capped after it)
  const CAP2=D.BYTES_PER_ELEMENT===2?65535:65536;
  for(let i=0;i<n;i++)D[i]=(dil[i]&&!b[i])?0:CAP2;
- // pass 1 (x): the squared distance to the nearest seed of the row, a forward and a backward sweep
- for(let z=0;z<d;z++)for(let y=0;y<h;y++){const r=z*wh+y*w;let last=-1;
-  for(let x=0;x<w;x++){if(D[r+x]===0)last=x;else if(last>=0){const q=x-last,s=q*q;if(s<D[r+x])D[r+x]=s}}
-  last=-1;
-  for(let x=w-1;x>=0;x--){if(D[r+x]===0)last=x;else if(last>=0){const q=last-x,s=q*q;if(s<D[r+x])D[r+x]=s}}}
- // passes 2 and 3 (y, z): per line the lower envelope of the parabolas (Felzenszwalb & Huttenlocher), all in integers apart from the intersection
+ // Passes 2 and 3: per line the lower envelope of the parabolas (Felzenszwalb & Huttenlocher), all in integers apart from the intersection. A capped entry makes no parabola: it could only give values >= CAP2, which are
+ // capped anyway. Only the entries lo..hi can be below CAP2.
  const m=Math.max(h,d),f=new Int32Array(m),v=new Int32Array(m),zs=new Float64Array(m+1);
- const line=(len,base,stride)=>{
-  let any=false;
-  for(let q=0;q<len;q++){const x=D[base+q*stride];f[q]=x;if(x<CAP2)any=true}
-  if(!any)return; // no seed in the line: stays capped
-  let k=0;v[0]=0;zs[0]=-1e30;zs[1]=1e30;
-  for(let q=1;q<len;q++){
-   const fq=f[q]+q*q;let s;
+ const line=(A,base,stride,len,lo,hi)=>{
+  let k=-1;
+  for(let q=lo,j=base+lo*stride;q<=hi;q++,j+=stride){
+   const x=A[j];if(x>=CAP2)continue;
+   f[q]=x;
+   if(k<0){k=0;v[0]=q;zs[0]=-1e30;zs[1]=1e30;continue}
+   const fq=x+q*q;let s;
    for(;;){const p=v[k];s=(fq-(f[p]+p*p))/(2*(q-p));if(s<=zs[k])k--;else break}
    k++;v[k]=q;zs[k]=s;zs[k+1]=1e30;
   }
+  if(k<0)return; // no seed in the line: stays capped
   k=0;
-  for(let q=0;q<len;q++){while(zs[k+1]<q)k++;const p=v[k],e=q-p,g=e*e+f[p];D[base+q*stride]=g<CAP2?g:CAP2}
+  for(let q=0,j=base;q<len;q++,j+=stride){while(zs[k+1]<q)k++;const p=v[k],e=q-p,g=e*e+f[p];A[j]=g<CAP2?g:CAP2}
  };
- for(let z=0;z<d;z++)for(let x=0;x<w;x++)line(h,z*wh+x,w);
- for(let y=0;y<h;y++)for(let x=0;x<w;x++)line(d,y*w+x,wh);
+ let z0=d,z1=-1; // the layers that hold a seed
+ for(let z=0;z<d;z++){
+  // pass 1 (x): the squared distance to the nearest seed of the row, a forward and a backward sweep; a row without a seed stays capped
+  let y0=h,y1=-1;
+  for(let y=0;y<h;y++){const r=z*wh+y*w;let last=-1;
+   for(let x=0;x<w;x++){if(D[r+x]===0)last=x;else if(last>=0){const q=x-last,s=q*q;if(s<D[r+x])D[r+x]=s}}
+   if(last<0)continue;
+   if(y0===h)y0=y;y1=y;last=-1;
+   for(let x=w-1;x>=0;x--){if(D[r+x]===0)last=x;else if(last>=0){const q=last-x,s=q*q;if(s<D[r+x])D[r+x]=s}}}
+  if(y1<0)continue;
+  if(z0===d)z0=z;z1=z;
+  for(let x=0;x<w;x++)line(D,z*wh+x,w,h,y0,y1); // pass 2 (y)
+ }
  const out=new Uint8Array(n);
- for(let i=0;i<n;i++){const t=Math.floor(Math.sqrt(D[i]));out[i]=t>255?255:t}
+ if(z1<0)return out.fill(255);
+ // pass 3 (z), one y at a time on a turned copy (z runs along the memory: far fewer cache misses than steps of a whole layer), and the byte: floor(sqrt)
+ const root=new Uint8Array(CAP2+1),turn=new Int32Array(w*d);
+ for(let r=0,q=0;q<=CAP2;q++){while((r+1)*(r+1)<=q)r++;root[q]=r>255?255:r}
+ for(let y=0;y<h;y++){
+  for(let z=0;z<d;z++)for(let x=0,j=z*wh+y*w,t=z;x<w;x++,j++,t+=d)turn[t]=D[j];
+  for(let x=0;x<w;x++)line(turn,x*d,1,d,z0,z1);
+  for(let z=0;z<d;z++)for(let x=0,j=z*wh+y*w,t=z;x<w;x++,j++,t+=d)out[j]=root[turn[t]];
+ }
  return out;
 }
 // cls: {data, C, chan} as built by the VR view (bytes per channel, >= 128

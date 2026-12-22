@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { shaderTemplate, preprocess } from '../helpers/glsl-preprocess.js';
 
-// Build 888 (perf): in the dedicated-section programs ('combined': VRL_OPAQUE + VRL_NO_GENERAL, with the section events) the march only records where each slice lies and the
+// in the dedicated-section programs ('combined': VRL_OPAQUE + VRL_NO_GENERAL, with the section events) the march only records where each slice lies and the
 // accumulation there; the slices are composited after the march, before the hit it stopped at is shaded (VRL_SLICE_LATE in vr-view.js). On Quest 3 (mouse head with structures,
 // one soft-tissue plane) the slice test inside the march cost a frame 31 ms against 9.6 ms after.
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
@@ -12,7 +12,7 @@ const mainOf = t => t.slice(t.indexOf('void main(){'));
 const RECORD = 'if(lateN<SECTION_PLANES){lateT[lateN]=sliceAt;lateAcc[lateN]=acc;lateN++;}';
 const IN_LOOP = 'VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);';
 
-describe('build 888: the slices of the dedicated-section programs are composited after the march', () => {
+describe('the slices of the dedicated-section programs are composited after the march', () => {
   it('in a combined program the march only records the slices; no slice test or colour runs before the composite, which comes before the hit is shaded', () => {
     for (const limit of [1, 2, 4]) for (const part of [false, true]) {
       const m = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...(part ? ['VRL_PART'] : [])], limit));
@@ -25,10 +25,10 @@ describe('build 888: the slices of the dedicated-section programs are composited
       expect(m.slice(hit)).toContain('while(HAS_SLICE&&acc.a<=ACC_STOP){');
     }
   });
-  it('the one-pass slice (lateSlice) only where its written-out test and tint are those of segSliceShown + sliceColorC (child segments, no VRL_PART / VRL_REGIONS), in both modes (build 891)', () => {
+  it('the one-pass slice (lateSlice) only where its written-out test and tint are those of segSliceShown + sliceColorC (child segments, no VRL_PART / VRL_REGIONS), in both modes', () => {
     const fast = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE']));
     expect(fast).toContain('for(int i=0;i<lateN;i++){VRL_MP vec4 sc=lateSlice(');
-    // build 891: no second copy of the composite (segSliceColor) beside it: lateSlice has the segment-only colour of sliceColorC (its test is the shown test above it)
+    // no second copy of the composite (segSliceColor) beside it: lateSlice has the segment-only colour of sliceColorC (its test is the shown test above it)
     expect(fast).not.toContain('segSliceColor(lateT[i]');
     const full = program(['VRL_NO_GENERAL', 'VRL_OPAQUE']), late = full.slice(full.indexOf('vec4 lateSlice('), full.indexOf('void main(){', full.indexOf('vec4 lateSlice(')));
     const segOnly = full.slice(full.indexOf('vec4 sliceColorC(')).match(/if\(sliceSegOnly>0\.5\)\{int si=\(ctShade>0\.5\|\|sliceTint>0\.0\)\?childVis\(p,CHILD_REG_VIS\(p,segmentIndexAt\(texCoord\(p\)\)\)\):-1;([^\n]*)\n/)[1];
@@ -66,7 +66,7 @@ describe('build 888: the slices of the dedicated-section programs are composited
       // in the march (the previous shader)
       let ref = [0, 0, 0, 0];
       for (const e of events) ref = add(ref, e.rgb, (1 - ref[3]) * (e.slice ? sliceOpacity * e.a : e.a));
-      // after the march (build 888): the volume without the slices, the accumulation recorded at each slice; the opaque hit after the composite
+      // after the march: the volume without the slices, the accumulation recorded at each slice; the opaque hit after the composite
       const hitAtEnd = !events[events.length - 1].slice && events[events.length - 1].a === 1;
       const marched = hitAtEnd ? events.slice(0, -1) : events;
       let acc = [0, 0, 0, 0];
