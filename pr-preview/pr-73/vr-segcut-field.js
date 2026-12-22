@@ -13,8 +13,8 @@
 // createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick; named by stored channel, so a change of
 // the main slot sends only what the worker lacks), keeps them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
 // is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); unit-tested (tests/unit/vr-segcut-field.test.js).
-import { euclideanDistanceBytes } from './distance-field.js?v=20261221-build894';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261221-build894';
+import { euclideanDistanceBytes } from './distance-field.js?v=20261222-build897';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261222-build897';
 
 // the field bytes. soft: Uint8Array(n) the cut slot's class bytes (>= 128 inside), kids: Uint8Array(n) the child index's hide byte (G) or null (no child: every voxel of the slot is cut),
 // dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. keep: an object the caller holds for the same soft / kids (or null): keep.pd = the distance field of P, made once and reused by the
@@ -93,6 +93,7 @@ export function segCutBuild(arr, m, dims, cache) {
   const n = dims[0] * dims[1] * dims[2], kids = m.kids ? arr.kids : null;
   let work = null;
   const pdOf = name => {
+    if (!name) return null;
     const k = cache[name] || (cache[name] = {});
     if (!k.pd) { work = work || new ArrayBuffer(4 * n); k.pd = segCutPBytes(arr[name], kids, dims, work); delete arr[name]; }
     return k.pd;
@@ -108,8 +109,10 @@ export function segCutBuild(arr, m, dims, cache) {
     const r = segCutMultiBytes(m.groups.map(g => g.map(c => arr['d' + c])), dims, pds, stride === 4 && work ? work : null); work = null;
     out = r.out; ch0 = r.pri;
   } else {
-    const pd = pdOf(m.p); work = null;
-    out = pd.slice(); for (const c of m.chans) { const d = arr['d' + c]; for (let i = 0; i < n; i++) if (d[i] < out[i]) out[i] = d[i]; }
+    const pl = (Array.isArray(m.p) ? m.p : m.p ? [m.p] : []).map(pdOf).filter(Boolean); work = null; // build 895: a list (the P of every slot in the request's pMask), possibly empty
+    out = pl.length ? pl[0].slice() : new Uint8Array(n).fill(255);
+    for (let q = 1; q < pl.length; q++) { const e = pl[q]; for (let i = 0; i < n; i++) if (e[i] < out[i]) out[i] = e[i]; }
+    for (const c of m.chans) { const d = arr['d' + c]; for (let i = 0; i < n; i++) if (d[i] < out[i]) out[i] = d[i]; }
     ch0 = out.slice();
   }
   for (let i = 0; i < n; i++) if (kids[i]) ch0[i] = 255; // the creep-skip distance (segCutSkipBytes, in place)
@@ -183,13 +186,13 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
     return !queue.length;
   };
   // the inputs a build needs: the child index, the distance bytes of every other slot with a stored channel (whatever the shown set: a change of it sends nothing), with more slots the main slot's own,
-  // with a child index the class bytes of every slot that gets a field (its P)
-  const needOf = slots => {
+  // with a child index the class bytes of every slot whose P goes into the fields (pSlots, build 895: see request)
+  const needOf = (slots, pSlots) => {
     const main = slots[0], need = [];
-    if (kidStride) need.push('c' + chan[main], 'kids');
+    if (kidStride) { if (pSlots.includes(main)) need.push('c' + chan[main]); need.push('kids'); }
     for (let s = 0; s < 4; s++) if (s !== main && chan[s] >= 0) need.push('d' + chan[s]);
     if (slots.length > 1) need.push('d' + chan[main]);
-    if (kidStride) for (let k = 1; k < slots.length; k++) need.push('c' + chan[slots[k]]);
+    if (kidStride) for (const s of pSlots) if (s !== main) need.push('c' + chan[s]);
     return need;
   };
   // the queue for this job: the needed inputs the worker lacks (the one being sent first, if it is needed); lean: what it holds and this job does not need is dropped
@@ -225,13 +228,18 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       result = { bytes: new Uint8Array(m.buf), pri: m.pri ? new Uint8Array(m.pri) : null, skip: m.skip ? new Uint8Array(m.skip) : null, layout: job.slots, cut: K > job.slots.length, mask: job.mask, tag: job.tag, workerMs: m.ms, totalMs: now() - job.t0 };
       job = null; state = 'ready'; fails = 0;
     },
-    request(mask, slots, tag = null) {
+    // pMask (build 895): bit s = the P of slot s (its kept child voxels) goes into EVERY field of the build: the slots with a section whose children the shader keeps (vr-view.js segCutKids). Each channel's field is
+    // used wherever its slot is cut, also where another target is cut too (the jump is the largest of the cut channels): there that target's kept children are hits, and only its P bounds them (its distance bytes measure
+    // to its surface, not to a child inside it; the mouse head: a jump past the brain, 7 pixels). A slot outside pMask gets no P: segCutAt never keeps its voxels, whatever child entry they have. null: the request's slots
+    request(mask, slots, tag = null, pMask = null) {
       if (disposed) return;
       const list = typeof slots === 'number' ? [slots] : slots || [];
       // the main slot first, then the further slots: distinct, with a stored channel, at most 4 fields in all (one with a child index above the voxel limit)
       const all = list.filter((s, i) => s >= 0 && s < 4 && chan[s] >= 0 && list.indexOf(s) === i).slice(0, multiOk ? 4 : 1);
       if (!all.length) return;
-      job = { id: ++segCutIds, mask, slots: all, tag, need: needOf(all), t0: now(), posted: false }; result = null;
+      const pm = pMask === null ? all.reduce((a, s) => a | (1 << s), 0) : pMask & 15;
+      const pSlots = [...all.filter(s => (pm >> s) & 1), ...[0, 1, 2, 3].filter(s => ((pm >> s) & 1) && chan[s] >= 0 && !all.includes(s))]; // the request's slots first, then the others (each with a stored channel)
+      job = { id: ++segCutIds, mask, slots: all, tag, pSlots, need: needOf(all, pSlots), t0: now(), posted: false }; result = null;
       plan();
       if (state !== 'error') state = !queue.length && gen === port.gen ? 'building' : 'feeding'; // a failed builder keeps its state until its next try (the newest request is the one tried)
     },
@@ -249,13 +257,14 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       const t0 = now(); let done = !queue.length;
       while (!done && state !== 'error' && now() - t0 < budgetMs) done = sendSlab();
       if (!done) { if (state !== 'error') state = 'feeding'; return null; }
-      const main = job.slots[0], msg = { t: 'scbuild', id: job.id, kids: kidStride > 0, p: 'c' + chan[main], chans: chansOf(job.mask, main) };
+      // build 895: every field takes the P of every slot in job.pSlots (see request); the all-cut channel too
+      const main = job.slots[0], pl = job.pSlots.map(s => 'c' + chan[s]), msg = { t: 'scbuild', id: job.id, kids: kidStride > 0, p: pl, chans: chansOf(job.mask, main) };
       if (job.slots.length > 1) {
         msg.groups = job.slots.map((s, k) => k === 0 ? chansOf(job.mask, main) : chansOf(job.mask | (1 << main), s)); // the stored channels each field takes the minimum of
-        if (kidStride) msg.ps = job.slots.map(s => 'c' + chan[s]); // the class input of each channel's P
+        if (kidStride) msg.ps = job.slots.map(() => pl); // the class inputs of each channel's P (a list: their minimum)
         if (chanCount(job.slots) > job.slots.length) { // the all-cut channel (build 893): the shown slots that are none of these; the P of each of these
           msg.groups.push([0, 1, 2, 3].filter(s => !job.slots.includes(s) && chan[s] >= 0 && (((job.mask | (1 << main)) >> s) & 1)).map(s => chan[s]));
-          if (kidStride) msg.ps.push(job.slots.map(s => 'c' + chan[s]));
+          if (kidStride) msg.ps.push(pl);
         }
       }
       if (post(msg)) { state = 'building'; job.posted = true; inflight = job.id; }
