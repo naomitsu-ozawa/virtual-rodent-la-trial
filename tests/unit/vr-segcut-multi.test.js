@@ -77,11 +77,27 @@ describe('createSegCutField with more slots', () => {
     const { f, builds, slabs } = mk({ kidsRg: new Uint8Array(n * 2) });
     f.request(0b110, [0, 1]); run(f);
     expect(slabs()).toEqual(['c0', 'kids', 'd1', 'd2', 'd0', 'c1']);
-    expect(builds()[0].groups).toEqual([[1, 2], [0, 2], [2]]); expect(builds()[0].kids).toBe(true); expect(builds()[0].ps).toEqual(['c0', 'c1', ['c0', 'c1']]); // build 893: the all-cut channel takes the P of both
+    expect(builds()[0].groups).toEqual([[1, 2], [0, 2], [2]]); expect(builds()[0].kids).toBe(true); expect(builds()[0].ps).toEqual([['c0', 'c1'], ['c0', 'c1'], ['c0', 'c1']]); // build 895: every channel (the all-cut one too) takes the P of both
     f.answer({ t: 'scfield', id: builds()[0].id, dims, buf: new Uint8Array(n * 4).buffer, /* 3 channels: stride 4 */ pri: new Uint8Array(n).buffer, skip: new Uint8Array(n).fill(9).buffer, ms: 1 });
     const r = f.tick(); expect(r.layout).toEqual([0, 1]); expect(r.cut).toBe(true); expect(r.skip[0]).toBe(9);
     f.request(0b110, [0, 1, 2]); run(f); // only the new slot's class bytes are added
-    expect(slabs().slice(6)).toEqual(['c2']); expect(builds().at(-1).ps).toEqual(['c0', 'c1', 'c2', ['c0', 'c1', 'c2']]);
+    expect(slabs().slice(6)).toEqual(['c2']); const l3 = ['c0', 'c1', 'c2']; expect(builds().at(-1).ps).toEqual([l3, l3, l3, l3]);
+  });
+  it('build 895: pMask names the slots whose P goes into every field (the slots with a section whose children the shader keeps): their class bytes only, the same list in p, in each channel and in the all-cut one', () => {
+    const { f, builds, slabs } = mk({ kidsRg: new Uint8Array(n * 2) });
+    f.request(0b110, [0, 1], null, 0b10); run(f); // slot 1 keeps its children, slot 0 does not
+    expect(slabs()).toEqual(['kids', 'd1', 'd2', 'd0', 'c1']);
+    expect(builds()[0].p).toEqual(['c1']); expect(builds()[0].ps).toEqual([['c1'], ['c1'], ['c1']]);
+    f.answer({ t: 'scfield', id: builds()[0].id, dims, buf: new Uint8Array(n * 4).buffer, pri: new Uint8Array(n).buffer, skip: new Uint8Array(n).buffer, ms: 1 });
+    expect(f.tick().cut).toBe(true);
+    f.request(0b110, [1, 0], null, 0); run(f); // no slot keeps children: no P at all (no class bytes more)
+    expect(slabs().length).toBe(5); expect(builds().at(-1).p).toEqual([]); expect(builds().at(-1).ps).toEqual([[], [], []]);
+    f.answer({ t: 'scfield', id: builds().at(-1).id, dims, buf: new Uint8Array(n * 4).buffer, pri: new Uint8Array(n).buffer, skip: new Uint8Array(n).buffer, ms: 1 }); f.tick();
+    f.request(0b110, [0], null, 0b11); run(f); // a one-field build (one slot) still takes the P of every slot in pMask
+    expect(slabs().slice(5)).toEqual(['c0']); expect(builds().at(-1).p).toEqual(['c0', 'c1']);
+    f.answer({ t: 'scfield', id: builds().at(-1).id, dims, buf: new Uint8Array(n).buffer, skip: new Uint8Array(n).buffer, ms: 1 }); f.tick();
+    f.request(0b110, [0, 1]); run(f); // no pMask: the request's slots
+    expect(builds().at(-1).ps).toEqual([['c0', 'c1'], ['c0', 'c1'], ['c0', 'c1']]);
   });
   it('a new main slot keeps the builder: no new scinit, only the inputs it lacks are sent (inputs by stored channel), the main slot goes with the request', () => {
     for (const kids of [false, true]) {
@@ -92,7 +108,7 @@ describe('createSegCutField with more slots', () => {
       f.request(0b101, [1]); run(f);
       expect(posts.filter(m => m.t === 'scinit').length).toBe(1);
       expect(slabs().slice(before)).toEqual(kids ? ['c1', 'd0'] : ['d0']);
-      expect(builds()[1].chans).toEqual([0, 2]); expect(builds()[1].p).toBe('c1');
+      expect(builds()[1].chans).toEqual([0, 2]); expect(builds()[1].p).toEqual(kids ? ['c1'] : ['c1']);
       f.answer({ t: 'scfield', id: builds()[1].id, dims, buf: new Uint8Array(n).buffer, skip: kids ? new Uint8Array(n).buffer : undefined, ms: 1 });
       const r = f.tick(); expect(r.layout).toEqual([1]); expect(r.mask).toBe(0b101);
       f.request(0b110, [0]); run(f); // back: nothing more to send
