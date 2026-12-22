@@ -73,8 +73,8 @@ describe('the shader block', () => {
     expect([...after.matchAll(/regionHiddenAt\(/g)].length).toBe(1);
     const loops = src.slice(src.indexOf('void main(){\n gl_FragDepth=gl_FragCoord.z;'));
     const uses = [...loops.matchAll(/(regionHiddenAt|childHiddenAt)\(/g)].map(m => m[1]);
-    expect(uses.filter(u => u === 'childHiddenAt').length).toBe(3); // the tight loop, the events loop, the general loop
-    expect(uses.filter(u => u === 'regionHiddenAt').length).toBe(3);
+    expect(uses.filter(u => u === 'childHiddenAt').length).toBe(3 + 2); // the tight loop, the events loop, the general loop; the first two also in the VRL_HIT_LATE form (never compiled for a part)
+    expect(uses.filter(u => u === 'regionHiddenAt').length).toBe(3 + 2);
   });
   it('the body\'s program text does not change: only the part\'s materials carry VRL_PART (one define in vr-view.js)', () => {
     expect((src.match(/VRL_PART:''/g) || []).length).toBe(1);

@@ -114,7 +114,7 @@ describe('the fragment shader writes depth (source checks)', () => {
     expect(has(fs, 'uniform mat4 projectionMatrix;')).toBe(true); expect(has(fs, 'uniform mat4 modelViewMatrix;')).toBe(true);
     expect(has(fs, 'projectionMatrix*(modelViewMatrix*vec4(o+dir*(gDepthT+depthBias(dir)),1.0))')).toBe(true);
     expect(has(fs, 'if(acc.a<0.004)discard;')).toBe(true);
-    expect((fs.match(/depthMark\(/g) || []).length).toBe(1 + 5 + 1); // the function + 3 non-opaque hits + 2 cut faces + the post-loop hit (a slice writes no depth: the section frame lies in front of what is behind it, see vr-section-frame.test.js)
+    expect((fs.match(/depthMark\(/g) || []).length).toBe(1 + 5 + 1 + 1); // the function + 3 non-opaque hits + 2 cut faces + the post-loop hit + the cut face shaded after the march (VRL_HIT_LATE) (a slice writes no depth: the section frame lies in front of what is behind it, see vr-section-frame.test.js)
     expect(fs.indexOf('if(acc.a<0.004)discard;')).toBeLessThan(fs.indexOf('gl_FragDepth=clamp('));
   });
   it('the parity anchor of the harness (the post-loop hit shading) is intact', () => {

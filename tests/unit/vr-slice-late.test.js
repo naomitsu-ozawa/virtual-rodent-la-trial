@@ -16,14 +16,33 @@ describe('the slices of the dedicated-section programs are composited after the 
   it('in a combined program the march only records the slices; no slice test or colour runs before the composite, which comes before the hit is shaded', () => {
     for (const limit of [1, 2, 4]) for (const part of [false, true]) {
       const m = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...(part ? ['VRL_PART'] : [])], limit));
-      expect(m).toContain(RECORD);
-      const hit = m.indexOf('if(hitIdx>=0){'), comp = m.lastIndexOf('if(lateN>0){', hit);
-      expect(comp).toBeGreaterThan(m.indexOf(RECORD));
+      // the body's programs (VRL_HIT_LATE) only step over the slices (sliceT[0 .. nextSlice)); a detached part's record the accumulation too
+      const record = part ? RECORD : 'while(HAS_SLICE&&SLICE_HEAD<=t+step)nextSlice++;';
+      expect(m).toContain(record); if (!part) expect(m).not.toContain(RECORD);
+      const comp = m.indexOf('if(lateN>0){'), hit = m.indexOf('int idx=hitIdx;float lo=hitLo;');
+      expect(comp).toBeGreaterThan(m.indexOf(record));
       expect(hit).toBeGreaterThan(comp);
       expect(m.slice(0, comp)).not.toMatch(/segSliceColor\(|lateSlice\(|segSliceShown\(/); // no slice test / colour in the march ...
       // ... and the slices past the end of the march are composited as before, after the hit (the true accumulation)
       expect(m.slice(hit)).toContain('while(HAS_SLICE&&acc.a<=ACC_STOP){');
     }
+  });
+  it('VRL_HIT_LATE: the march only finds where the ray ends; the cut face, the depth, the look of the child and the search bracket come after it, the cut face before the slices, the hit after them', () => {
+    for (const extra of [[], ['VRL_REGIONS'], ['VRL_CLS4'], ['VRL_SEGCUT_MULTI']]) for (const limit of [1, 2, 4]) {
+      const m = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...extra], limit));
+      const start = m.indexOf('for(int iter=0;iter<4096;iter++){'), cap = m.indexOf('if(capHit>=0){'), comp = m.indexOf('if(lateN>0){'), bracket = m.indexOf('hitLo=previousT;hitHi=t;'), hit = m.indexOf('int idx=hitIdx;float lo=hitLo;');
+      expect(start).toBeGreaterThan(0); expect(cap).toBeGreaterThan(start); expect(comp).toBeGreaterThan(cap); expect(bracket).toBeGreaterThan(comp); expect(hit).toBeGreaterThan(bracket);
+      const march = m.slice(start, cap); // both copies of the loop
+      expect(march.match(/iter<4096/g)).toHaveLength(2);
+      expect(march).not.toMatch(/vrlRealCut\(|vrlShade\(|regionColor\(|childLook\(|depthMark\(|gradientAt\(|\bacc\b|hitLo|hitF1|lastIndex=idx/);
+      expect(march.match(/\{hitIdx=idx;break;\}/g)).toHaveLength(2);
+      expect(march).toContain('if(ci>=0){capHit=ci;t=capAt;break;}');
+    }
+    // a detached part, the shared interval and the programs without the late slices keep the loop as it was
+    for (const t of [program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_PART']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_SHARED_INTERVAL']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_NO_EVENTS']), program(['VRL_OPAQUE'])]) expect(t).not.toContain('capHit');
+  });
+  it('a child segment is opaque in VR: its table row holds opacity 1, not the value of the page slider', () => {
+    expect(src).toContain('a[2*R+o+3]=1}'); expect(src).not.toContain('Number.isFinite(en.opacity)');
   });
   it('the one-pass slice (lateSlice) only where its written-out test and tint are those of segSliceShown + sliceColorC (child segments, no VRL_PART / VRL_REGIONS), in both modes', () => {
     const fast = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE']));
