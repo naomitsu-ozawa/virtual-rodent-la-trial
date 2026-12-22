@@ -58,7 +58,7 @@ describe('createSegCutField with more slots', () => {
     f.request(0b110, [0, 2, 1]); run(f);
     expect(slabs()).toEqual(['d1', 'd2', 'd0']);
     expect(builds().length).toBe(1);
-    expect(builds()[0].groups).toEqual([[1, 2], [0, 1], [0, 2], []]); // slot 0: slots 1, 2; slot 2: slots 0, 1; slot 1: slots 0, 2 (in the order of the request); build 893: the all-cut channel, no shown slot but these
+    expect(builds()[0].groups).toEqual([[1, 2], [0, 1], [0, 2], []]); // slot 0: slots 1, 2; slot 2: slots 0, 1; slot 1: slots 0, 2 (in the order of the request);: the all-cut channel, no shown slot but these
     expect(builds()[0].chans).toEqual([1, 2]);
     f.answer({ t: 'scfield', id: builds()[0].id, dims, buf: new Uint8Array(n * 4).buffer, pri: new Uint8Array(n).fill(7).buffer, ms: 1 });
     const r = f.tick();
@@ -71,19 +71,19 @@ describe('createSegCutField with more slots', () => {
     expect(f.tick().layout).toEqual([0]);
     f.request(0b110, [0, 1, 3]); run(f);
     expect(slabs()).toEqual(['d1', 'd2', 'd0']);
-    expect(builds()[1].groups).toEqual([[1, 2], [0, 2], [2]]); // build 893: + the all-cut channel (slot 2: shown, none of 0, 1)
+    expect(builds()[1].groups).toEqual([[1, 2], [0, 2], [2]]); // + the all-cut channel (slot 2: shown, none of 0, 1)
   });
   it('with a child index the extra slots get a field of their own too: their class bytes are fed (their P), each channel names its class input', () => {
     const { f, builds, slabs } = mk({ kidsRg: new Uint8Array(n * 2) });
     f.request(0b110, [0, 1]); run(f);
     expect(slabs()).toEqual(['c0', 'kids', 'd1', 'd2', 'd0', 'c1']);
-    expect(builds()[0].groups).toEqual([[1, 2], [0, 2], [2]]); expect(builds()[0].kids).toBe(true); expect(builds()[0].ps).toEqual([['c0', 'c1'], ['c0', 'c1'], ['c0', 'c1']]); // build 895: every channel (the all-cut one too) takes the P of both
+    expect(builds()[0].groups).toEqual([[1, 2], [0, 2], [2]]); expect(builds()[0].kids).toBe(true); expect(builds()[0].ps).toEqual([['c0', 'c1'], ['c0', 'c1'], ['c0', 'c1']]); // every channel (the all-cut one too) takes the P of both
     f.answer({ t: 'scfield', id: builds()[0].id, dims, buf: new Uint8Array(n * 4).buffer, /* 3 channels: stride 4 */ pri: new Uint8Array(n).buffer, skip: new Uint8Array(n).fill(9).buffer, ms: 1 });
     const r = f.tick(); expect(r.layout).toEqual([0, 1]); expect(r.cut).toBe(true); expect(r.skip[0]).toBe(9);
     f.request(0b110, [0, 1, 2]); run(f); // only the new slot's class bytes are added
     expect(slabs().slice(6)).toEqual(['c2']); const l3 = ['c0', 'c1', 'c2']; expect(builds().at(-1).ps).toEqual([l3, l3, l3, l3]);
   });
-  it('build 895: pMask names the slots whose P goes into every field (the slots with a section whose children the shader keeps): their class bytes only, the same list in p, in each channel and in the all-cut one', () => {
+  it('pMask names the slots whose P goes into every field (the slots with a section whose children the shader keeps): their class bytes only, the same list in p, in each channel and in the all-cut one', () => {
     const { f, builds, slabs } = mk({ kidsRg: new Uint8Array(n * 2) });
     f.request(0b110, [0, 1], null, 0b10); run(f); // slot 1 keeps its children, slot 0 does not
     expect(slabs()).toEqual(['kids', 'd1', 'd2', 'd0', 'c1']);
@@ -150,14 +150,14 @@ describe('vr-view.js: the per-slot field program and the ray end of the fixed-si
     expect(src).toContain('#if defined(VRL_SEGCUT_MULTI)&&defined(VRL_SEGCUT_LIMIT)&&!defined(VRL_SHARED_INTERVAL)\n');
     expect(src).not.toContain('defined(VRL_SEGCUT)&&!defined(VRL_CHILDREN)'); // the creep skip of the cut side with children too
     expect(count(src, '#define VRL_FIELD_SLOTS')).toBe(1);
-    expect(count(src, 'FCH scCb=min(FCH(lessThan(FCH(t),fS))+FCH(greaterThan(FCH(t),fE)),FCH(1.0))*fH;')).toBe(2); // both tight loops, per channel (build 893)
+    expect(count(src, 'FCH scCb=min(FCH(lessThan(FCH(t),fS))+FCH(greaterThan(FCH(t),fE)),FCH(1.0))*fH;')).toBe(2); // both tight loops, per channel
     expect(count(src, 'bool scF=FCH_SUM(scCb)>0.5;')).toBe(2);
     expect(count(src, 'bool scA=segCutMask!=0&&(t<cutS||t>cutE);')).toBe(2);
     expect(count(src, 'bool cutSkip=segCutSkip>0&&scA;')).toBe(2); // the creep-skip bits describe the cut side of the main slot only
     expect(count(src, 'bool cutSkip=segCutSkip>0&&scF;')).toBe(2); // the other programs
     expect(count(src, 'bool scF=segCutMask!=0&&(t<cutS||t>cutE);')).toBe(2);
-    expect(count(src, 'vec4 sft=texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)))*255.0;FCH sah=FCH(greaterThan(fS,FCH(t))),lim=sah*(1.8+clamp(fS-FCH(t),0.0,1e9)/jkA)+(1.0-sah)*1e9;dd=FCH_MAX(min(FCH(sft),lim)*scCb);')).toBe(2); // build 893: the texel once (the all-cut channel reads it too)
-    expect(count(src, 'vec4 sfv=segCutMap*texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)))*255.0;')).toBe(2); // four planes keep the per-slot form (build 893)
+    expect(count(src, 'vec4 sft=texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)))*255.0;FCH sah=FCH(greaterThan(fS,FCH(t))),lim=sah*(1.8+clamp(fS-FCH(t),0.0,1e9)/jkA)+(1.0-sah)*1e9;dd=FCH_MAX(min(FCH(sft),lim)*scCb);')).toBe(2); // the texel once (the all-cut channel reads it too)
+    expect(count(src, 'vec4 sfv=segCutMap*texture(segCutField,clamp(tcO+tcD*t,vec3(0.0),vec3(0.999999)))*255.0;')).toBe(2); // four planes keep the per-slot form
     expect(count(src, '.r*255.0;if(dd>=2.7&&cutS>t)dd=min(dd,1.8+(cutS-t)/jkA);')).toBe(2); // the one-field line, unchanged
     expect(count(src, 'chk=')).toBe(3); // the creep gate test counts it: no new assignment
   });
@@ -257,7 +257,7 @@ describe('the jump of a sample on the cut side never passes a voxel that can be 
     const withField = [0, 1, 2, 3].filter(s => shown.includes(s) && r() > 80), cutAt = (s, x) => x < S[s] || x > E[s];
     const field = X => Array.from({ length: L }, (_, x) => { let b = 255; shown.forEach((s, i) => { if (s !== X) b = Math.min(b, D[i][x]); }); return b; });
     const F = Object.fromEntries(withField.map(X => [X, field(X)]));
-    // build 893: the all-cut channel (two or three slots with a field): the minimum over the shown slots that are none of them; read where every one of them is cut, up to the nearest kept side ahead
+    // the all-cut channel (two or three slots with a field): the minimum over the shown slots that are none of them; read where every one of them is cut, up to the nearest kept side ahead
     const FA = Array.from({ length: L }, (_, x) => { let b = 255; shown.forEach((s, i) => { if (!withField.includes(s)) b = Math.min(b, D[i][x]); }); return b; }), allOn = withField.length >= 2 && withField.length <= 3;
     let bad = 0, jumps = 0;
     for (let x = 0; x < L; x++) {
@@ -297,8 +297,8 @@ describe('the jump of a sample on the cut side never passes a voxel that can be 
   });
 });
 
-// build 893: the march reads the field per channel (FCH = as many as the program has planes), the slot data once per ray (fS / fE / fH = one-hot dots of segCutMap's columns)
-describe('build 893: the per-channel cut-side jump equals the per-slot one', () => {
+// the march reads the field per channel (FCH = as many as the program has planes), the slot data once per ray (fS / fE / fH = one-hot dots of segCutMap's columns)
+describe('the per-channel cut-side jump equals the per-slot one', () => {
   const tpl = shaderTemplate(src);
   const text = limit => preprocess(tpl, new Set(['VRL_SEGCUT', 'VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_NOHIDE', 'VRL_SEGCUT_MULTI', 'VRL_SEGCUT_LIMIT ' + limit, 'SECTION_PLANES ' + limit]));
   it('FCH is vec2 / vec3 for 2 / 3 planes (the slot data made once per ray, after the planes); four planes keep the per-slot lines', () => {
@@ -365,8 +365,8 @@ describe('build 893: the per-channel cut-side jump equals the per-slot one', () 
   });
 });
 
-// build 893: the all-cut channel's bytes and its reading
-describe('build 893: the all-cut channel (two or three slots with a field)', () => {
+// the all-cut channel's bytes and its reading
+describe('the all-cut channel (two or three slots with a field)', () => {
   it('segCutMultiBytes: a list of P fields for a channel gives their minimum (with the channel\'s group)', () => {
     const d = dists(4, 9), pa = d[0], pb = d[1], g = [[d[2]], [d[3]], [d[2], d[3]]];
     const { out } = segCutMultiBytes(g, dims, [pa, pb, [pa, pb]]);

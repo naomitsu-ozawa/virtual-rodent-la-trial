@@ -13,8 +13,8 @@
 // createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick; named by stored channel, so a change of
 // the main slot sends only what the worker lacks), keeps them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
 // is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); unit-tested (tests/unit/vr-segcut-field.test.js).
-import { euclideanDistanceBytes } from './distance-field.js?v=20261222-build901';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261222-build901';
+import { euclideanDistanceBytes } from './distance-field.js?v=20261222-build902';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261222-build902';
 
 // the field bytes. soft: Uint8Array(n) the cut slot's class bytes (>= 128 inside), kids: Uint8Array(n) the child index's hide byte (G) or null (no child: every voxel of the slot is cut),
 // dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. keep: an object the caller holds for the same soft / kids (or null): keep.pd = the distance field of P, made once and reused by the
@@ -50,7 +50,7 @@ export function segCutPBytes(soft, kids, dims, work = null) {
 // P field of channel k's slot (null / missing: none, the bytes without a child index). out = the fields interleaved: one byte a voxel for one channel, otherwise
 // 2 channels -> stride 2, 3 or 4 channels -> stride 4 (a channel that is not used stays 0: no jump); pri = channel 0 alone, one byte a voxel (null with one channel: out is that byte array already).
 // Self-contained (part of the worker's source). Both arrays are new (transferable), out is `into` when given.
-// build 893: pds[k] may also be a list of P fields (the channel where every slot with a field is cut takes the P of each of them): their minimum, made in the output's own bytes (no array of n more).
+// pds[k] may also be a list of P fields (the channel where every slot with a field is cut takes the P of each of them): their minimum, made in the output's own bytes (no array of n more).
 export function segCutMultiBytes(groups, dims, pds = null, into = null) {
   const n = dims[0] * dims[1] * dims[2], K = groups.length, stride = K <= 1 ? 1 : K === 2 ? 2 : 4;
   const out = into && into.byteLength === n * stride ? new Uint8Array(into).fill(0) : new Uint8Array(n * stride); // into: an ArrayBuffer of exactly the output's size to write it in (a worker's work buffer)
@@ -105,11 +105,11 @@ export function segCutBuild(arr, m, dims, cache) {
   }
   let out, ch0;
   if (m.groups) {
-    const pds = m.ps.map(p => Array.isArray(p) ? p.map(pdOf) : pdOf(p)), stride = m.groups.length <= 1 ? 1 : m.groups.length === 2 ? 2 : 4; // a list: the all-cut channel (build 893)
+    const pds = m.ps.map(p => Array.isArray(p) ? p.map(pdOf) : pdOf(p)), stride = m.groups.length <= 1 ? 1 : m.groups.length === 2 ? 2 : 4; // a list: the all-cut channel
     const r = segCutMultiBytes(m.groups.map(g => g.map(c => arr['d' + c])), dims, pds, stride === 4 && work ? work : null); work = null;
     out = r.out; ch0 = r.pri;
   } else {
-    const pl = (Array.isArray(m.p) ? m.p : m.p ? [m.p] : []).map(pdOf).filter(Boolean); work = null; // build 895: a list (the P of every slot in the request's pMask), possibly empty
+    const pl = (Array.isArray(m.p) ? m.p : m.p ? [m.p] : []).map(pdOf).filter(Boolean); work = null; // a list (the P of every slot in the request's pMask), possibly empty
     out = pl.length ? pl[0].slice() : new Uint8Array(n).fill(255);
     for (let q = 1; q < pl.length; q++) { const e = pl[q]; for (let i = 0; i < n; i++) if (e[i] < out[i]) out[i] = e[i]; }
     for (const c of m.chans) { const d = arr['d' + c]; for (let i = 0; i < n; i++) if (d[i] < out[i]) out[i] = d[i]; }
@@ -186,7 +186,7 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
     return !queue.length;
   };
   // the inputs a build needs: the child index, the distance bytes of every other slot with a stored channel (whatever the shown set: a change of it sends nothing), with more slots the main slot's own,
-  // with a child index the class bytes of every slot whose P goes into the fields (pSlots, build 895: see request)
+  // with a child index the class bytes of every slot whose P goes into the fields (pSlots,: see request)
   const needOf = (slots, pSlots) => {
     const main = slots[0], need = [];
     if (kidStride) { if (pSlots.includes(main)) need.push('c' + chan[main]); need.push('kids'); }
@@ -204,7 +204,7 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
     if (lean) for (const x of [...sent]) if (!need.includes(x)) { sent.delete(x); drops.push(x); }
   };
   const chansOf = (mask, but) => [0, 1, 2, 3].filter(s => s !== but && chan[s] >= 0 && ((mask >> s) & 1)).map(s => chan[s]);
-  // build 893: with two or three slots one more channel (after theirs) holds the field of the places where EVERY one of them is cut: the minimum over the shown slots that are none of them and, with a child
+  // with two or three slots one more channel (after theirs) holds the field of the places where EVERY one of them is cut: the minimum over the shown slots that are none of them and, with a child
   // index, over the P of each of them (no distance pass more: the same inputs). Where every slot with a field is cut, each slot's own field stops at the other slots' tissue, cut there too (a skull under its
   // soft tissue: both fields stay short); this one does not. The shader takes it there (vr-view.js segCutAll).
   const chanCount = slots => slots.length + (slots.length >= 2 && slots.length <= 3 ? 1 : 0);
@@ -228,7 +228,7 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       result = { bytes: new Uint8Array(m.buf), pri: m.pri ? new Uint8Array(m.pri) : null, skip: m.skip ? new Uint8Array(m.skip) : null, layout: job.slots, cut: K > job.slots.length, mask: job.mask, tag: job.tag, workerMs: m.ms, totalMs: now() - job.t0 };
       job = null; state = 'ready'; fails = 0;
     },
-    // pMask (build 895): bit s = the P of slot s (its kept child voxels) goes into EVERY field of the build: the slots with a section whose children the shader keeps (vr-view.js segCutKids). Each channel's field is
+    // pMask: bit s = the P of slot s (its kept child voxels) goes into EVERY field of the build: the slots with a section whose children the shader keeps (vr-view.js segCutKids). Each channel's field is
     // used wherever its slot is cut, also where another target is cut too (the jump is the largest of the cut channels): there that target's kept children are hits, and only its P bounds them (its distance bytes measure
     // to its surface, not to a child inside it; the mouse head: a jump past the brain, 7 pixels). A slot outside pMask gets no P: segCutAt never keeps its voxels, whatever child entry they have. null: the request's slots
     request(mask, slots, tag = null, pMask = null) {
@@ -257,12 +257,12 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       const t0 = now(); let done = !queue.length;
       while (!done && state !== 'error' && now() - t0 < budgetMs) done = sendSlab();
       if (!done) { if (state !== 'error') state = 'feeding'; return null; }
-      // build 895: every field takes the P of every slot in job.pSlots (see request); the all-cut channel too
+      // every field takes the P of every slot in job.pSlots (see request); the all-cut channel too
       const main = job.slots[0], pl = job.pSlots.map(s => 'c' + chan[s]), msg = { t: 'scbuild', id: job.id, kids: kidStride > 0, p: pl, chans: chansOf(job.mask, main) };
       if (job.slots.length > 1) {
         msg.groups = job.slots.map((s, k) => k === 0 ? chansOf(job.mask, main) : chansOf(job.mask | (1 << main), s)); // the stored channels each field takes the minimum of
         if (kidStride) msg.ps = job.slots.map(() => pl); // the class inputs of each channel's P (a list: their minimum)
-        if (chanCount(job.slots) > job.slots.length) { // the all-cut channel (build 893): the shown slots that are none of these; the P of each of these
+        if (chanCount(job.slots) > job.slots.length) { // the all-cut channel: the shown slots that are none of these; the P of each of these
           msg.groups.push([0, 1, 2, 3].filter(s => !job.slots.includes(s) && chan[s] >= 0 && (((job.mask | (1 << main)) >> s) & 1)).map(s => chan[s]));
           if (kidStride) msg.ps.push(pl);
         }

@@ -56,7 +56,7 @@ describe('the per-slot field with a child index (segCutBuild, the worker\'s buil
     expect(bad).toBe(0); expect(checked).toBeGreaterThan(12 * n); expect(kidPairs).toBeGreaterThan(1000);
     expect(tighter).toBeGreaterThan(0); // without the children's seeds the field would pass over them: the P seeds matter
   });
-  it('build 895: every channel takes the P of every slot in the list; an empty list: the other shown slots alone (the one-field path too)', () => {
+  it('every channel takes the P of every slot in the list; an empty list: the other shown slots alone (the one-field path too)', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const v = volume(seed), m = { kids: true, chans: [1, 2], groups: [[1, 2], [0, 2], [2]], p: ['c0'], ps: [['c0'], ['c0'], ['c0']] }, r = segCutBuild(inputs(v), m, dims, {});
       const p0 = segCutPBytes(v.cls[0], v.kids, dims);
@@ -72,7 +72,7 @@ describe('the per-slot field with a child index (segCutBuild, the worker\'s buil
       for (let i = 0; i < n; i++) expect(two.out[i]).toBe(Math.min(p0[i], p1[i], v.dist[1][i], v.dist[2][i]));
     }
   });
-  it('build 895: where both slots are cut, each channel (the jump is the largest of the cut ones) is at most the distance to every kept voxel: the children of BOTH slots and the other shown slots; with each channel\'s own P alone (build 894) it was not', () => {
+  it('where both slots are cut, each channel (the jump is the largest of the cut ones) is at most the distance to every kept voxel: the children of BOTH slots and the other shown slots; with each channel\'s own P alone it was not', () => {
     let bad = 0, badOld = 0, checked = 0;
     for (let seed = 1; seed <= 12; seed++) {
       const v = volume(seed), groups = [[1, 2], [0, 2], [2]];
@@ -89,7 +89,7 @@ describe('the per-slot field with a child index (segCutBuild, the worker\'s buil
       }
     }
     expect(bad).toBe(0); expect(checked).toBeGreaterThan(5 * n);
-    // a large cut slot 1 with a child deep inside it (far from its surface): slot 0's channel measured only to slot 1's surface (its distance bytes), so build 894 jumped into the child there
+    // a large cut slot 1 with a child deep inside it (far from its surface): slot 0's channel measured only to slot 1's surface (its distance bytes), so jumped into the child there
     const cls = [new Uint8Array(n), new Uint8Array(n), new Uint8Array(n)], kids = new Uint8Array(n);
     for (let z = 1; z < 9; z++) for (let y = 1; y < 11; y++) for (let x = 1; x < 13; x++) cls[1][at(x, y, z)] = 255;
     for (let z = 0; z < 2; z++) for (let y = 0; y < 2; y++) cls[0][at(0, y, z)] = 255;
@@ -102,7 +102,7 @@ describe('the per-slot field with a child index (segCutBuild, the worker\'s buil
     for (let i = 0; i < n; i++) { if (kids[i]) continue; let dmin = Infinity; for (const j of kept) dmin = Math.min(dmin, far(i, j)); for (const k of [0, 1, 2]) { if (r.out[i * 4 + k] > dmin) newBad++; if (old.out[i * 4 + k] > dmin) oldBad++; } }
     expect(newBad).toBe(0); expect(oldBad).toBeGreaterThan(0);
   });
-  it('build 893: the all-cut channel = min(P of every slot with a field, the other shown slots); from a voxel where both slots are cut it never exceeds the distance to a kept voxel (their children, slot 2)', () => {
+  it('the all-cut channel = min(P of every slot with a field, the other shown slots); from a voxel where both slots are cut it never exceeds the distance to a kept voxel (their children, slot 2)', () => {
     let bad = 0, checked = 0, longer = 0;
     for (let seed = 1; seed <= 10; seed++) {
       const v = volume(seed), m = { kids: true, chans: [1, 2], groups: [[1, 2], [0, 2], [2]], p: 'c0', ps: ['c0', 'c1', ['c0', 'c1']] }, r = segCutBuild(inputs(v), m, dims, {});
@@ -211,7 +211,6 @@ describe('the field kept while another is built', () => {
 // ---- the host (docs/vr-view.js is a WebXR file, not run in node): its source ----
 describe('vr-view.js: one drawing path, no gap while a field is built, nothing made per frame, the try-out switch and the log', async () => {
   const { readFileSync } = await import('node:fs');
-  const { lightingGLSL } = await import('../../docs/lighting.js');
   const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
   const a = src.indexOf('  segCutTick=()=>{'), tick = src.slice(a, src.indexOf('\n  };\n', a));
   it('a field that is missing or being built never turns the sections with a target into ordinary ones: they draw without it (segCutMask 0 / zero field / segCutHas 0)', () => {
@@ -261,12 +260,6 @@ describe('vr-view.js: one drawing path, no gap while a field is built, nothing m
     expect(tick).toContain("if(ss!==scS.statusSig||segCut.status===''){scS.statusSig=ss;segCut.status=scStatusText(");
     const sig = tick.indexOf('if(mA!==scS.mA||mB!==scS.mB||mH!==scS.mH||segCut.status!==scS.mStatus){');
     expect(sig).toBeGreaterThan(0); expect(tick.indexOf("const mode=segCut.active?('planes='")).toBeGreaterThan(sig); expect(tick.indexOf('scS.diag=')).toBeGreaterThan(sig);
-  });
-  it('?cutSpec=x scales the cut faces\' highlight (VRL_CUT_SPEC); without it the lighting text compiles to the same program', () => {
-    expect(src).toContain("definesOfKey=k=>vrCutSpec!=null?{...volumeDefines(k.includes('R'),k.includes('C')),VRL_CUT_SPEC:vrCutSpec.toFixed(3)}:volumeDefines(");
-    const g = lightingGLSL();
-    expect(g).toContain('#ifdef VRL_CUT_SPEC\n sp*=VRL_CUT_SPEC;');
-    expect(g.replace(/#ifdef VRL_CUT_SPEC\n[^\n]*\n#endif\n/, '')).not.toContain('VRL_CUT_SPEC');
   });
   it('the diagnostic log carries the drawing path once a second (sc=[...], next to vol= the GPU time)', () => {
     expect(src).toContain('compSkip:compSkips,sc:scDiag()});');

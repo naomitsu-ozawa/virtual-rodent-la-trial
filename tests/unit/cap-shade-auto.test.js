@@ -332,7 +332,7 @@ describe('no counting during an XR session (hold) and the VR side\'s own wait', 
   });
   it('wiring: the browser counting is held from the XR session start to its end (segments.js setShadeAutoPageHeld, called in vr-view.js); the VR counting waits for the cache write', () => {
     expect(segmentsSrc).toContain('export const setShadeAutoPageHeld=on=>shadeAutoPage.hold(on);');
-    expect(vr).toContain("running={session};setShadeAutoPageHeld(true);vrHold(true);");
+    expect(vr).toContain("running={session};setShadeAutoPageHeld(true);vrHold(true);step('in-session');");
     expect(vr).toContain('renderer.domElement.remove();running=null;setShadeAutoPageHeld(false);');
     expect((vr.match(/setShadeAutoPageHeld\(/g) || []).length).toBe(2);
     expect(vr).toContain("if([...storeStatus.map.values()].some(s=>s.state==='saving'))return null;"); // not now while the VR prep cache is being written (the same test as flushVrStores)

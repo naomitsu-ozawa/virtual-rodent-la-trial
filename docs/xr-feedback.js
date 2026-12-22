@@ -1,5 +1,5 @@
-// Startup feedback does not block the page. The normal prepare dialog
-// owns CPU/GPU prep; this small card spans permission/first body draw.
+// view - cleared on failure, close of the prepare panel and the end of the session. Pure DOM, no imports.
+// steps: loading (module) / prepare (data, text = the phase) / starting (session requested) / running
 const fmt=(t,v)=>t.replace(/\{(\w+)\}/g,(_,k)=>v[k]??'');
 const MSG={loading:'vrStepLoading',starting:'vrStepStarting',running:'vrStepRunning'},BTN={loading:'vrBtnBusy',prepare:'vrBtnBusy',starting:'vrBtnStarting',progress:'vrBtnStarting',failed:'vrBtnStarting',running:'vrBtnRunning'};
 export function createXrFeedback({buttons,footer,tr,doc=globalThis.document}){
@@ -31,8 +31,8 @@ export function createXrFeedback({buttons,footer,tr,doc=globalThis.document}){
   const newButton=button&&button!==pressed;
   if(button)pressed=button;
   if(step!==next||newButton){
-   for(const b of all){if(b.dataset.xrI18n===undefined)b.dataset.xrI18n=b.getAttribute('data-i18n')||'';b.disabled=true;b.setAttribute('aria-busy','true')}
-   if(pressed)label(pressed,BTN[next]);
+  for(const b of all){if(b.dataset.xrI18n===undefined)b.dataset.xrI18n=b.getAttribute('data-i18n')||'';b.disabled=true;b.setAttribute('aria-busy','true')}
+  if(pressed)label(pressed,BTN[next]);
   }
   step=next;const m=mode==='ar'?'AR':'VR';
   if(next==='loading'||next==='starting'||next==='progress'||next==='failed')showCard(m,text||(MSG[next]?fmt(tr(MSG[next]),{m}):''),done,total,next==='failed');
