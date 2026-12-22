@@ -134,9 +134,6 @@ vec3 vrlRealCut(vec3 col,vec3 n,vec3 viewDir,vec3 lightOff,float depth01){
  vec3 amb=${f(CUT_REAL.ambient)}*mix(${v3('vec3', CUT_REAL.ground)},${v3('vec3', CUT_REAL.sky)},dot(n,normalize(lightOff))*0.5+0.5);
  float lp=log2(max(dot(n,normalize(l+viewDir)),1e-4));
  float sp=(${f(CUT_REAL.spec1)}*exp2(lp*${f(CUT_REAL.sh1)})+${f(CUT_REAL.spec2)}*exp2(lp*${f(CUT_REAL.sh2)}))*${f(CUT_GLOSS)};
-#ifdef VRL_CUT_SPEC
- sp*=VRL_CUT_SPEC; // the VR view's try-out switch (?cutSpec=x, 0..1): the view-dependent highlight of the cut face and the slice fill scaled; not defined (the default): unchanged
-#endif
  return (col*(amb+${f(1 - CUT_REAL.ambient)}*d)+vec3(sp))*(1.0-${f(DEPTH_FADE)}*depth01)*${f(CUT_GAIN)};
 }
 `;

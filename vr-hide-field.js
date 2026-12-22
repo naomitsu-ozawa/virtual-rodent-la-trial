@@ -17,7 +17,7 @@
 // The bytes go into the combined texture's ALPHA, as min(ordinary field, this field), by the same rebuild that follows the shown set (vr-combo-rebuild.js: a worker; the class bytes and the hide indexes go to it once, one
 // slab per frame). min(.., ordinary) keeps every byte a lower bound of the ordinary field too, so while any part of the texture is of the old or the new kind the OLD rule (no jump from a hidden sample) stays safe;
 // the shader drops that rule (hideVMode) only when the rebuild is complete and the current state is exactly what the bytes were built with (on the shown slots). Pure (no DOM / GL), unit-tested.
-import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261222-build901';
+import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261222-build902';
 
 // P of slot `slot` on channel `ch`: 1 where the voxel is visible tissue (S and not hidden) or an air voxel beside hidden tissue (not hidden itself). cls: {data, C}; sources: [{ids: Uint8Array (the G byte of an index per
 // voxel), bits: Uint8Array(256) (bit s of entry i: item i is hidden on slot s)}]; out: Uint8Array(n) (written); scratch: {sh, dl, hd} Uint8Array(n) each (optional). Self-contained (no outer names): it is the worker's source too.
@@ -25,13 +25,17 @@ export function hiddenClassBytes(cls, ch, dims, sources, slot, out, scratch) {
   const n = dims[0] * dims[1] * dims[2], C = cls.C, data = cls.data, ns = sources.length;
   const sh = (scratch && scratch.sh) || new Uint8Array(n), dl = (scratch && scratch.dl) || new Uint8Array(n), hd = (scratch && scratch.hd) || new Uint8Array(n);
   const tabs = sources.map(s => { const t = new Uint8Array(256); for (let i = 0; i < 256; i++) t[i] = (s.bits[i] >> slot) & 1; return t; }); // PROTOTYPE (selective section): entry 0 (a voxel with no item = the parent's own voxel) counts too (unchanged for a caller whose bits[0] is 0; not checked for every caller)
-  for (let i = 0; i < n; i++) {
+  // one source (the usual case) in a loop of its own, without the inner loop over the sources; 0 / 1 arithmetic instead of branches (the data is noise to a branch predictor at every surface)
+  if (ns === 1) {
+    const t = tabs[0], ids = sources[0].ids;
+    for (let i = 0, j = ch; i < n; i++, j += C) { const s = data[j] >>> 7, h = t[ids[i]]; out[i] = s & (h ^ 1); sh[i] = s & h; hd[i] = h; }
+  } else for (let i = 0; i < n; i++) {
     const s = data[i * C + ch] >= 128;
     let h = false; for (let k = 0; k < ns; k++) if (tabs[k][sources[k].ids[i]]) { h = true; break; }
     out[i] = s && !h ? 1 : 0; sh[i] = s && h ? 1 : 0; hd[i] = h ? 1 : 0;
   }
   morph3(sh, dl, dims, 1); // dl = 26-neighbourhood of the hidden tissue
-  for (let i = 0; i < n; i++) if (dl[i] && !out[i] && !hd[i] && data[i * C + ch] < 128) out[i] = 1;
+  for (let i = 0, j = ch; i < n; i++, j += C) out[i] |= dl[i] & (hd[i] ^ 1) & ((data[j] >>> 7) ^ 1);
   return out;
 }
 

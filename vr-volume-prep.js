@@ -12,11 +12,11 @@
 //                     distance field, the combined texture's bytes for the shown mask, brick occupancy of the mask-only segments)
 // The worker is a Blob made from this site's own functions (the same way as vr-combo-rebuild.js); the data goes in and comes back by
 // transfer (no second copy of a 512 MB array is ever held). Without a Worker (tests) the same job runs on the calling thread.
-import { buildClsData } from './point-cls.js?v=20261222-build901';
-import { partFieldOf } from './vr-part-view.js?v=20261222-build901';
-import { euclideanDistanceBytes, morph3, combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261222-build901';
-import { brickOccupancy, cellRange } from './vr-brick-occupancy.js?v=20261222-build901';
-import { gpuRunsForTexture, gpuRunRowMapToSlice, gpuLowerBound, gpuUpperBound, gpuDilateRuns, gpuOwnerOrder, gpuOwnerSlices } from './gpu-runs.js?v=20261222-build901';
+import { buildClsData } from './point-cls.js?v=20261222-build902';
+import { partFieldOf } from './vr-part-view.js?v=20261222-build902';
+import { euclideanDistanceBytes, morph3, combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261222-build902';
+import { brickOccupancy, cellRange } from './vr-brick-occupancy.js?v=20261222-build902';
+import { gpuRunsForTexture, gpuRunRowMapToSlice, gpuLowerBound, gpuUpperBound, gpuDilateRuns, gpuOwnerOrder, gpuOwnerSlices } from './gpu-runs.js?v=20261222-build902';
 
 export const BRICK = 8;
 
@@ -506,18 +506,18 @@ export function buildDistanceBytesSync(cls, dims, progress) {
   return { data: out, C, chan: cls.chan };
 }
 
-// One worker job. m.t 'volume': {data: ArrayBuffer of the rg8 volume, dims, calib, brick, half: also the 256 copy, skipFullBricks?: owner already has the exact full table}.
-// Returns data, bricks / brickDims (null only when requested), and half: {data, dims, bricks, brickDims} | null.
+// One worker job. m.t 'volume': {data: ArrayBuffer of the rg8 volume, dims, calib, brick, half: also the 256 copy} -> {data (returned), bricks, brickDims, half: {data, dims, bricks, brickDims} | null}.
 // m.t 'cls': {src: ArrayBuffer of the grid the classification is built on, dims, calib, editDescs / editSourceDims (the processing masks, built here on `dims`), regionItems (the analysis index, built
 // here on `dims`), order, state: {key: {active, enabled, min, max}}, brickDimsFull, brickDimsHalf | null, mask: the shown-segment mask of the combined texture (-1: none), maskField: {band, sigma, margin, pad} the smoothing of the classified slots' processing masks (smoothEditMaskOf; absent: the masks stay 0 / 255)}
 // -> {cls, dist, combo, cls4, occFull, occHalf, src (comes back), edit: {data | null, active, maskOnly}, region}.
+// post(message, transferList). Self-contained apart from the functions listed in prepWorkerSource.
 // post(message, transferList). Self-contained apart from the functions listed in prepWorkerSource.
 export function prepRun(m, post) {
   try {
     if (m.t === 'volume') {
       const data = new Uint8Array(m.data);
-      // The raw full table may be retained by the caller. The half table
-      // must still be computed from its actual averaged grid.
+      // the grid's own bricks: from the source extremes (a reduced drawn grid of at most 256), else from the 2x2x2 block extremes of the halving when the grid has a 256 copy and every side is even (brick k of 8 voxels with one voxel of overlap = the blocks 4k - 1 .. 4k + 4: at most one voxel wider
+      // on each side than the exact brick, never narrower: a safe superset, and one pass over the blocks instead of the whole grid), else exactly as before (computeBricksOf)
       const b = m.skipFullBricks === true ? null : computeBricksOf(data, m.dims, m.calib, m.brick);
       const out = { t: 'volume', id: m.id, data: m.data, bricks: b?.bricks ?? null, brickDims: b?.brickDims ?? null, half: null }, tr = b ? [m.data, b.bricks.buffer] : [m.data];
       if (m.half) {

@@ -1,21 +1,21 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { volume, activeSeries, incNextSegmentMaskVolumeId, childSegments, analysisRegions } from './state.js?v=20261222-build901';
-import { isChildKey, childSegNormalizeName, childSegColorCss } from './segment-look.js?v=20261222-build901';
-import { childByKey, childKeysOf, childDisplayName, onChildSegChange, emitChildSegChange, setChildRuns } from './child-segments.js?v=20261222-build901';
-import { tr } from './i18n.js?v=20261222-build901';
-import { HU_AXIS, axisFor, valueStepOf } from './histogram.js?v=20261222-build901';
-import { hexRgb } from './utils.js?v=20261222-build901';
-import { settings } from './app-settings.js?v=20261222-build901';
-import { buildThresholdMask, morphMask, fillMaskHoles, removeSmallMaskComponents } from './mask-ops.js?v=20261222-build901';
-import { thinSuppressActive, suppressThinMask } from './thin-suppress.js?v=20261222-build901';
-import { effectiveRanges } from './segment-exclusive.js?v=20261222-build901';
-import { regionHidden, setRegionHidden } from './region-visibility.js?v=20261222-build901';
-import { maskFromAnalysisRuns, intersectRunArrays, subtractRunArrays } from './run-length.js?v=20261222-build901';
-import { sourceFilterStages } from './source-filters.js?v=20261222-build901';
-import { gpuSlotOrder, slotSignature } from './segment-slots.js?v=20261222-build901';
-import { segmentPresetDefaults } from './dataset-reset.js?v=20261222-build901';
-import { dataRangeOf, shadeRangeOf, moveShadeEnd, autoShadeRange, shadeSpanOf, createShadeAutoScheduler } from './cap-shade.js?v=20261222-build901';
+import { volume, activeSeries, incNextSegmentMaskVolumeId, childSegments, analysisRegions } from './state.js?v=20261222-build902';
+import { isChildKey, childSegNormalizeName, childSegColorCss } from './segment-look.js?v=20261222-build902';
+import { childByKey, childKeysOf, childDisplayName, onChildSegChange, emitChildSegChange, setChildRuns } from './child-segments.js?v=20261222-build902';
+import { tr } from './i18n.js?v=20261222-build902';
+import { HU_AXIS, axisFor, valueStepOf } from './histogram.js?v=20261222-build902';
+import { hexRgb } from './utils.js?v=20261222-build902';
+import { settings } from './app-settings.js?v=20261222-build902';
+import { buildThresholdMask, morphMask, fillMaskHoles, removeSmallMaskComponents } from './mask-ops.js?v=20261222-build902';
+import { thinSuppressActive, suppressThinMask } from './thin-suppress.js?v=20261222-build902';
+import { effectiveRanges } from './segment-exclusive.js?v=20261222-build902';
+import { regionHidden, setRegionHidden } from './region-visibility.js?v=20261222-build902';
+import { maskFromAnalysisRuns, intersectRunArrays, subtractRunArrays } from './run-length.js?v=20261222-build902';
+import { sourceFilterStages } from './source-filters.js?v=20261222-build902';
+import { gpuSlotOrder, slotSignature } from './segment-slots.js?v=20261222-build902';
+import { segmentPresetDefaults } from './dataset-reset.js?v=20261222-build902';
+import { dataRangeOf, shadeRangeOf, moveShadeEnd, autoShadeRange, shadeSpanOf, createShadeAutoScheduler } from './cap-shade.js?v=20261222-build902';
 // 'contrast' (造影領域) is the fifth preset; at most GPU_SEGMENT_SLOTS (4) are enabled at once (segment-slots.js)
 export const SEGMENT_PRESET_ORDER=['bone','soft','fat','lung','contrast'];
 export const segmentEditState=Object.fromEntries(SEGMENT_PRESET_ORDER.map(key=>[key,{baseRuns:null,baseSignature:'',keepRuns:null,excludeRuns:null,cutRuns:null,finalRuns:null,revision:0,undo:[],redo:[],surfaceGroup:null,rawCutSurface:false}]));
