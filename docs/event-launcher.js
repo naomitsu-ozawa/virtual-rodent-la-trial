@@ -6,14 +6,14 @@
 //   - below it the cards (one per dataset of event-mode.js EVENT_DATASETS) in an area that scrolls by itself
 // A card press opens the dataset through the page's own route ('vrl-event-sample' -> startSample), waits until the page is quiet, then prepares the VR data (prepareVrData + prepareVrGpu 'vr', the work of the
 // prepare panel) so that 「VRで見る」 starts with one press. Nothing is opened or prepared by itself when the page loads. With the mode off none of this exists (the elements go back where they were).
-import { tr } from './i18n.js?v=20261212-build873';
-import { EVENT_DATASETS, chooseEventLevel } from './event-mode.js?v=20261212-build873';
-import { eventCards, eventStatus, EVENT_STATUS_KEYS, openAndPrepare, waitForStandardOpen, createInflight } from './event-launcher-core.js?v=20261212-build873';
-import { settlePage } from './event-prepare-ui.js?v=20261212-build873';
-import { tutorialUiActive, restartTutorial } from './tutorial-ui.js?v=20261212-build873';
-import { sampleSliceUrl } from './sample-sets.js?v=20261212-build873';
-import { creditRows } from './sample-credit-ui.js?v=20261212-build873';
-import { sampleDataSaved } from './data-load.js?v=20261212-build873';
+import { tr } from './i18n.js?v=20261222-build901';
+import { EVENT_DATASETS, chooseEventLevel } from './event-mode.js?v=20261222-build901';
+import { eventCards, eventStatus, EVENT_STATUS_KEYS, openAndPrepare, waitForStandardOpen, createInflight } from './event-launcher-core.js?v=20261222-build901';
+import { settlePage } from './event-prepare-ui.js?v=20261222-build901';
+import { tutorialUiActive, restartTutorial } from './tutorial-ui.js?v=20261222-build901';
+import { sampleSliceUrl } from './sample-sets.js?v=20261222-build901';
+import { creditRows } from './sample-credit-ui.js?v=20261222-build901';
+import { sampleDataSaved } from './data-load.js?v=20261222-build901';
 
 const MOVED = ['tutorial-start-button', 'vr-view-button', 'ar-view-button'];
 const XR_CHECK_MS = 10000;
@@ -34,8 +34,28 @@ export async function judgeSamples(ids, read) {
   return out;
 }
 
+// One phase at a time. Only read/copy/cache report actual completed
+// items; the other worker/GPU stages (often 0/1 sentinels) are indeterminate.
+const LOAD_PHASES={
+  opening:['練習データを読み込み中','Opening practice data'],settling:['データを反映中','Applying practice data'],
+  support:['VR/ARの対応を確認中','Checking VR/AR availability'],module:['VR/ARの機能を読み込み中','Loading VR/AR support'],
+  data:['VR用データを準備中','Preparing the volume for VR'],read:['VR用データを読み込み中','Reading the VR data'],
+  copy:['3D画面からデータを転送中','Copying the 3D data'],cache:['保存済みVRデータを読み込み中','Reading the saved VR data'],
+  half:['軽量版のデータを作成中','Building the reduced volume'],mask:['加工マスクを準備中','Preparing the masks'],
+  cls:['描画の判定用データを準備中','Preparing classification data'],dist:['断面の描画用データを準備中','Preparing distance data'],
+  gpu:['GPUへの転送・描画を準備中','Preparing GPU upload and rendering']
+};
+const KNOWN_COUNT_PHASES=new Set(['read','copy','cache']);
+function eventLoadProgress({phase,done,total}){
+  if(!Object.hasOwn(LOAD_PHASES,phase)) phase='data';
+  if(KNOWN_COUNT_PHASES.has(phase)&&Number.isFinite(done)&&Number.isFinite(total)&&total>0){
+    return{phase,done:Math.min(total,Math.max(0,done)),total};
+  }
+  return{phase,done:0,total:0};
+}
+
 export function createEventLauncher({ doc = globalThis.document, g = globalThis, getVr = () => askVrModule(doc), getSaved = sampleDataSaved, getCached = null, recheckMs = RECHECK_MS, recheckMax = RECHECK_MAX } = {}) {
-  let on = false, bar = null, statusEl = null, launcher = null, cardsEl = null;
+  let on = false, bar = null, statusEl = null, progressEl = null, launcher = null, cardsEl = null, loadDetail = null;
   let phase = '', phaseSample = null, token = 0, vrMod = null, glow = false, wasReady = false; // glow = the top bar's VR / AR buttons pulse after the preparation finished
   const moved = [], inflight = createInflight();
   let held = 0; // other work that keeps the cards waiting (the データ panel's 最初の状態に戻す reopening the data)
@@ -50,17 +70,31 @@ export function createEventLauncher({ doc = globalThis.document, g = globalThis,
 
   // ---- status text
   const vrStillReady = () => { try { return !!vrMod?.vrReady?.(); } catch { return false; } };
+  function paintProgress(state){
+    if(!statusEl||!progressEl) return;
+    statusEl.dataset.state=state;
+    const active=state==='loading'||state==='preparing';
+    progressEl.hidden=!active;
+    if(!active){
+      progressEl.removeAttribute('value');
+      if(state){statusEl.dataset.i18n=EVENT_STATUS_KEYS[state];statusEl.textContent=tr(EVENT_STATUS_KEYS[state]);}
+      else{delete statusEl.dataset.i18n;statusEl.textContent='';}
+      return;
+    }
+    const p=loadDetail||{phase:state==='loading'?'opening':'data',done:0,total:0};
+    const label=LOAD_PHASES[p.phase][doc.documentElement.lang==='en'?1:0]+(p.total?' '+p.done+' / '+p.total:'');
+    delete statusEl.dataset.i18n;
+    if(statusEl.textContent!==label)statusEl.textContent=label;
+    if(p.total){progressEl.max=p.total;progressEl.value=p.done;}
+    else{progressEl.removeAttribute('max');progressEl.removeAttribute('value');}
+  }
   function render() {
     if (!on) return;
     const state = eventStatus({ loading: phase === 'loading', preparing: phase === 'preparing', ready: phase === 'ready' && vrStillReady() });
     if (state === 'ready' && !wasReady) glow = true; else if (state !== 'ready') glow = false; // starts when the preparation completes; a press / another card / a session stops it
     wasReady = state === 'ready';
     bar?.classList.toggle('is-ready-glow', glow);
-    if (statusEl) {
-      statusEl.dataset.state = state;
-      if (state) { statusEl.dataset.i18n = EVENT_STATUS_KEYS[state]; statusEl.textContent = tr(EVENT_STATUS_KEYS[state]); }
-      else { delete statusEl.dataset.i18n; statusEl.textContent = ''; }
-    }
+    paintProgress(state);
     const open = g.__vrlOpenSample, b = busy();
     for (const c of cardsEl?.querySelectorAll('[data-event-sample]') || []) {
       const sel = c.dataset.eventSample === open;
@@ -79,28 +113,41 @@ export function createEventLauncher({ doc = globalThis.document, g = globalThis,
     }
   }
   const stopGlow = () => { if (glow) { glow = false; render(); } };
-  function setPhase(p) { phase = p; render(); announce(); }
+  function setPhase(p) { if(phase!==p)loadDetail=null; phase = p; render(); announce(); }
   // another dataset was opened by some other route, or the prepared data is gone (a session used it): "ready" no longer holds
   function refresh() { if (phase === 'ready' && (g.__vrlOpenSample !== phaseSample || !vrStillReady())) phase = ''; render(); }
 
   // ---- the VR preparation that follows a card press: the same work as the prepare panel, once (the run in flight is shared with a button pressed meanwhile: vr-view.js prepareVrGpuOnce / prepareVrData)
   const xrAvailable = () => ['vr-view-button', 'ar-view-button'].some(id => { const b = doc.getElementById(id); return !!b && !b.hidden; });
-  async function prepareVr(stale = () => false) { // stale() = a card press was replaced or an XR session started meanwhile: no step starts any more (a session holds the GPU assets; a new preparation would build a second renderer beside it)
-    for (let t = 0; g.__vrlXrChecked !== true && t < XR_CHECK_MS; t += 200) await wait(200);
-    if (!xrAvailable()) return false; // no VR / AR in this browser: there is nothing to prepare for
+  async function prepareVr(stale, report) { // stale() = a card press was replaced or an XR session started meanwhile: no step starts any more (a session holds the GPU assets; a new preparation would build a second renderer beside it)
+    report({phase:'support'});
+    if (!(await xrOk())) return false; // no VR / AR in this browser: there is nothing to prepare for
     if (stale()) return true;
     return inflight.run('vr', async () => {
+      report({phase:'module'});
       const m = vrMod = await vrOnce();
       if (stale()) return true;
-      const P = await m.prepareVrData(() => {});
+      report({phase:'data'});
+      const P = await m.prepareVrData(report);
       if (stale()) return true;
+      report({phase:'gpu'});
       await m.prepareVrGpuOnce(P, 'vr');
       return true;
     });
   }
 
   // ---- n738: the marks of the cards. Judged when the page shows, after a card press, after the VR preparation, and when the cache list removed something (vrl-cache-changed)
-  const xrOk = async () => { for (let t = 0; g.__vrlXrChecked !== true && t < XR_CHECK_MS; t += 200) await wait(200); return xrAvailable(); }; // a browser without VR / AR never prepares VR data: its cards are never 「キャッシュ済み」
+  const xrOk = async () => {
+    if (g.__vrlXrChecked !== true) {
+      if (g.__vrlXrChecks) {
+        let id;
+        try { await Promise.race([g.__vrlXrChecks, new Promise(r => { id = setTimeout(r, XR_CHECK_MS); })]); }
+        finally { clearTimeout(id); }
+      }
+      else for (let t = 0; g.__vrlXrChecked !== true && t < XR_CHECK_MS; t += 200) await wait(200);
+    }
+    return xrAvailable();
+  }; // a browser without VR / AR never prepares VR data
   async function judge(ids = EVENT_DATASETS.map(d => d.sample), which = ['saved', 'cached']) {
     if (!on) return;
     const run = async (kind, read, set, gate) => {
@@ -133,6 +180,15 @@ export function createEventLauncher({ doc = globalThis.document, g = globalThis,
   async function press(d, { tutorial = false } = {}) {
     if (!on || busy()) return;
     const my = ++token;
+    let lastReport=-Infinity;
+    const report=raw=>{
+      if(my!==token||!on||(phase!=='loading'&&phase!=='preparing')) return;
+      const p=eventLoadProgress(raw),now=performance.now();
+      const update=p.phase!==loadDetail?.phase||p.total!==loadDetail?.total||p.done<p.total&&p.done<(loadDetail?.done??0)||
+        (p.total>0&&p.done===p.total&&loadDetail?.done!==p.done)||now-lastReport>=125;
+      loadDetail=p;
+      if(update){lastReport=now;paintProgress(phase);}
+    };
     chooseEventLevel(d.kind === 'level' ? d.id : null); // a dataset that is not a level chooses none (no mission), as before
     // with the tutorial switch on, Lv0 (骨梁) = the tutorial, started from ステップ1 (the start button has begun it already)
     if (!tutorial && d.id === 'lv0' && tutorialUiActive()) { try { restartTutorial(); } catch (e) { console.warn('Tutorial: Lv0 card', e); } }
@@ -143,9 +199,9 @@ export function createEventLauncher({ doc = globalThis.document, g = globalThis,
     let out = '';
     try {
       out = await openAndPrepare({
-        open: () => ev.detail.done, settle: () => settlePage(g),
+        open: () => ev.detail.done, settle: () => { report({phase:'settling'}); return settlePage(g); },
         standard: () => waitForStandardOpen({ sample: d.sample, read: () => g.__vrlStandardOpen, stop: () => my !== token }), // the standard-open record is set before the entry is stored (marked standard)
-        prepare: async () => { if (!await prepareVr(() => my !== token)) throw Object.assign(new Error('no VR / AR'), { quiet: true }); },
+        prepare: async () => { if (!await prepareVr(() => my !== token, report)) throw Object.assign(new Error('no VR / AR'), { quiet: true }); },
         isStale: () => my !== token, onPhase: p => { if (my === token) setPhase(p); },
       });
       if (out === 'ready' && my === token) refresh();
@@ -216,7 +272,9 @@ export function createEventLauncher({ doc = globalThis.document, g = globalThis,
     on = true; g.__vrlEventLayout = true; doc.documentElement.classList.add('vrl-event-layout');
     bar = el('div', 'event-bar'); bar.id = 'event-bar';
     statusEl = el('span', 'event-status'); statusEl.id = 'event-status'; statusEl.setAttribute('role', 'status'); statusEl.setAttribute('aria-live', 'polite');
-    bar.append(statusEl); topbar.after(bar);
+    progressEl=el('progress','event-load-progress');progressEl.setAttribute('aria-labelledby',statusEl.id);progressEl.hidden=true;
+    Object.assign(progressEl.style,{width:'clamp(64px,16vw,160px)',height:'12px',accentColor:'#63a4ff',pointerEvents:'none'});
+    bar.append(statusEl,progressEl); topbar.after(bar);
     for (const id of MOVED) { // the existing elements, moved (a comment keeps their place for disable)
       const e = doc.getElementById(id); if (!e) continue;
       const ph = doc.createComment(id); e.replaceWith(ph); bar.insertBefore(e, statusEl); e.addEventListener('click', stopGlow); moved.push({ e, ph });
@@ -235,7 +293,7 @@ export function createEventLauncher({ doc = globalThis.document, g = globalThis,
     // the tutorial button is mounted after the page started: it came into the bar without a place of its own; it goes before 「VRで見る」 again
     const late = bar?.querySelector('#tutorial-start-button'), vr = doc.getElementById('vr-view-button');
     if (late && vr?.parentNode) vr.parentNode.insertBefore(late, vr);
-    bar?.remove(); launcher?.remove(); bar = statusEl = launcher = cardsEl = null;
+    bar?.remove(); launcher?.remove(); bar = statusEl = progressEl = launcher = cardsEl = loadDetail = null;
     doc.documentElement.classList.remove('vrl-event-layout');
     try { doc.dispatchEvent(new CustomEvent('vrl-event-layout', { detail: { on: false } })); } catch { /* none */ }
     announce();

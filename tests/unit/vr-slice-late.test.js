@@ -1,0 +1,90 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { shaderTemplate, preprocess } from '../helpers/glsl-preprocess.js';
+
+// Build 888 (perf): in the dedicated-section programs ('combined': VRL_OPAQUE + VRL_NO_GENERAL, with the section events) the march only records where each slice lies and the
+// accumulation there; the slices are composited after the march, before the hit it stopped at is shaded (VRL_SLICE_LATE in vr-view.js). On Quest 3 (mouse head with structures,
+// one soft-tissue plane) the slice test inside the march cost a frame 31 ms against 9.6 ms after.
+const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
+const tpl = shaderTemplate(src);
+const program = (extra = [], limit = 2) => preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', ...(limit ? ['VRL_SEGCUT_LIMIT ' + limit, 'SECTION_PLANES ' + limit] : []), 'VRL_NOHIDE', ...extra]));
+const mainOf = t => t.slice(t.indexOf('void main(){'));
+const RECORD = 'if(lateN<SECTION_PLANES){lateT[lateN]=sliceAt;lateAcc[lateN]=acc;lateN++;}';
+const IN_LOOP = 'VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);';
+
+describe('build 888: the slices of the dedicated-section programs are composited after the march', () => {
+  it('in a combined program the march only records the slices; no slice test or colour runs before the composite, which comes before the hit is shaded', () => {
+    for (const limit of [1, 2, 4]) for (const part of [false, true]) {
+      const m = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...(part ? ['VRL_PART'] : [])], limit));
+      expect(m).toContain(RECORD);
+      const hit = m.indexOf('if(hitIdx>=0){'), comp = m.lastIndexOf('if(lateN>0){', hit);
+      expect(comp).toBeGreaterThan(m.indexOf(RECORD));
+      expect(hit).toBeGreaterThan(comp);
+      expect(m.slice(0, comp)).not.toMatch(/segSliceColor\(|lateSlice\(|segSliceShown\(/); // no slice test / colour in the march ...
+      // ... and the slices past the end of the march are composited as before, after the hit (the true accumulation)
+      expect(m.slice(hit)).toContain('while(HAS_SLICE&&acc.a<=ACC_STOP){');
+    }
+  });
+  it('the one-pass slice (lateSlice) only where its written-out test and tint are those of segSliceShown + sliceColorC (child segments, no VRL_PART / VRL_REGIONS), in both modes (build 891)', () => {
+    const fast = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE']));
+    expect(fast).toContain('for(int i=0;i<lateN;i++){VRL_MP vec4 sc=lateSlice(');
+    // build 891: no second copy of the composite (segSliceColor) beside it: lateSlice has the segment-only colour of sliceColorC (its test is the shown test above it)
+    expect(fast).not.toContain('segSliceColor(lateT[i]');
+    const full = program(['VRL_NO_GENERAL', 'VRL_OPAQUE']), late = full.slice(full.indexOf('vec4 lateSlice('), full.indexOf('void main(){', full.indexOf('vec4 lateSlice(')));
+    const segOnly = full.slice(full.indexOf('vec4 sliceColorC(')).match(/if\(sliceSegOnly>0\.5\)\{int si=\(ctShade>0\.5\|\|sliceTint>0\.0\)\?childVis\(p,CHILD_REG_VIS\(p,segmentIndexAt\(texCoord\(p\)\)\)\):-1;([^\n]*)\n/)[1];
+    expect(late).toContain('if(sliceSegOnly>0.5){int si=(ctShade>0.5||sliceTint>0.0)?childVis(p,ci):-1;' + segOnly.replace('sliceLook(p,sr.rgb,si,rd,ro)', 'sliceLook(p,sr.rgb,si,dir,o)'));
+    for (const extra of [['VRL_PART'], ['VRL_REGIONS']]) expect(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...extra])).not.toContain('lateSlice(');
+    expect(preprocess(tpl, new Set(['VRL_SEGCUT', 'VRL_SEGCUT_LIMIT 1', 'SECTION_PLANES 1', 'VRL_NO_GENERAL', 'VRL_OPAQUE']))).not.toContain('lateSlice('); // no child segments
+    // segment-only mode keeps the hit's own look: segSliceColor's childLook (the slot at the slice) is undone for the hit's slot
+    const t = program(['VRL_NO_GENERAL', 'VRL_OPAQUE']);
+    expect(t).toContain('vec4 keepA=vec4(0.0),keepM=vec4(0.0);if(hitIdx>=0){keepA=segAC[hitIdx];keepM=segMC[hitIdx];}');
+    expect(t).toContain('if(hitIdx>=0){segAC[hitIdx]=keepA;segMC[hitIdx]=keepM;}');
+  });
+  it('every other program composites its slices in the march, as before (not opaque, the general loop, no events, the shared interval, no dedicated planes, the general section program)', () => {
+    expect(program(['VRL_NO_GENERAL'])).toContain(IN_LOOP); // segments not opaque: the hits in the loop read the accumulation ('later')
+    expect(program(['VRL_OPAQUE'])).toContain(IN_LOOP); // the general loop
+    for (const t of [program(['VRL_NO_GENERAL']), program(['VRL_OPAQUE']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_NO_EVENTS']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_SHARED_INTERVAL']),
+      preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_NO_GENERAL', 'VRL_OPAQUE'])),
+      program(['VRL_NO_GENERAL', 'VRL_OPAQUE'], 0)]) { // the general section program (10 planes): its ten recorded slices measured 690 ms a frame on Quest 3
+
+      expect(t).not.toContain('lateN');
+    }
+  });
+
+  // The arithmetic of the composite, on random rays: front to back, a slice takes (1 - alpha so far) * sliceOpacity * its alpha; the march without the slices, scaled after each
+  // slice by (1 - sliceOpacity * its alpha), gives the same colour and alpha (the shader's loop below, written in JS)
+  it('compositing the slices after the march gives the sums of compositing them in it', () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const sliceOpacity = 0.6;
+    for (let ray = 0; ray < 500; ray++) {
+      const events = [];
+      const n = 1 + Math.floor(rnd() * 12);
+      for (let i = 0; i < n; i++) events.push(rnd() < 0.3 ? { slice: true, rgb: [rnd(), rnd(), rnd()], a: rnd() < 0.3 ? 0 : rnd() } : { slice: false, rgb: [rnd(), rnd(), rnd()], a: rnd() * 0.5 });
+      if (rnd() < 0.5) events.push({ slice: false, rgb: [rnd(), rnd(), rnd()], a: 1 }); // an opaque hit at the end (shaded after the composite, from the true alpha)
+      const add = (acc, rgb, c) => [acc[0] + rgb[0] * c, acc[1] + rgb[1] * c, acc[2] + rgb[2] * c, acc[3] + c];
+      // in the march (the previous shader)
+      let ref = [0, 0, 0, 0];
+      for (const e of events) ref = add(ref, e.rgb, (1 - ref[3]) * (e.slice ? sliceOpacity * e.a : e.a));
+      // after the march (build 888): the volume without the slices, the accumulation recorded at each slice; the opaque hit after the composite
+      const hitAtEnd = !events[events.length - 1].slice && events[events.length - 1].a === 1;
+      const marched = hitAtEnd ? events.slice(0, -1) : events;
+      let acc = [0, 0, 0, 0];
+      const lateT = [], lateAcc = [];
+      for (const e of marched) { if (e.slice) { lateT.push(e); lateAcc.push(acc.slice()); } else acc = add(acc, e.rgb, (1 - acc[3]) * e.a); }
+      if (lateT.length) {
+        let r = lateAcc[0].slice(), from = lateAcc[0].slice(), through = 1;
+        for (let i = 0; i < lateT.length; i++) {
+          const sc = lateT[i];
+          if (!(sc.a > 0)) continue; // the one-pass path skips a slice that adds nothing (the general path adds 0)
+          r = r.map((v, k) => v + through * (lateAcc[i][k] - from[k])); from = lateAcc[i];
+          const sk = sliceOpacity * sc.a;
+          r = add(r, sc.rgb, (1 - r[3]) * sk); through *= 1 - sk;
+        }
+        acc = r.map((v, k) => v + through * (acc[k] - from[k]));
+      }
+      if (hitAtEnd) { const h = events[events.length - 1]; acc = add(acc, h.rgb, (1 - acc[3]) * h.a); }
+      for (let k = 0; k < 4; k++) expect(acc[k]).toBeCloseTo(ref[k], 9);
+    }
+  });
+});

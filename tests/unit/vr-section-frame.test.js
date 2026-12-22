@@ -104,10 +104,10 @@ describe('the section frame under the depth occlusion', () => {
     expect(state(0, gl, false)).toBe(false); expect(state(0, gl, true)).toBe(false);
   });
   it('vr-view.js: the outline + arrow (one material) and the number tag are switched per frame from the same lit set as the glow; the glow and the other materials never write depth', () => {
-    expect(has(src, 'const occF=occlusionGpu();for(const pl of planes){const gc=glowBy.get(pl);')).toBe(true);
-    expect(has(src, 'const dTest=frameDepthTest(occF,gc!==undefined);pl.mat.depthTest=dTest;pl.handle.material.depthTest=dTest')).toBe(true);
+    expect(has(src, 'const occF=occlusionGpu();for(const pl of planes){const lit=glowBy.has(pl);')).toBe(true);
+    expect(has(src, 'const dTest=frameDepthTest(occF,lit);pl.mat.depthTest=dTest;pl.handle.material.depthTest=dTest')).toBe(true);
     // the glow (shown only while lit) is always on top
-    expect(src).toMatch(/MeshBasicMaterial\(\{color:0xffffff,transparent:true,opacity:0\.95,side:THREE\.DoubleSide,depthTest:false,depthWrite:false/);
+    expect(src).toMatch(/MeshBasicMaterial\(\{color,transparent:true,opacity:0\.95,side:THREE\.DoubleSide,depthTest:false,depthWrite:false/);
     // a thin frame / tag must not write depth: with the test on they would clip the labels drawn after them
     expect(has(src, 'new THREE.LineBasicMaterial({color,transparent:true,depthTest:false,depthWrite:false}),h=0.12')).toBe(true);
     expect(has(src, 'side:THREE.DoubleSide,depthTest:false,depthWrite:false}));\n  handle.rotation.y')).toBe(true);
@@ -117,7 +117,7 @@ describe('the section frame under the depth occlusion', () => {
     expect(ARROW_LEN).toBeGreaterThanOrEqual(0.03); expect(ARROW_LEN).toBeLessThanOrEqual(0.04); // was 0.09; the frame is 0.24 wide
     expect(has(src, 'const aL=ARROW_LEN,amat=new THREE.LineBasicMaterial({color,transparent:true,opacity:0,depthTest:false,depthWrite:false});')).toBe(true);
     expect(has(src, 'new THREE.Vector3(aL,0,0),new THREE.Vector3(0.72*aL,-0.22*aL,0)]),amat);')).toBe(true);
-    expect(has(src, 'pl.aOp=arrowFade(pl.aOp,gc!==undefined||performance.now()<pl.aFlash,dt);pl.amat.opacity=pl.aOp')).toBe(true); // gc = lit (laser on the band / tag) or grabbed (the glow set)
+    expect(has(src, 'pl.aOp=arrowFade(pl.aOp,lit||performance.now()<pl.aFlash,dt);pl.amat.opacity=pl.aOp')).toBe(true); // lit = laser on the band / tag, or grabbed (the glow set)
     expect(has(src, 'pl.arrow.visible=arrowShown(settings.cut,pl.cut,pl.aOp)&&!fHide;pl.arrow.scale.x=-pl.side;')).toBe(true); // the flip (side) still turns it
     expect(has(src, 'pl.side=-pl.side;pl.aFlash=performance.now()+ARROW_FLASH_MS')).toBe(true);
     expect(has(src, 'pl.mat.dispose();pl.amat.dispose();')).toBe(true);

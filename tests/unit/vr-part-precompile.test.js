@@ -21,7 +21,7 @@ describe('the page compiles the parts\' programs before the session', () => {
     expect(pre).toContain("settings?.precompileSets!==false&&setKeyOf(P)!=='-'");
     expect(pre).toContain('partPreKeys(four)');
     expect(pre).toContain('partMaterialsOf(own,u)');
-    expect(pre).toContain('compileVariantPrograms(renderer,pk.map(k=>pv.vars[k]),pk.map(k=>pv.rays[k]))');
+    expect(pre).toContain('compileVariantPrograms(renderer,pk.map(k=>pv.vars[k]),pk.map(k=>pv.rays[k]),[],alive)');
     expect(pre).toContain('assets.warmMore.push(');
     // not behind shouldPrecompileSets: a device with a parallel compile (the Quest) needs it too
     expect(pre).not.toContain('shouldPrecompileSets');
@@ -42,7 +42,7 @@ describe('the page compiles the parts\' programs before the session', () => {
 
 describe('one page preparation for VR and AR, and the box-sized bake programs compiled before the session without a parallel compile', () => {
   it('the page\'s renderer has an alpha channel wherever AR can start; VR and AR both take it (AR only with the alpha channel); a VR session clears opaque', () => {
-    expect(src).toContain("const alpha=mode==='ar'||await arSupported(),renderer=new THREE.WebGLRenderer({antialias:false,alpha,preserveDrawingBuffer:false});");
+    expect(src).toContain("const alpha=mode==='ar'||await arSupported();");
     expect(src).toContain("xr.isSessionSupported('immersive-ar')");
     expect(src).toContain("let gpu=gpuPrepared&&gpuPrepared.key===vrDataKey()&&(mode!=='ar'||gpuPrepared.alpha)?gpuPrepared:null;");
     expect(src).toContain("let g=gpuPrepared&&gpuPrepared.key===p.key&&(mode!=='ar'||gpuPrepared.alpha)?gpuPrepared:null;");
@@ -55,7 +55,7 @@ describe('one page preparation for VR and AR, and the box-sized bake programs co
     expect(pre).toContain("four?['noEvents','combined','noEvents4','combined4']:['noEvents','combined']");
     expect(pre).toContain("[{...definesOfKey(own),VRL_CLSBOX:''},{...definesOfKey(own),VRL_NOHIDE:'',VRL_CLSBOX:''}]");
     expect(pre).toContain('makeVolumeBase(defs,ub,clsBoxFragment())');
-    expect(pre).toContain('compileVariantPrograms(renderer,bk.map(k=>bv[k]),bk.map(k=>rayMaterialOf(bv[k])))');
+    expect(pre).toContain('compileVariantPrograms(renderer,bk.map(k=>bv[k]),bk.map(k=>rayMaterialOf(bv[k])),[],alive)');
     expect(pre).toContain('assets.box={k:own,keys:bk}');
     expect(src).toContain("makeVolumeBase(fl==='hb'?{...definesOfKey(setKey),VRL_NOHIDE:'',VRL_CLSBOX:''}:{...definesOfKey(setKey),VRL_CLSBOX:''},q.nu,clsBoxFragment())");
   });

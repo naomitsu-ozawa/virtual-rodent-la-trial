@@ -34,14 +34,21 @@ const realScaleOf = longMm => longMm / 1000 / NORM_LONG;
 export const isOversize = longMm => longMm / 1000 > MAX_LONG_M + 1e-9;
 
 // holder-scale limits {min, max, locked}: 1x (real size) .. 0.30 m longest side; oversize data: both = 0.30 m (locked, shown below 1x)
-export function scaleLimits(longMm) {
+export function scaleLimits(longMm, maxM) {
+  // Only a scoped preview passes an override; preserve normal unknown-size and oversize behavior.
+  if(maxM>0&&maxM<=MAX_LONG_M){
+    const max=maxM/NORM_LONG;
+    if(!(longMm>0))return {min:Math.min(FALLBACK_MIN,max),max,locked:false};
+    const min=Math.min(realScaleOf(longMm),max);
+    return {min,max,locked:min===max};
+  }
   if (!(longMm > 0)) return { min: FALLBACK_MIN, max: FALLBACK_MAX, locked: false };
   const cap = MAX_LONG_M / NORM_LONG;
   if (isOversize(longMm)) return { min: cap, max: cap, locked: true };
   return { min: Math.min(realScaleOf(longMm), cap), max: cap, locked: false };
 }
-export function clampScale(s, longMm) {
-  const l = scaleLimits(longMm);
+export function clampScale(s, longMm, maxM) {
+  const l = scaleLimits(longMm, maxM);
   return Math.min(l.max, Math.max(l.min, s));
 }
 
@@ -77,27 +84,27 @@ export const smallForTutorial = (holderScale, longMm, mag = 1) => holderScale < 
 
 // two-hand pinch: the new scale from the scale and hand distance at the grab (s0, d0) and the current distance d.
 // Always derived from the grab values (not accumulated), so pushing past a limit and coming back resumes exactly where the hands cross the limit.
-export function pinchScale(s0, d0, d, longMm) {
-  const l = scaleLimits(longMm);
+export function pinchScale(s0, d0, d, longMm, maxM) {
+  const l = scaleLimits(longMm, maxM);
   if (l.locked) return l.max;
-  return clampScale(s0 * d / Math.max(d0, 1e-3), longMm);
+  return clampScale(s0 * d / Math.max(d0, 1e-3), longMm, maxM);
 }
 
 // slider position (0..1) <-> holder scale, logarithmic between the limits of scaleLimits (left end = the lower limit = real size,
 // right end = the upper limit = 0.30 m longest side; unknown size: FALLBACK_MIN..FALLBACK_MAX). Locked (oversize) data has no range: position 0 / the locked scale.
 // The ends are returned exactly (no exp / log round trip), everything in between is clamped into the limits.
-export function scalePosOf(s, longMm) {
-  const l = scaleLimits(longMm);
+export function scalePosOf(s, longMm, maxM) {
+  const l = scaleLimits(longMm, maxM);
   if (l.locked || !(l.max > l.min) || !(s > 0)) return 0;
   return Math.min(1, Math.max(0, Math.log(s / l.min) / Math.log(l.max / l.min)));
 }
-export function posToScale(pos, longMm) {
-  const l = scaleLimits(longMm);
+export function posToScale(pos, longMm, maxM) {
+  const l = scaleLimits(longMm, maxM);
   if (l.locked) return l.max;
   const p = Math.min(1, Math.max(0, +pos || 0));
   if (p <= 0) return l.min;
   if (p >= 1) return l.max;
-  return clampScale(l.min * Math.pow(l.max / l.min, p), longMm);
+  return clampScale(l.min * Math.pow(l.max / l.min, p), longMm, maxM);
 }
 // the same in the shown unit, the real-size magnification (known physical size only; 0 / 0 without one)
 export const magToPos = (mag, longMm) => (longMm > 0 ? scalePosOf(mag * realScaleOf(longMm), longMm) : 0);
@@ -106,11 +113,11 @@ export const posToMag = (pos, longMm) => (longMm > 0 ? realMagnification(posToSc
 // the － / ＋ buttons at the ends of the 拡大率 slider: one press multiplies the scale by 1 / SCALE_STEP or SCALE_STEP (a constant step on the log track), clamped to the
 // limits of scaleLimits (real size .. 30 cm longest side); locked data does not move. Holding repeats (vr-view.js, value-step.js timing: starts after 0.4 s, then one step every 0.1 s).
 export const SCALE_STEP = 1.1;
-export function scaleStep(s, dir, longMm, steps = 1) { // steps: how many 1.1 steps at once (1 for a press and for every repeat of a hold)
-  const l = scaleLimits(longMm);
-  if (l.locked || !(s > 0)) return clampScale(s, longMm);
+export function scaleStep(s, dir, longMm, steps = 1, maxM) { // steps: how many 1.1 steps at once (1 for a press and for every repeat of a hold)
+  const l = scaleLimits(longMm, maxM);
+  if (l.locked || !(s > 0)) return clampScale(s, longMm, maxM);
   const n = Math.max(1, Math.round(+steps || 1)), d = dir < 0 ? -1 : 1;
-  return clampScale(s * Math.pow(SCALE_STEP, d * n), longMm);
+  return clampScale(s * Math.pow(SCALE_STEP, d * n), longMm, maxM);
 }
 
 // the 表示 tab's row of the VR full menu (1024 px board, rows 80 px apart, the bottom row at yb): 拡大率 label + slider + the 実寸 button on one row (yb - 320), and the

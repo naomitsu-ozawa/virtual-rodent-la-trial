@@ -66,10 +66,11 @@ describe('wiring in vr-view.js (not runnable here)', () => {
     expect(src).toContain('if(vis.length)gl=glassHit(c,vis);');
     expect(src).toContain('band,glass:gl,tissue:vx,plane:sx,');
   });
-  it('the glass is not drawn when idle: hidden at creation, shown only while a laser is on it; it is never raycast', () => {
+  it('the glass is never drawn (build 892: no faint fill while a laser is on it, a section with the focus looks as without it); it is never raycast', () => {
     expect(src).toContain('glass.renderOrder=1;glass.visible=false;obj.add(glass);');
-    expect(src).toContain('pl.glass.visible=glassBy.has(pl)&&!fHide;');
-    expect(src).toContain("if(rr?.kind==='section'&&rr.ref?.glass&&!c.userData.drag)glassBy.add(rr.ref.pl)");
+    expect(src).toContain('pl.glass.visible=false;');
+    expect(src).not.toMatch(/pl\.glass\.visible=(?!false;)/);
+    expect(src).not.toContain('glassBy');
     expect(src).toContain('pl.glass.material.dispose()');
     expect(src).not.toMatch(/intersectObjects?\([^)]*glass/);
   });

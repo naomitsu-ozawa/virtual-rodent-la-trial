@@ -213,7 +213,7 @@ describe('no double preparation', () => {
   it('vr-view.js: the prepare panel and the card press share the GPU run (prepareVrGpuOnce); the button takes the panel while it runs (vrGpuBusy)', () => {
     const vr = SRC('vr-view.js'), app = SRC('app.js');
     expect(vr).toContain('g=await prepareVrGpuOnce(p,mode)}');
-    expect(vr).toContain('if(gpuInflight&&gpuInflight.key===P.key)return gpuInflight.promise;'); // one preparation for both modes
+    expect(vr).toContain('if(gpuInflight&&gpuInflight.key===P.key&&gpuInflight.gen===gen)return gpuInflight.promise;'); // one preparation for both modes
     expect(vr).toContain("if(gpuPrepared&&gpuPrepared.key===P.key&&(mode!=='ar'||gpuPrepared.alpha))return Promise.resolve(gpuPrepared);");
     expect(vr).toContain('export const vrGpuBusy=()=>!!gpuInflight;');
     expect(app).toContain('if(m.vrReady()&&!m.vrGpuBusy())await go();else{');
@@ -221,7 +221,7 @@ describe('no double preparation', () => {
     expect(ui).toContain("inflight.run('vr', async () => {");
     expect(ui).not.toMatch(/\bimport\(/); // the VR module comes from app.js (event 'vrl-vr-module'): no second loader (the export gate pins the dynamic imports of the pages)
     expect(app).toContain("document.addEventListener('vrl-vr-module',e=>{e.detail.done=vrModule()});");
-    expect(ui).toContain('await m.prepareVrData(() => {});');
+    expect(ui).toContain('await m.prepareVrData(report);');
     expect(ui).toContain("await m.prepareVrGpuOnce(P, 'vr');");
   });
 });
@@ -237,11 +237,11 @@ function fakeDom() {
     return !!m && camel(m[1]) in e.dataset && (m[2] === undefined || e.dataset[camel(m[1])] === m[2]);
   };
   const node = (tag, isComment = false) => {
-    const e = { tag, isComment, id: '', className: '', hidden: false, disabled: false, dataset: {}, children: [], parentNode: null, attrs: {}, _text: '', onclick: null, onerror: null, _ls: [],
+    const e = { tag, isComment, id: '', className: '', hidden: false, disabled: false, dataset: {}, style: {}, children: [], parentNode: null, attrs: {}, _text: '', onclick: null, onerror: null, _ls: [],
       classList: { add: c => { if (!e.className.split(/\s+/).includes(c)) e.className = (e.className + ' ' + c).trim(); }, remove: c => { e.className = e.className.split(/\s+/).filter(x => x && x !== c).join(' '); }, toggle: (c, on) => (on ? e.classList.add(c) : e.classList.remove(c)), contains: c => e.className.split(/\s+/).includes(c) },
       addEventListener: (t, f) => { if (t === 'click') e._ls.push(f); }, removeEventListener: (t, f) => { e._ls = e._ls.filter(x => x !== f); },
       click: () => { e._ls.slice().forEach(f => f({})); e.onclick?.(); },
-      setAttribute: (k, v) => { e.attrs[k] = String(v); }, getAttribute: k => e.attrs[k] ?? null,
+      setAttribute: (k, v) => { e.attrs[k] = String(v); }, removeAttribute: k => { delete e.attrs[k]; }, getAttribute: k => e.attrs[k] ?? null,
       get textContent() { return e._text; }, set textContent(v) { e._text = String(v); },
       append: (...k) => k.forEach(c => { c.remove?.(); c.parentNode = e; e.children.push(c); }),
       insertBefore: (c, ref) => { c.remove?.(); c.parentNode = e; const i = ref ? e.children.indexOf(ref) : -1; if (i < 0) e.children.push(c); else e.children.splice(i, 0, c); },
@@ -277,7 +277,7 @@ describe('the page layout (fake DOM)', () => {
     const bar = t.doc.getElementById('event-bar');
     expect(bar.parentNode).toBe(t.doc.body);
     expect(t.doc.body.children.indexOf(bar)).toBe(t.doc.body.children.indexOf(t.topbar) + 1); // right under the top bar
-    expect(bar.children.map(c => c.id)).toEqual(['tutorial-start-button', 'vr-view-button', 'ar-view-button', 'event-status']);
+    expect(bar.children.map(c => c.id)).toEqual(['tutorial-start-button', 'vr-view-button', 'ar-view-button', 'event-status', '']); // the last child is the load-progress bar (no id)
     expect(bar.children[0]).toBe(t.tut); expect(bar.children[1]).toBe(t.vrB); expect(bar.children[2]).toBe(t.arB); // the same elements, moved: nothing re-created
     expect(t.arB.hidden).toBe(true); // their own show / enable state is not touched
     expect(t.actions.children.filter(c => !c.isComment).length).toBe(0);
@@ -325,7 +325,7 @@ describe('the page layout (fake DOM)', () => {
     const card = t.doc.getElementById('event-cards').querySelector('[data-event-level="lv2"]');
     card.onclick();
     expect(t.launcher.phase).toBe('loading');
-    expect(t.doc.getElementById('event-status').textContent).toBe('読み込み中…');
+    expect(t.doc.getElementById('event-status').textContent).toBe('練習データを読み込み中'); // the first named phase (LOAD_PHASES.opening)
     expect(card.disabled).toBe(true); expect(t.doc.getElementById('event-cards').querySelector('[data-event-level="lv0"]').disabled).toBe(true);
     gate.release();
     await vi.waitFor(() => expect(t.launcher.phase).toBe('ready'), { timeout: 8000 });

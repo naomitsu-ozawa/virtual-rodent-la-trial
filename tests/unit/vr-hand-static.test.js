@@ -50,7 +50,7 @@ describe('vr-view.js: hand tracking is optional and every hand branch is guarded
     // the single-hand grab and the two-hand distance (scale) use the same holder; two fists = two grips = pinchScale as for two controllers
     expect(lineOf(src, 'else if(grabbing.size===1)')).toContain('holdOf([...grabbing][0]).attach(holder)');
     expect(lineOf(src, 'const handDist=')).toContain('holdOf(controllers[0]).getWorldPosition(tmpA);holdOf(controllers[1]).getWorldPosition(tmpB)');
-    expect(src).toContain('if(twoHand)holder.scale.setScalar(pinchScale(twoHand.s0,twoHand.d0,handDist(),realLongMm()));');
+    expect(src).toContain('if(twoHand)holder.scale.setScalar(pinchScale(twoHand.s0,twoHand.d0,handDist(),realLongMm(),zoomLimit()));');
     for (const w of ['help.mesh.parent===holdOf(c)', 'p.parent===holdOf(c)', 'hist.group.parent===holdOf(c)']) expect(src).toContain(w);
   });
   it('a controller: holder(c) is c itself; a hand: its palm anchor, only once the anchor was placed', () => {

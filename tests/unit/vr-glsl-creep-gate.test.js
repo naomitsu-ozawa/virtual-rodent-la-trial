@@ -28,7 +28,7 @@ function makeGrid(rand, nSpheres) {
 
 // the model of one ray; gate = 'always' (the check at every sample: the march without the gate) | 'gated' (only while chk)
 function march(grid, ray, gate, o = {}) {
-  const { data, bits } = grid, stp = o.stp, useSkip = o.useSkip !== false, jumpOn = o.jumpOn !== false, refine = true;
+  const { data, bits } = grid, stp = o.stp, useSkip = o.useSkip !== false, jumpOn = o.jumpOn !== false, refine = true, lateF = o.lateF === true; // lateF: build 898 (VRL_OPAQUE), no prevF carried, the value at lo read at the hit
   const [bx, by] = skipGrid(DIMS);
   const clampTc = v => Math.min(Math.max(v, 0), 0.999999);
   const fetch = tc => { // the linear sample (rgba, 0..1) of the texel grid, clamp to edge, texel centres at (i + 0.5) / N
@@ -68,13 +68,14 @@ function march(grid, ray, gate, o = {}) {
     for (let s = 0; s < 4; s++) if (f[s] >= 0) { idx = s; curF = f[s]; break; }
     if (idx !== lastIndex) {
       if (idx >= 0) {
+        if (lateF) { let f0 = 0, iso = refine && prevValid; if (iso) { f0 = Math.max(...fOf(fetch(pos(previousT)))); iso = f0 < 0; } hit = { idx, lo: previousT, hi: t, f0, f1: curF, nb: prevValid ? 6 : 2, iso }; lastIndex = idx; break; }
         if (prevSkip && prevValid) { const g = fOf(fetch(pos(previousT))); prevF = Math.max(...g); }
         hit = { idx, lo: previousT, hi: t, f0: prevF, f1: curF, nb: prevValid ? 6 : 2, iso: refine && prevValid && prevF < 0 };
         lastIndex = idx; break;
       }
       lastIndex = idx;
     }
-    prevSkip = false; prevValid = true; prevF = idx >= 0 ? curF : Math.max(...f);
+    prevSkip = false; prevValid = true; if (!lateF) prevF = idx >= 0 ? curF : Math.max(...f);
     previousT = t; t += stp;
   }
   return { out: { hit, iters, t, lastIndex, prevValid, previousT }, st };
@@ -110,6 +111,23 @@ describe('the creep gate: the result of a ray does not change', () => {
       if (opt.jumpOn !== false) { expect(tot.omittedSet).toBeGreaterThan(0); expect(tot.rdGated).toBeLessThan(tot.rd); expect(tot.isoHits).toBeGreaterThan(20); }
     });
   }
+  it('build 898: the secant\'s outside value read after the loop (no prevF carried) gives the same hit: bracket, hitNb, hitIso, and where the secant runs the same f0', () => {
+    const rand = rng(777); let hits = 0, iso = 0;
+    for (const opt of [{ stp: 1.5 }, { stp: 1.0 }, { stp: 0.7 }]) for (let g = 0; g < 3; g++) {
+      const data = makeGrid(rand, 3 + g * 2), grid = { data, bits: buildSkipOccupancy({ data, dims: DIMS, chan: [0, 1, -1, -1], mask: 0b11 }) };
+      for (let i = 0; i < 500; i++) {
+        const ray = makeRay(rand), a = march(grid, ray, 'gated', opt), b = march(grid, ray, 'gated', { ...opt, lateF: true });
+        const { f0: fa, ...ha } = a.out.hit || {}, { f0: fb, ...hb } = b.out.hit || {};
+        expect(hb).toEqual(ha); expect(b.out.iters).toBe(a.out.iters); expect(b.out.t).toBe(a.out.t);
+        if (a.out.hit) { hits++; if (a.out.hit.iso) { iso++; expect(fb).toBe(fa); } }
+      }
+    }
+    expect(hits).toBeGreaterThan(500); expect(iso).toBeGreaterThan(50); // secant hits (with skipped samples before them: the lazily read value of the gated march)
+    // the shader: the opaque marches carry no prevF, the hit reads it (one place), the other marches keep theirs
+    expect(count(src, '#ifdef VRL_OPAQUE\n   prevSkip=false;prevValid=true; // build 898')).toBe(2);
+    expect(count(src, 'f0=max(max(g0,g1),max(g2,g3));hitIso=f0<0.0;}')).toBe(1);
+    expect(count(src, 'if(prevSkip&&prevValid){vec4 qp=')).toBe(0);
+  });
   it('the model is tied to the shader: the GLSL gates both opaque marches (no events / events) by `chk`, set from dd after the overrides and before the jump, false at the ray start', () => {
     expect(count(src, 'bool chk=false;')).toBe(1);
     expect(count(src, 'if(useSkip>0&&chk){')).toBe(2);

@@ -86,7 +86,7 @@ describe('laser colour: spring green for the LEFT hand only (right keeps its ora
   });
 });
 
-describe('laser colour helper (laserColorOf) is shared by the laser, its dot and the held-frame glow', () => {
+describe('laser colour helper (laserColorOf) is shared by the laser and its dot', () => {
   it('left = LASER_COLOR, right = its hand colour; the ray / dot line uses the helper', () => {
     expect(src).toContain("laserColorOf=c=>c.userData.source?.handedness==='left'?LASER_COLOR:handColor(c)");
     expect(src).toContain('const hc=laserColorOf(c),dot=c.userData.dot;ray.material.color.setHex(hc);dot.material.color.setHex(hc);');
@@ -100,14 +100,20 @@ describe('surface / section cursor takes the pointing hand\'s laser colour', () 
   });
 });
 
-describe('section frame glow: white when pointed at, the holding hand\'s laser colour when held', () => {
-  const block = grab(/if\(section\.on\)\{const glowBy=new Map\(\);[^\n]*\n[^\n]*\n[^\n]*\n/);
-  it('the held pass (drag / press on a section) uses laserColorOf, the point pass uses white and never overrides a held frame', () => {
-    expect(block).toContain('const pr=c.userData.press,pl=c.userData.drag?.pl||glowPl(pr?.res);if(pl&&!glowBy.has(pl))glowBy.set(pl,laserColorOf(c))');
-    expect(block).toContain('const rr=c.userData.res,nr=handIn.reach(c)');
-    expect(block).toContain('if(pl&&!glowBy.has(pl))glowBy.set(pl,0xffffff)');
-    expect(block.indexOf('glowBy.set(pl,laserColorOf(c))')).toBeLessThan(block.indexOf('glowBy.set(pl,0xffffff)'));
-    expect(block).not.toContain('handColor(');
+describe('section frame emphasis (build 892): the frame reads thicker in its own colour while pointed at or held (no white, no laser colour)', () => {
+  const block = grab(/if\(section\.on\)\{const glowBy=new Set\(\);[^\n]*\n[^\n]*\n[^\n]*\n[^\n]*\n/);
+  it('the band is narrow (h +- 0.75 mm) and made in the plane\'s own colour; nothing sets another colour on it', () => {
+    expect(src).toContain('const go=h+0.00075,gi=h-0.00075,');
+    expect(src).toContain('const glow=new THREE.Mesh(new THREE.ShapeGeometry(gs),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.95,');
+    expect(src).not.toMatch(/glow\.material\.color\.set/);
+    expect(src).not.toContain('glowBy.set(');
+  });
+  it('held (drag / press) and pointed at (laser or a hand\'s reach) both make it thick', () => {
+    expect(block).toContain('const pr=c.userData.press,pl=c.userData.drag?.pl||glowPl(pr?.res);if(pl)glowBy.add(pl)');
+    expect(block).toContain('const rr=c.userData.res,nr=handIn.reach(c),pl=glowPl(rr)||(nr?.kind===\'section\'?nr.ref:null);if(pl)glowBy.add(pl)');
+    expect(block).toContain('const lit=glowBy.has(pl);pl.glow.visible=lit&&!fHide;pl.glass.visible=false;');
+    expect(src).toContain('const dTest=frameDepthTest(occF,lit);');
+    expect(src).toContain('pl.aOp=arrowFade(pl.aOp,lit||performance.now()<pl.aFlash,dt);');
   });
   it('a record on the selected section\'s plane glows like a section (both passes)', () => {
     expect(src).toContain("const glowPl=r=>r?.kind==='section'?r.ref?.pl:(r?.kind==='record'&&r.ref?.plane?section.selected:null);");
@@ -119,14 +125,5 @@ describe('section frame glow: white when pointed at, the holding hand\'s laser c
     expect(glowPl({ kind: 'section', ref: { pl: 'P2' } }, 'P1')).toBe('P2');
     expect(glowPl({ kind: 'none', ref: null }, 'P1')).toBe(null);
   });
-  it('behaviour: simulate the two passes', () => {
-    const LASER = 0x00ff99, ORANGE = 0xff7a3d, WHITE = 0xffffff;
-    const colorOf = c => (c.hand === 'left' ? LASER : ORANGE);
-    const run = cs => { const m = new Map(); for (const c of cs) { const pl = c.drag ?? c.press; if (pl && !m.has(pl)) m.set(pl, colorOf(c)); } for (const c of cs) { const pl = c.hover; if (pl && !m.has(pl)) m.set(pl, WHITE); } return m; };
-    expect(run([{ hand: 'left', hover: 'A' }, { hand: 'right' }]).get('A')).toBe(WHITE);
-    expect(run([{ hand: 'left', drag: 'A', hover: 'A' }, { hand: 'right' }]).get('A')).toBe(LASER);
-    expect(run([{ hand: 'left' }, { hand: 'right', press: 'A', hover: 'A' }]).get('A')).toBe(ORANGE);
-    expect(run([{ hand: 'left', hover: 'A' }, { hand: 'right', drag: 'A' }]).get('A')).toBe(ORANGE); // a hold beats the other hand's hover
-    expect(run([{ hand: 'left', hover: 'B' }, { hand: 'right', drag: 'A' }]).get('B')).toBe(WHITE);
-  });
 });
+

@@ -186,7 +186,7 @@ describe('thumbstick click: short press vs hold (FRAME_HIDE_MS)', () => {
     controllers[1].userData.hideFrames = true; toggle(controllers[0]); expect(framesHidden()).toBe(false); expect(emitted).toEqual(['frame-hide', 'frame-show', 'frame-show']); // hidden by the other controller: this hold shows them
   });
   it('frames hidden: outline, tag, hover fill, glow and arrow are not drawn; no tag / band / glass for the laser; no empty-space drag; no section is dragged by a press; the clipping is untouched', () => {
-    expect(src).toContain('pl.glow.visible=gc!==undefined&&!fHide;pl.glass.visible=glassBy.has(pl)&&!fHide;pl.frameLine.visible=!fHide;pl.handle.visible=!fHide;');
+    expect(src).toContain('pl.glow.visible=lit&&!fHide;pl.glass.visible=false;pl.frameLine.visible=!fHide;pl.handle.visible=!fHide;');
     expect(src).toContain('pl.arrow.visible=arrowShown(settings.cut,pl.cut,pl.aOp)&&!fHide;');
     expect(src).toContain('const vis=section.on&&!fHide?planes.filter(p=>!draggedBy(p,c)):[];');
     expect(src).toContain('canDrag:anyOk&&!fHide&&(surfaceActive()||labelMode()||!vx)');
