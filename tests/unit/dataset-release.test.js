@@ -87,9 +87,10 @@ describe('wiring (source checks)', () => {
   });
   it('a preparation that finishes after the release is not kept, neither the CPU data nor the page-side GPU assets', () => {
     expect(vr).toMatch(/if\(gen===prepareGen\)prepared=P/);
-    expect(vr).toMatch(/if\(gen!==prepareGen\)\{disposeGpuPrepared\(\);return null\}/);
+    expect(vr).toMatch(/gen===prepareGen&&!running\?prepareVrGpu\(P,mode\):null/); // the page-side GPU assets are only built while the preparation is still current
   });
   it('the page-side WebGL context is ended with the textures (dispose() alone leaves it to the garbage collector)', () => {
-    expect(fnBody(vr, 'export function disposeGpuPrepared()')).toContain('forceContextLoss');
+    expect(fnBody(vr, 'export function disposeGpuPrepared()')).toContain('disposePreparedGpuAssets(');
+    expect(fnBody(vr, 'function disposePreparedGpuAssets(')).toContain('forceContextLoss');
   });
 });
