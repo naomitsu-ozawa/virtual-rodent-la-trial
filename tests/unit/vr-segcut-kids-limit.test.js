@@ -18,7 +18,7 @@ describe('fixed-count section programs with child segments', () => {
     expect(src).not.toContain('&&!kids?fieldSlots');
   });
   it('the page warms the plain 1..4-plane programs and the per-slot field programs for child sets too, without the shared-interval ones', () => {
-    expect(src).toContain("for(const limit of [0,1,2,3,4])for(const [shared,multi] of limit>1?(own.includes('C')?[[false,false],[false,true]]:[[true,false],[false,false],[false,true]]):[[false,false]])");
+    expect(src).toContain("for(const limit of hides?[0,1,2]:[0,1,2,3,4])for(const [shared,multi] of limit>1?(own.includes('C')?[[false,false],[false,true]]:[[true,false],[false,false],[false,true]]):[[false,false]])");
     expect(src).not.toContain("own.includes('C')?[0]:");
   });
   it('while a fixed-count program links, a child set asks for the general program in parallel', () => {

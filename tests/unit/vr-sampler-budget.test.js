@@ -49,7 +49,14 @@ describe('build 891: the sampler budget and the dedicated sections while a part 
     expect(src).toContain('if(parts.length&&partBodySet(variantKey()))why=1;');
     expect(src).not.toContain('if(parts.length)why=1;');
     // while the cut is baked the body's set is the ordinary one (partBodySet null), which segCutSet replaces by its VRL_SEGCUT copy
-    expect(src).toContain('partBodySet=vk=>partRes?.bakeBound?null:partBodySetRaw(vk);');
+    // build 899: nor while the bake can still come (the targets are hidden by their voxels, the hidden state is loose); a bake that cannot be made: the VRL_PART body
+    expect(src).toContain('partBodySet=vk=>partRes?.bakeBound||partCutHeld()?null:partBodySetRaw(vk);');
+    expect(src).toContain('const partCutHeld=()=>!!(parts.length&&planes.some(p=>p.target&&p.cut)&&partBakeCan());');
+    expect(src).toContain('if(!r.bakeBound&&partCutHeld())return true;');
+    expect(src).toContain('scEnsure(vk,true,drawLimit,drawMulti,true)');
+    // build 900: without a parallel compile (Quest) the page links the hidden-capable copies before the session
+    expect(src).toContain('for(const hides of nh?[false,true]:[false])for(const limit of hides?[0,1,2]:[0,1,2,3,4])');
+    expect(src).toContain("warmSec.keys.add(segCutProgramKey(own,nhx,limit,shared,multi)+'|'+vk);");
   });
 
   it('the slot selectors are uniforms the host fills from clsChan / segA of the same set (no per-fragment copies held through the march)', () => {
