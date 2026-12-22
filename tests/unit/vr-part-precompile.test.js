@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { PART_TEXT } from '../../docs/vr-part-view.js';
+import { shaderTemplate } from '../helpers/glsl-preprocess.js';
 
 const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
 const slice = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i + a.length); expect(i).toBeGreaterThan(-1); expect(j).toBeGreaterThan(i); return src.slice(i, j); };
@@ -107,5 +108,24 @@ describe('the cut-out board', () => {
     expect(draw).toContain('cut?PTc.cutSecs.replace(');
     expect(draw).toContain('PART_CUT_STAGES');
     expect(src).toContain("const PART_CUT_STAGES=['prep','calc','finish'];");
+  });
+});
+
+// every classification read must take the form the box rewrite knows, or the parts silently lose their box-sized texture
+describe('VRL_CLSBOX: the rewrite reaches every classification read of the shader', () => {
+  const fs = shaderTemplate(src);
+  const make = text => {
+    const from = src.indexOf('let clsBoxFs;'), to = src.indexOf('\n};\n', from) + 4;
+    return new Function('fragmentShader', 'console', src.slice(from, to) + 'return clsBoxFragment();')(text, { warn() {} });
+  };
+  it('no read is left on the combined grid, tcS is clamped wherever it is read, an unknown form is refused', () => {
+    const t = make(fs);
+    expect(t).not.toBeNull();
+    const reads = t.match(/texture\(cls4?Tex,[^;]{0,12}/g);
+    expect(reads.length).toBeGreaterThan(30); expect(reads.filter(r => !/^texture\(cls4?Tex,clsBox\(/.test(r))).toEqual([]);
+    const own = [...fs.matchAll(/texture\(cls4?Tex,tcS\)/g)];
+    expect(own.length).toBeGreaterThan(0);
+    for (const m of own) { const d = fs.lastIndexOf('vec3 tcS=', m.index); expect(fs.slice(d, d + 15)).toBe('vec3 tcS=clamp('); }
+    expect(make(fs + '\nvec4 x=texture(clsTex,other);')).toBeNull();
   });
 });

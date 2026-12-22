@@ -187,7 +187,7 @@ describe('every view uses the shared lighting (static)', () => {
     expect(src).toContain('in vec3 vLightOff;');
     expect(src).not.toMatch(OLD);
     // 4 surface hits (tight loop opaque / semi-transparent, the post-loop hit of the opaque variant, the general loop) + 2 cut faces
-    expect(src.match(/vrlShade\(later\?\(gHuMean<0\.5\*\(segA\[idx\]\.x\+segA\[idx\]\.y\)\?-n:n\):n,viewDir,vLightOff,vrlDepth01\(hi,o,halfExt\),later\?1\.0:0\.0,segM\[idx\]\.xyz\)/g)).toHaveLength(4);
+    expect(src.match(/vrlShade\(later\?\(gHuMean<0\.5\*\(segA\[idx\]\.x\+segA\[idx\]\.y\)\?-n:n\):n,viewDir,vLightOff,vrlDepth01\(hi,o,halfExt\),later\?1\.0:0\.0,(segM\[idx\]|LOOK_M\(idx\))\.xyz\)/g)).toHaveLength(4); // LOOK_M: the look of the slot in hand, segM[idx] where there is no such copy
     // the 2 cut faces: the cut look of every segment (vrlRealCut, lighting.js CUT_REAL), whatever its material
     expect(src.match(/vrlRealCut\(mix\(regionColor\(cp,segC\[ci\]\.rgb,ci\),vec3\(1\.0\),0\.22\),n,viewDir,vLightOff,vrlDepth01\(capAt,o,halfExt\)\)/g)).toHaveLength(2);
     expect(src).toContain('uniform vec4 segM[4];');
@@ -201,6 +201,7 @@ describe('every view uses the shared lighting (static)', () => {
     expect(src).toContain('float faceT=faceEnd>=0.0?t:-1.0;');
     expect(src.match(/if\(dd>=2\.7\)\{/g)).toHaveLength(3);
     expect(src.match(/if\(dd>=2\.7&&t<=faceT\)\{vec4 qf=(q|qHere);/g)).toHaveLength(3);
+    expect(src.match(/if\(jm>=jMin\)\{bool jump=true;\s*if\(t<=faceT\)\{vec4 qf=/g)).toHaveLength(2); // the two jump sites of the march by runs, guarded the same way
     expect(src.match(/max\(max\(dot\(qfc,sel0\)-off0,dot\(qfc,sel1\)-off1\),max\(dot\(qfc,sel2\)-off2,dot\(qfc,sel3\)-off3\)\)>=0\.0\)dd=0\.0;/g)).toHaveLength(2);
     expect(src).toContain('if(segmentIndexFromQ(qf)>=0)dd=0.0;}');
     expect(src.match(/if\(dd>=3\.0\)\{/g)).toHaveLength(1);

@@ -14,29 +14,42 @@ const IN_LOOP = 'VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);';
 
 describe('the slices of the dedicated-section programs are composited after the march', () => {
   it('in a combined program the march only records the slices; no slice test or colour runs before the composite, which comes before the hit is shaded', () => {
-    for (const limit of [1, 2, 4]) for (const part of [false, true]) {
-      const m = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...(part ? ['VRL_PART'] : [])], limit));
+    for (const [limit, multi] of [[1], [2], [4], [2, true], [3, true], [4, true]]) for (const part of [false, true]) {
+      const m = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...(multi ? ['VRL_SEGCUT_MULTI'] : []), ...(part ? ['VRL_PART'] : [])], limit));
+      const runs = !part && !(multi && limit === 4); // the march by runs (VRL_RUN_MARCH), not with a field per slot (four planes on several presets)
+      expect(m.includes('for(int run=0;run<32;run++){')).toBe(runs);
       // the body's programs (VRL_HIT_LATE) only step over the slices (sliceT[0 .. nextSlice)); a detached part's record the accumulation too
-      const record = part ? RECORD : 'while(HAS_SLICE&&SLICE_HEAD<=t+step)nextSlice++;';
+      const record = part ? RECORD : runs ? '{float tl=hitIdx>=0||capHit>=0?t+step:1e30;for(int i=0;i<SECTION_PLANES;i++){if(!HAS_SLICE||SLICE_HEAD>tl)break;nextSlice++;}}' : 'while(HAS_SLICE&&SLICE_HEAD<=t+step)nextSlice++;';
       expect(m).toContain(record); if (!part) expect(m).not.toContain(RECORD);
       const comp = m.indexOf('if(lateN>0){'), hit = m.indexOf('int idx=hitIdx;float lo=hitLo;');
       expect(comp).toBeGreaterThan(m.indexOf(record));
       expect(hit).toBeGreaterThan(comp);
       expect(m.slice(0, comp)).not.toMatch(/segSliceColor\(|lateSlice\(|segSliceShown\(/); // no slice test / colour in the march ...
       // ... and the slices past the end of the march are composited as before, after the hit (the true accumulation)
-      expect(m.slice(hit)).toContain('while(HAS_SLICE&&acc.a<=ACC_STOP){');
+      // (the march by runs steps over every slice of a ray that hits nothing, and what lies behind an opaque hit is not seen: nothing is left)
+      expect(m.slice(hit).includes('while(HAS_SLICE&&acc.a<=ACC_STOP){')).toBe(!runs);
     }
   });
   it('VRL_HIT_LATE: the march only finds where the ray ends; the cut face, the depth, the look of the child and the search bracket come after it, the cut face before the slices, the hit after them', () => {
     for (const extra of [[], ['VRL_REGIONS'], ['VRL_CLS4'], ['VRL_SEGCUT_MULTI']]) for (const limit of [1, 2, 4]) {
       const m = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...extra], limit));
-      const start = m.indexOf('for(int iter=0;iter<4096;iter++){'), cap = m.indexOf('if(capHit>=0){'), comp = m.indexOf('if(lateN>0){'), bracket = m.indexOf('hitLo=previousT;hitHi=t;'), hit = m.indexOf('int idx=hitIdx;float lo=hitLo;');
+      const start = Math.max(m.indexOf('for(int run=0;run<32;run++){'), 0) || m.indexOf('for(int iter=0;iter<4096;iter++){'), cap = m.indexOf('if(capHit>=0){'), comp = m.indexOf('if(lateN>0){'), bracket = m.indexOf('hitLo=previousT;hitHi=t;'), hit = m.indexOf('int idx=hitIdx;float lo=hitLo;');
       expect(start).toBeGreaterThan(0); expect(cap).toBeGreaterThan(start); expect(comp).toBeGreaterThan(cap); expect(bracket).toBeGreaterThan(comp); expect(hit).toBeGreaterThan(bracket);
       const march = m.slice(start, cap); // both copies of the loop
       expect(march.match(/iter<4096/g)).toHaveLength(2);
       expect(march).not.toMatch(/vrlRealCut\(|vrlShade\(|regionColor\(|childLook\(|depthMark\(|gradientAt\(|\bacc\b|hitLo|hitF1|lastIndex=idx/);
       expect(march.match(/\{hitIdx=idx;break;\}/g)).toHaveLength(2);
-      expect(march).toContain('if(ci>=0){capHit=ci;t=capAt;break;}');
+      const runs = !(extra[0] === 'VRL_SEGCUT_MULTI' && limit !== 2); // several presets: with two or three planes (one plane has one preset: the host never makes that program)
+      expect(march).toContain(runs ? 'if(ci>=0){capHit=ci;capT=capAt;break;}' : 'if(ci>=0){capHit=ci;t=capAt;break;}');
+      if (runs) {
+        expect(march).toContain('if(capHit>=0)t=capT;');
+        // a run ends at the next crossing, and still takes the sample at endT; on the cut side the field is read first, the class sample only where the ray cannot jump
+        expect(march).toContain('tE=min(tE,uintBitsToFloat(floatBitsToUint(endT)+1u));');
+        const cut = march.slice(march.indexOf('if(cutRun){'), march.indexOf('}else{', march.indexOf('if(cutRun){')));
+        expect(cut.indexOf('texture(segCutField,tcS)')).toBeGreaterThan(0); expect(cut.indexOf('vec4 q=texture(clsTex,tcS);')).toBeGreaterThan(cut.indexOf('t=nextJ;continue;'));
+        expect(march.match(/if\(t<=faceT\)\{vec4 qf=/g)).toHaveLength(2); // no jump from the entry sample on a box face, on both sides
+        expect(march.match(/iters\+\+;vec3 tcS/g)).toHaveLength(2); expect(march.match(/jumpLen\+=nextJ-t;/g)).toHaveLength(2); // the self-check's counts
+      }
     }
     // a detached part, the shared interval and the programs without the late slices keep the loop as it was
     for (const t of [program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_PART']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_SHARED_INTERVAL']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_NO_EVENTS']), program(['VRL_OPAQUE'])]) expect(t).not.toContain('capHit');
@@ -54,8 +67,13 @@ describe('the slices of the dedicated-section programs are composited after the 
     expect(late).toContain('if(sliceSegOnly>0.5){int si=(ctShade>0.5||sliceTint>0.0)?childVis(p,ci):-1;' + segOnly.replace('sliceLook(p,sr.rgb,si,rd,ro)', 'sliceLook(p,sr.rgb,si,dir,o)'));
     for (const extra of [['VRL_PART'], ['VRL_REGIONS']]) expect(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...extra])).not.toContain('lateSlice(');
     expect(preprocess(tpl, new Set(['VRL_SEGCUT', 'VRL_SEGCUT_LIMIT 1', 'SECTION_PLANES 1', 'VRL_NO_GENERAL', 'VRL_OPAQUE']))).not.toContain('lateSlice('); // no child segments
-    // segment-only mode keeps the hit's own look: segSliceColor's childLook (the slot at the slice) is undone for the hit's slot
-    const t = program(['VRL_NO_GENERAL', 'VRL_OPAQUE']);
+    // segment-only mode keeps the hit's own look.: one look for the slot in hand (VRL_ONE_LOOK), set again for the hit after the slices, before it is shaded
+    const one = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE']));
+    expect(program(['VRL_NO_GENERAL', 'VRL_OPAQUE'])).not.toContain('segAC');
+    const set = one.indexOf('childLook(chI,hitIdx);');
+    expect(set).toBeGreaterThan(one.indexOf('sc=lateSlice(')); expect(one.indexOf('int idx=hitIdx;float lo=hitLo;')).toBeGreaterThan(set);
+    // a detached part keeps the copies of the four slots: segSliceColor's childLook (the slot at the slice) is undone for the hit's slot
+    const t = program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_PART']);
     expect(t).toContain('vec4 keepA=vec4(0.0),keepM=vec4(0.0);if(hitIdx>=0){keepA=segAC[hitIdx];keepM=segMC[hitIdx];}');
     expect(t).toContain('if(hitIdx>=0){segAC[hitIdx]=keepA;segMC[hitIdx]=keepM;}');
   });

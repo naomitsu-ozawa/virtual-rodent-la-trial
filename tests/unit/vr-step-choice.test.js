@@ -49,6 +49,6 @@ describe('vr-view.js wiring', () => {
   });
   it('the step is a uniform of the shader and the 4096 iteration cap is unchanged', () => {
     expect(src).toContain('uniform float stepSize;');
-    expect((src.match(/for\(int iter=0;iter<4096;iter\+\+\)/g) || []).length).toBe(3);
+    expect((src.match(/for\(int iter=0;iter<4096;iter\+\+\)/g) || []).length).toBe(3 + 2); // + both sides of the march by runs, the same cap
   });
 });

@@ -1,10 +1,10 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { dicomCodecModulePromise, setDicomCodecModulePromise } from './state.js?v=20261222-build903';
-import { fmt, frameYield, isTabletRuntime, isDesktopRuntime } from './utils.js?v=20261222-build903';
-import { isNativeDicomTransferSyntax, COMPRESSED_DICOM_TRANSFER_SYNTAXES, encapsulatedFrameBytes, dicomImageFrameInfo } from './dicom.js?v=20261222-build903';
+import { dicomCodecModulePromise, setDicomCodecModulePromise } from './state.js?v=20261222-build904';
+import { fmt, frameYield, isTabletRuntime, isDesktopRuntime } from './utils.js?v=20261222-build904';
+import { isNativeDicomTransferSyntax, COMPRESSED_DICOM_TRANSFER_SYNTAXES, encapsulatedFrameBytes, dicomImageFrameInfo } from './dicom.js?v=20261222-build904';
 import dicomParser from './vendor/dicom-parser@1.8.21/index.js';
-import { storedLayout, storedValue, readStored } from './stored-bits.js?v=20261222-build903';
+import { storedLayout, storedValue, readStored } from './stored-bits.js?v=20261222-build904';
 export function sourceMprCacheLimit(){
  if(isTabletRuntime())return 1536*1024*1024;
  return Number.MAX_SAFE_INTEGER;
