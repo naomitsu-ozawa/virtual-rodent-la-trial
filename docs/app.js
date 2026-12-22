@@ -1,90 +1,90 @@
 
-import { ledgerText } from './mem-ledger.js?v=20261222-build900';
-import * as memVolumeIo from './volume-io.js?v=20261222-build900';
-import * as memSourceFilters from './source-filters.js?v=20261222-build900';
-import * as memState from './state.js?v=20261222-build900';
-import * as memGpu from './gpu-compute.js?v=20261222-build900';
-import { initSettingsDialog } from './settings-ui.js?v=20261222-build900';
-import { initTutorialUi } from './tutorial-ui.js?v=20261222-build900';
-import { initEventModeUi } from './event-mode-ui.js?v=20261222-build900';
-import { initSampleCreditUi } from './sample-credit-ui.js?v=20261222-build900'; // the credit box of a practice dataset with a license notice (sample5)
-import { logGpuError } from './gpu-diagnostics.js?v=20261222-build900';
-import { initThemeUi } from './theme-ui.js?v=20261222-build900';
-import { mark3DCurrent, mark3DStale, set3DState } from './three-state.js?v=20261222-build900';
-import { gpuVolumeRefresh, set3DBusy } from './three-status.js?v=20261222-build900';
+import { ledgerText } from './mem-ledger.js?v=20261222-build901';
+import * as memVolumeIo from './volume-io.js?v=20261222-build901';
+import * as memSourceFilters from './source-filters.js?v=20261222-build901';
+import * as memState from './state.js?v=20261222-build901';
+import * as memGpu from './gpu-compute.js?v=20261222-build901';
+import { initSettingsDialog } from './settings-ui.js?v=20261222-build901';
+import { initTutorialUi } from './tutorial-ui.js?v=20261222-build901';
+import { initEventModeUi } from './event-mode-ui.js?v=20261222-build901';
+import { initSampleCreditUi } from './sample-credit-ui.js?v=20261222-build901'; // the credit box of a practice dataset with a license notice (sample5)
+import { logGpuError } from './gpu-diagnostics.js?v=20261222-build901';
+import { initThemeUi } from './theme-ui.js?v=20261222-build901';
+import { mark3DCurrent, mark3DStale, set3DState } from './three-state.js?v=20261222-build901';
+import { gpuVolumeRefresh, set3DBusy } from './three-status.js?v=20261222-build901';
 import * as THREE from './vendor/three@0.186.0/build/three.webgpu.js';
 import './vendor/three@0.186.0/build/three.module.js';
 import dicomParser from './vendor/dicom-parser@1.8.21/index.js';
-import { MedicalVolumeRenderer } from './medical-volume.js?v=20261222-build900';
+import { MedicalVolumeRenderer } from './medical-volume.js?v=20261222-build901';
 import './vendor/fflate@0.8.2/index.js';
-import { rangeWheelSteps, installRangeEntry, setRangeEntryBounds } from './range-entry.js?v=20261222-build900';
-import { clampRangeValue, esc, fmt, frameYield, isIPadRuntime, rangeNumber, rangeStep } from './utils.js?v=20261222-build900';
-import { setMeshMaterialBackend, updateMeshDepth, setSegmentMeshMaterial } from './mesh-material.js?v=20261222-build900'; // the surface meshes evaluate the same lighting formula as the two volume shaders (lighting.js)
-import { materialKey } from './lighting.js?v=20261222-build900';
-import { groupSeries, parseFiles, UNNAMED_SERIES } from './dicom.js?v=20261222-build900';
-import { practiceSeriesName, sampleLoadingTextFor } from './sample-registry.js?v=20261222-build900';
-import './mask-ops.js?v=20261222-build900';
-import './run-length.js?v=20261222-build900';
-import './mesh-geometry.js?v=20261222-build900';
-import { applyLanguage, tr, I18N } from './i18n.js?v=20261222-build900';
-import { installComments, refreshCommentsUi } from './comment-ui.js?v=20261222-build900';
-import { installComment3d, updateComment3dMarkers } from './comment-3d.js?v=20261222-build900';
-import { installHuLine3d, updateHuLine3d } from './hu-line-3d.js?v=20261222-build900';
-import { installCrosshair, crosshairPointerDown, crosshairPointerMove, crosshairPointerEnd, setCrosshairMode, refreshCrosshairUi } from './crosshair-ui.js?v=20261222-build900';
-import './gpu-shaders.js?v=20261222-build900';
-import { analysisCutApplying, analysisCutScreen, analysisEditPreparing, analysisEditTargetKey, analysisEditTargetMode, analysisEditTool, analysisPendingCut, analysisRegions, ctRangeMode, current3DVolume, currentLanguage, cutControlPreviewRaf, filterRebuildTimer, incFilterRebuildRevision, incSourceRenderRevision, MPR3D_SURFACE_OPACITY_DEFAULT, mpr3DSurfaceOpacity, mpr3DVolumeOpacity, precisionRangeDrag, sceneState, sectionCapEnabled, sectionCapHatch, sectionCapOpacity, sectionSliceImageVisible, sectionViewOpen, sectionViewPlane, sectionViewReverse, setActiveId, setActiveSeries, setAnalysisCutApplying, setAnalysisCutScreen, setAnalysisCutStroke, setAnalysisEditPreparing, setAnalysisEditTargetKey, setAnalysisEditTargetMode, setAnalysisEditTool, setAnalysisPendingCut, setCtRangeMode, setCtRangeProfile, setCurrent3DVolume, setCutControlPreviewRaf, setFilterOrder, setMemoryGpuPreviewActive, setMpr3DSurfaceOpacity, setMpr3DVolumeOpacity, setPrecisionRangeDrag, setSceneState, setSectionCapEnabled, setSectionCapHatch, setSectionCapOpacity, setSectionSliceImageVisible, setSectionViewOpen, setSectionViewPlane, setSectionViewReverse, setSmoothingRefreshTimer, setSourceOrthogonalPlaneCacheBytes, setSourceVolume, setThreeDCancelRequested, setThreeRenderMode, setVolume, setVolumeAnalysisBusy, setVolumeAnalysisMode, smoothingRefreshTimer, sourceVolume, threeDApplying, threeDCancelRequested, threeDDirty, threeRenderMode, volume, volumeAnalysisBusy, volumeAnalysisMode, clearCrosshair, setCrosshairSlice } from './state.js?v=20261222-build900';
-import { $, sampleDemoBtn, sampleChoiceButtons, vrViewBtn, arViewBtn, analysisClearButton, analysisCutApply, analysisCutButton, analysisCutCancel, analysisCutDepth, analysisCutOffset, analysisCutPitch, analysisCutWidth, analysisCutYaw, analysisEditRemoveSelected, analysisEditTargetSelect, analysisKeepSelected, analysisLassoButton, analysisLassoDeselectButton, analysisDeselectAll, analysisEditDeselectAll, analysisLineCutButton, analysisMergeButton, analysisNavigateButton, analysisRedo, analysisRemoveSelected, analysisResetEdit, analysisSelectRegionButton, analysisUndo, anisotropicBtn, anisotropicIterations, anisotropicIterationsValue, anisotropicStrength, anisotropicStrengthValue, app, appVersionBadge, bar, bilateralBtn, bilateralIntensity, bilateralIntensityValue, bilateralPasses, bilateralPassesValue, bilateralSpatial, bilateralSpatialValue, bilateralStrength, bilateralStrengthValue, ctRangeAuto, ctRangeFull, filterRebuild3D, footer, gaussianBtn, gaussianStrength, gaussianStrengthValue, languageToggle, list, mainViewSlot, mpr3DSliceSliders, mprSurfaceOpacity, mprSurfaceOpacityValue, mprVolumeOpacity, mprVolumeOpacityValue, nlmBtn, nlmPatchRadius, nlmPatchRadiusValue, nlmSearchRadius, nlmSearchRadiusValue, nlmStrength, nlmStrengthValue, planes, prog, renderModeToggle, resetFilterBtn, sectionCapEnabledControl, sectionCapHatchControl, sectionCapOpacityControl, sectionCapOpacityValue, sectionPosition, sectionReverse, sectionSliceImageControl, sectionViewToggle, segmentAddButton, segmentAddSelect, selected, sigmoidBtn, sigmoidCenter, sigmoidCenterValue, sigmoidWidth, sigmoidWidthValue, sigmoidStrength, sigmoidStrengthValue, smoothingType, spatialPasses, spatialPassesValue, spikeHoleBtn, spikeHoleStrength, spikeHoleStrengthValue, spikeHoleThreshold, spikeHoleThresholdValue, state, status, surfaceSmoothEnabled, surfaceSmoothStrength, surfaceSmoothValue, threeBusyCancel, threeBusyLabel, threeEditOverlay, threeLabel, tvBtn, tvIterations, tvIterationsValue, tvWeight, tvWeightValue, unsharpAmount, unsharpAmountValue, unsharpBtn, unsharpRadius, unsharpRadiusValue, unsharpThreshold, unsharpThresholdValue, viewport, volumeAnalysisResult, volumeAnalysisToggle, volumeCacheClearBtn, wc, wcVal, ww, wwVal, anisotropicKappa, anisotropicKappaValue } from './ui-shell.js?v=20261222-build900';
-import './latest-runner.js?v=20261222-build900';
-import { saveDeviceSmoothing, applyDeviceSmoothing } from './settings.js?v=20261222-build900';
-import { ensureGpuFilterDevice, setGpuComputeBackend, updateGpuStatus } from './gpu-compute.js?v=20261222-build900';
-import { sourceSliceCache } from './volume-io.js?v=20261222-build900';
-import './lasso.js?v=20261222-build900';
-import { spacingWarningText } from './slice-spacing.js?v=20261222-build900';
-import { resolveProjectMatch, datasetFingerprint, unpackProject } from './project-file.js?v=20261222-build900';
-import './gpu-volume-cache.js?v=20261222-build900';
-import { filterState, getFilteredSourceAxialBlock, currentFilterSignature } from './source-filters.js?v=20261222-build900';
-import { sourceOrthogonalPlaneCache, sourceOrthogonalPlanePending } from './mpr-orthogonal.js?v=20261222-build900';
-import { request3DRender } from './scene3d.js?v=20261222-build900';
-import { makeAxisWidget, create3DRenderer, makeViewOverlays, makeViewRotation, makeCutTools } from './scene-view.js?v=20261222-build900';
-import './cpu-filters.js?v=20261222-build900';
-import { mpr3DOpacitySource, mpr3DOrthoSliding, mpr3DPreviewCache, mpr3DVisibility, recomposeSectionCaps, restoreSectionAutoPlane, setMpr3DOverlayVisible, showSectionPlaneOverlay, syncMpr3DOverlayPresentation, syncMpr3DSliceSliders, syncSectionCapPresentation, updateMpr3DPlanePositions } from './mpr3d-overlay.js?v=20261222-build900';
-import { notifyChildrenOfParentLook, SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentEditActive, segmentEditState, segmentNeedsGlobalMask, segmentNeedsVoxelMask, segmentHasProcessedMask, segmentState, segmentExclusive, applyExclusiveRanges, commitExclusiveRanges } from './segments.js?v=20261222-build900';
-import { rebindWebGpuSectionClipGroup, sectionPlaneLabel, updateSectionClipPlaneWorld, updateSectionViewUi } from './section-view.js?v=20261222-build900';
-import { initSectionShadeUi, syncSectionShadeUi, sectionShadeParams } from './section-shade.js?v=20261222-build900'; // browser cut-face shading controls (slice image hidden)
-import { cancelSourceMprWarmup, renderAll, renderSectionPlaneLive, schedulePlaneRender, updateMprCanvasPhysicalAspect } from './mpr-render.js?v=20261222-build900';
-import './busy.js?v=20261222-build900';
-import { setBusySlot } from './progress-modal.js?v=20261222-build900';
-import { setSegmentTreeActions, setChildLabelPin } from './segment-tree-ui.js?v=20261222-build900';
-import { deleteChildSegment, setChildRepaint, syncChildSegmentsToVolume, onChildSegmentsChange, focusChildSegment, shownChildAtVoxel, syncColorOffChildren } from './child-segments-ui.js?v=20261222-build900';
-import { setFocusedChildKey } from './child-segments.js?v=20261222-build900';
-import { applyChildCutStroke, prepareChildHistoryTarget } from './child-edit.js?v=20261222-build900';
-import { isChildKey } from './segment-look.js?v=20261222-build900';
-import { createXrFeedback } from './xr-feedback.js?v=20261222-build900';
-import { ensureSegmentBaseRuns, getFinalSegmentRuns, setSegmentStatus } from './segment-runs.js?v=20261222-build900';
-import { dispose } from './surface-mesh.js?v=20261222-build900';
-import { clearCutResultPreview, refreshCutControlReadouts, scheduleCutResultPreview, updateAnalysisEditorControls, updateCutPreview, updateThreeEditUi, syncChildEditTargets } from './edit-tools.js?v=20261222-build900';
-import { applySectionClippingMaterials, ensureEditRaycastReady, ensureGpuResidentCpuPositions, refreshEditedSegmentSurface, segmentHasSurface, setSegmentSurfaceShown, syncSectionClipParent } from './surface-build.js?v=20261222-build900';
-import { removeAnalysisRegion, renderAnalysisResults, setAnalysisFocusedRegion, toggleAnalysisLabel } from './analysis-results.js?v=20261222-build900';
-import { syncGpuVolumeEdits, updateVolumeCacheControl, volumeCache } from './gpu-volume-data.js?v=20261222-build900';
-import { resetLoadStats, loadStat, loadStatTime } from './load-stats.js?v=20261222-build900'; // what the load did, for the VR switch report
-import { clearMemoryFilterPreviewCache, progress, rebuildCurrent3D, surfaceEditsPending, surfaceRebuildPending } from './rebuild-3d.js?v=20261222-build900';
-import { formatHU, restoreFilterUnitRange, resetFilterUnitControls, currentMainViewKey, installFilterReorder, invalidateSourceFilters, liveFilterState, renderFilterOrder, scheduleFilterRebuild, syncFilterControls } from './filter-pipeline.js?v=20261222-build900';
-import { APP_BUILD, APP_VERSION } from './version.js?v=20261222-build900';
-import { addSegmentPreset, refuseSegmentEnable, setSegmentEnabled, ctSliderFullBounds, installSegmentReorder, applyCtRangeMode, clearAnalysisHighlight, clearSegmentEditCache, removeSegmentPreset, renderSegmentPresets, scheduleSegment3D, updateSegmentOutputs, THIN_SLIDERS, formatMmVoxels, thinSliderValue } from './segment-ui.js?v=20261222-build900';
-import { installSegmentHistogram } from './histogram-ui.js?v=20261222-build900';
-import { installLineProfile, lineProfilePointerDown, lineProfilePointerMove, lineProfilePointerEnd } from './line-profile-ui.js?v=20261222-build900';
-import { sampleProjectUrl, isSampleId } from './sample-sets.js?v=20261222-build900';
-import { syncProcessedSegmentsToVolume, loadSampleDemo, activateMedicalVolume, applyPendingProject, busy, loadPhase, detectedSeries, enableProcessingControls, refreshSpacingWarning, pendingProject, requestIPadSettingsTab, selectSeries, setThreeVolumeOverlay, updateRenderModeControl, restoreProjectAnnotations, keepSampleLocalCopy, sampleLocalCopy } from './data-load.js?v=20261222-build900';
-import { initIPadGpuQualityControl, initIPadWorkspaceUi } from './workspace-ui.js?v=20261222-build900';
-import { installAnalysisDock } from './analysis-dock.js?v=20261222-build900';
-import { installPaneResize } from './pane-resize.js?v=20261222-build900';
-import { askInline, armConfirm } from './inline-ask.js?v=20261222-build900';
-import { freshForEventSelection, resetUserState, EVENT_FRESH_EVENT } from './event-fresh.js?v=20261222-build900';
-import { eventModeOn } from './event-mode.js?v=20261222-build900';
-import { runEventPrepare } from './event-prepare-ui.js?v=20261222-build900'; // 「体験会用データを準備」 (settings > cache)
-import { watchStandardOpen } from './standard-open.js?v=20261222-build900'; // records the standard state of a practice level once it has opened (event mode) // 体験会モード: every practice dataset opens fresh from its project file
-import { deselectAllAnalysisRegions, deselectRegionsInLasso, analysisRegionAtVoxel, analyzeEditRegionAtPointer, analyzeVolumeAtPointer, analyzeVolumeAtVoxel, applyCutStroke, applyEditKeepSelected, applyEditRemoveSelected, clearAllSegmentEdits, clearThreeEditOverlay, mergeSelectedAnalysisRegions, redoSegmentEdit, resetFocusedSegmentEdit, returnToNavigate, scheduleAnalysisRunPrewarm, selectRegionsInLasso, syncVolumeAnalysisOverlay, undoSegmentEdit } from './analysis-ops.js?v=20261222-build900';
-import { makeDeferredEnd } from './deferred-end.js?v=20261222-build900';
+import { rangeWheelSteps, installRangeEntry, setRangeEntryBounds } from './range-entry.js?v=20261222-build901';
+import { clampRangeValue, esc, fmt, frameYield, isIPadRuntime, rangeNumber, rangeStep } from './utils.js?v=20261222-build901';
+import { setMeshMaterialBackend, updateMeshDepth, setSegmentMeshMaterial } from './mesh-material.js?v=20261222-build901'; // the surface meshes evaluate the same lighting formula as the two volume shaders (lighting.js)
+import { materialKey } from './lighting.js?v=20261222-build901';
+import { groupSeries, parseFiles, UNNAMED_SERIES } from './dicom.js?v=20261222-build901';
+import { practiceSeriesName, sampleLoadingTextFor } from './sample-registry.js?v=20261222-build901';
+import './mask-ops.js?v=20261222-build901';
+import './run-length.js?v=20261222-build901';
+import './mesh-geometry.js?v=20261222-build901';
+import { applyLanguage, tr, I18N } from './i18n.js?v=20261222-build901';
+import { installComments, refreshCommentsUi } from './comment-ui.js?v=20261222-build901';
+import { installComment3d, updateComment3dMarkers } from './comment-3d.js?v=20261222-build901';
+import { installHuLine3d, updateHuLine3d } from './hu-line-3d.js?v=20261222-build901';
+import { installCrosshair, crosshairPointerDown, crosshairPointerMove, crosshairPointerEnd, setCrosshairMode, refreshCrosshairUi } from './crosshair-ui.js?v=20261222-build901';
+import './gpu-shaders.js?v=20261222-build901';
+import { analysisCutApplying, analysisCutScreen, analysisEditPreparing, analysisEditTargetKey, analysisEditTargetMode, analysisEditTool, analysisPendingCut, analysisRegions, ctRangeMode, current3DVolume, currentLanguage, cutControlPreviewRaf, filterRebuildTimer, incFilterRebuildRevision, incSourceRenderRevision, MPR3D_SURFACE_OPACITY_DEFAULT, mpr3DSurfaceOpacity, mpr3DVolumeOpacity, precisionRangeDrag, sceneState, sectionCapEnabled, sectionCapHatch, sectionCapOpacity, sectionSliceImageVisible, sectionViewOpen, sectionViewPlane, sectionViewReverse, setActiveId, setActiveSeries, setAnalysisCutApplying, setAnalysisCutScreen, setAnalysisCutStroke, setAnalysisEditPreparing, setAnalysisEditTargetKey, setAnalysisEditTargetMode, setAnalysisEditTool, setAnalysisPendingCut, setCtRangeMode, setCtRangeProfile, setCurrent3DVolume, setCutControlPreviewRaf, setFilterOrder, setMemoryGpuPreviewActive, setMpr3DSurfaceOpacity, setMpr3DVolumeOpacity, setPrecisionRangeDrag, setSceneState, setSectionCapEnabled, setSectionCapHatch, setSectionCapOpacity, setSectionSliceImageVisible, setSectionViewOpen, setSectionViewPlane, setSectionViewReverse, setSmoothingRefreshTimer, setSourceOrthogonalPlaneCacheBytes, setSourceVolume, setThreeDCancelRequested, setThreeRenderMode, setVolume, setVolumeAnalysisBusy, setVolumeAnalysisMode, smoothingRefreshTimer, sourceVolume, threeDApplying, threeDCancelRequested, threeDDirty, threeRenderMode, volume, volumeAnalysisBusy, volumeAnalysisMode, clearCrosshair, setCrosshairSlice } from './state.js?v=20261222-build901';
+import { $, sampleDemoBtn, sampleChoiceButtons, vrViewBtn, arViewBtn, analysisClearButton, analysisCutApply, analysisCutButton, analysisCutCancel, analysisCutDepth, analysisCutOffset, analysisCutPitch, analysisCutWidth, analysisCutYaw, analysisEditRemoveSelected, analysisEditTargetSelect, analysisKeepSelected, analysisLassoButton, analysisLassoDeselectButton, analysisDeselectAll, analysisEditDeselectAll, analysisLineCutButton, analysisMergeButton, analysisNavigateButton, analysisRedo, analysisRemoveSelected, analysisResetEdit, analysisSelectRegionButton, analysisUndo, anisotropicBtn, anisotropicIterations, anisotropicIterationsValue, anisotropicStrength, anisotropicStrengthValue, app, appVersionBadge, bar, bilateralBtn, bilateralIntensity, bilateralIntensityValue, bilateralPasses, bilateralPassesValue, bilateralSpatial, bilateralSpatialValue, bilateralStrength, bilateralStrengthValue, ctRangeAuto, ctRangeFull, filterRebuild3D, footer, gaussianBtn, gaussianStrength, gaussianStrengthValue, languageToggle, list, mainViewSlot, mpr3DSliceSliders, mprSurfaceOpacity, mprSurfaceOpacityValue, mprVolumeOpacity, mprVolumeOpacityValue, nlmBtn, nlmPatchRadius, nlmPatchRadiusValue, nlmSearchRadius, nlmSearchRadiusValue, nlmStrength, nlmStrengthValue, planes, prog, renderModeToggle, resetFilterBtn, sectionCapEnabledControl, sectionCapHatchControl, sectionCapOpacityControl, sectionCapOpacityValue, sectionPosition, sectionReverse, sectionSliceImageControl, sectionViewToggle, segmentAddButton, segmentAddSelect, selected, sigmoidBtn, sigmoidCenter, sigmoidCenterValue, sigmoidWidth, sigmoidWidthValue, sigmoidStrength, sigmoidStrengthValue, smoothingType, spatialPasses, spatialPassesValue, spikeHoleBtn, spikeHoleStrength, spikeHoleStrengthValue, spikeHoleThreshold, spikeHoleThresholdValue, state, status, surfaceSmoothEnabled, surfaceSmoothStrength, surfaceSmoothValue, threeBusyCancel, threeBusyLabel, threeEditOverlay, threeLabel, tvBtn, tvIterations, tvIterationsValue, tvWeight, tvWeightValue, unsharpAmount, unsharpAmountValue, unsharpBtn, unsharpRadius, unsharpRadiusValue, unsharpThreshold, unsharpThresholdValue, viewport, volumeAnalysisResult, volumeAnalysisToggle, volumeCacheClearBtn, wc, wcVal, ww, wwVal, anisotropicKappa, anisotropicKappaValue } from './ui-shell.js?v=20261222-build901';
+import './latest-runner.js?v=20261222-build901';
+import { saveDeviceSmoothing, applyDeviceSmoothing } from './settings.js?v=20261222-build901';
+import { ensureGpuFilterDevice, setGpuComputeBackend, updateGpuStatus } from './gpu-compute.js?v=20261222-build901';
+import { sourceSliceCache } from './volume-io.js?v=20261222-build901';
+import './lasso.js?v=20261222-build901';
+import { spacingWarningText } from './slice-spacing.js?v=20261222-build901';
+import { resolveProjectMatch, datasetFingerprint, unpackProject } from './project-file.js?v=20261222-build901';
+import './gpu-volume-cache.js?v=20261222-build901';
+import { filterState, getFilteredSourceAxialBlock, currentFilterSignature } from './source-filters.js?v=20261222-build901';
+import { sourceOrthogonalPlaneCache, sourceOrthogonalPlanePending } from './mpr-orthogonal.js?v=20261222-build901';
+import { request3DRender } from './scene3d.js?v=20261222-build901';
+import { makeAxisWidget, create3DRenderer, makeViewOverlays, makeViewRotation, makeCutTools } from './scene-view.js?v=20261222-build901';
+import './cpu-filters.js?v=20261222-build901';
+import { mpr3DOpacitySource, mpr3DOrthoSliding, mpr3DPreviewCache, mpr3DVisibility, recomposeSectionCaps, restoreSectionAutoPlane, setMpr3DOverlayVisible, showSectionPlaneOverlay, syncMpr3DOverlayPresentation, syncMpr3DSliceSliders, syncSectionCapPresentation, updateMpr3DPlanePositions } from './mpr3d-overlay.js?v=20261222-build901';
+import { notifyChildrenOfParentLook, SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentEditActive, segmentEditState, segmentNeedsGlobalMask, segmentNeedsVoxelMask, segmentHasProcessedMask, segmentState, segmentExclusive, applyExclusiveRanges, commitExclusiveRanges } from './segments.js?v=20261222-build901';
+import { rebindWebGpuSectionClipGroup, sectionPlaneLabel, updateSectionClipPlaneWorld, updateSectionViewUi } from './section-view.js?v=20261222-build901';
+import { initSectionShadeUi, syncSectionShadeUi, sectionShadeParams } from './section-shade.js?v=20261222-build901'; // browser cut-face shading controls (slice image hidden)
+import { cancelSourceMprWarmup, renderAll, renderSectionPlaneLive, schedulePlaneRender, updateMprCanvasPhysicalAspect } from './mpr-render.js?v=20261222-build901';
+import './busy.js?v=20261222-build901';
+import { setBusySlot } from './progress-modal.js?v=20261222-build901';
+import { setSegmentTreeActions, setChildLabelPin } from './segment-tree-ui.js?v=20261222-build901';
+import { deleteChildSegment, setChildRepaint, syncChildSegmentsToVolume, onChildSegmentsChange, focusChildSegment, shownChildAtVoxel, syncColorOffChildren } from './child-segments-ui.js?v=20261222-build901';
+import { setFocusedChildKey } from './child-segments.js?v=20261222-build901';
+import { applyChildCutStroke, prepareChildHistoryTarget } from './child-edit.js?v=20261222-build901';
+import { isChildKey } from './segment-look.js?v=20261222-build901';
+import { createXrFeedback } from './xr-feedback.js?v=20261222-build901';
+import { ensureSegmentBaseRuns, getFinalSegmentRuns, setSegmentStatus } from './segment-runs.js?v=20261222-build901';
+import { dispose } from './surface-mesh.js?v=20261222-build901';
+import { clearCutResultPreview, refreshCutControlReadouts, scheduleCutResultPreview, updateAnalysisEditorControls, updateCutPreview, updateThreeEditUi, syncChildEditTargets } from './edit-tools.js?v=20261222-build901';
+import { applySectionClippingMaterials, ensureEditRaycastReady, ensureGpuResidentCpuPositions, refreshEditedSegmentSurface, segmentHasSurface, setSegmentSurfaceShown, syncSectionClipParent } from './surface-build.js?v=20261222-build901';
+import { removeAnalysisRegion, renderAnalysisResults, setAnalysisFocusedRegion, toggleAnalysisLabel } from './analysis-results.js?v=20261222-build901';
+import { syncGpuVolumeEdits, updateVolumeCacheControl, volumeCache } from './gpu-volume-data.js?v=20261222-build901';
+import { resetLoadStats, loadStat, loadStatTime } from './load-stats.js?v=20261222-build901'; // what the load did, for the VR switch report
+import { clearMemoryFilterPreviewCache, progress, rebuildCurrent3D, surfaceEditsPending, surfaceRebuildPending } from './rebuild-3d.js?v=20261222-build901';
+import { formatHU, restoreFilterUnitRange, resetFilterUnitControls, currentMainViewKey, installFilterReorder, invalidateSourceFilters, liveFilterState, renderFilterOrder, scheduleFilterRebuild, syncFilterControls } from './filter-pipeline.js?v=20261222-build901';
+import { APP_BUILD, APP_VERSION } from './version.js?v=20261222-build901';
+import { addSegmentPreset, refuseSegmentEnable, setSegmentEnabled, ctSliderFullBounds, installSegmentReorder, applyCtRangeMode, clearAnalysisHighlight, clearSegmentEditCache, removeSegmentPreset, renderSegmentPresets, scheduleSegment3D, updateSegmentOutputs, THIN_SLIDERS, formatMmVoxels, thinSliderValue } from './segment-ui.js?v=20261222-build901';
+import { installSegmentHistogram } from './histogram-ui.js?v=20261222-build901';
+import { installLineProfile, lineProfilePointerDown, lineProfilePointerMove, lineProfilePointerEnd } from './line-profile-ui.js?v=20261222-build901';
+import { sampleProjectUrl, isSampleId } from './sample-sets.js?v=20261222-build901';
+import { syncProcessedSegmentsToVolume, loadSampleDemo, activateMedicalVolume, applyPendingProject, busy, loadPhase, detectedSeries, enableProcessingControls, refreshSpacingWarning, pendingProject, requestIPadSettingsTab, selectSeries, setThreeVolumeOverlay, updateRenderModeControl, restoreProjectAnnotations, keepSampleLocalCopy, sampleLocalCopy } from './data-load.js?v=20261222-build901';
+import { initIPadGpuQualityControl, initIPadWorkspaceUi } from './workspace-ui.js?v=20261222-build901';
+import { installAnalysisDock } from './analysis-dock.js?v=20261222-build901';
+import { installPaneResize } from './pane-resize.js?v=20261222-build901';
+import { askInline, armConfirm } from './inline-ask.js?v=20261222-build901';
+import { freshForEventSelection, resetUserState, EVENT_FRESH_EVENT } from './event-fresh.js?v=20261222-build901';
+import { eventModeOn } from './event-mode.js?v=20261222-build901';
+import { runEventPrepare } from './event-prepare-ui.js?v=20261222-build901'; // 「体験会用データを準備」 (settings > cache)
+import { watchStandardOpen } from './standard-open.js?v=20261222-build901'; // records the standard state of a practice level once it has opened (event mode) // 体験会モード: every practice dataset opens fresh from its project file
+import { deselectAllAnalysisRegions, deselectRegionsInLasso, analysisRegionAtVoxel, analyzeEditRegionAtPointer, analyzeVolumeAtPointer, analyzeVolumeAtVoxel, applyCutStroke, applyEditKeepSelected, applyEditRemoveSelected, clearAllSegmentEdits, clearThreeEditOverlay, mergeSelectedAnalysisRegions, redoSegmentEdit, resetFocusedSegmentEdit, returnToNavigate, scheduleAnalysisRunPrewarm, selectRegionsInLasso, syncVolumeAnalysisOverlay, undoSegmentEdit } from './analysis-ops.js?v=20261222-build901';
+import { makeDeferredEnd } from './deferred-end.js?v=20261222-build901';
 async function ensureLatestDeployedBuild(){
  try{
   const res=await fetch('./version.json?t='+Date.now(),{cache:'no-store',headers:{'Cache-Control':'no-cache'}});
@@ -407,7 +407,7 @@ volumeAnalysisToggle.onclick=async()=>{
 };
 // practice dataset on this site (docs/demo/sample1)
 // VR prototype (WebXR + WebGL2, own module; loaded on first use)
-{let vrLoaded=null;const vrModule=()=>vrLoaded?Promise.resolve(vrLoaded):import('./vr-view.js?v=20261222-build900').then(m=>(vrLoaded=m));
+{let vrLoaded=null;const vrModule=()=>vrLoaded?Promise.resolve(vrLoaded):import('./vr-view.js?v=20261222-build901').then(m=>(vrLoaded=m));
 document.addEventListener('vrl-vr-module',e=>{e.detail.done=vrModule()}); // the 体験会 page (event-launcher.js) prepares the VR data after a card press and asks for the module here
 document.addEventListener('vrl-event-prepare',e=>{e.detail.done=runEventPrepare({getVr:vrModule,openLevel:id=>startSample(id),onStatus:e.detail.onStatus,onPhase:e.detail.onPhase})}); // the settings > cache button; the page opens each practice level, the VR module builds and saves its data
 const xrShow=(kind,btn)=>navigator.xr?.isSessionSupported?navigator.xr.isSessionSupported(kind).then(ok=>{if(ok)btn.hidden=false},()=>{}):Promise.resolve();
