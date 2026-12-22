@@ -124,7 +124,7 @@ describe('the VR / PC WebGL shader (a)-(c): only on a ray that passed a hidden p
     expect(v.match(/if\(!simple&&iso&&!hideAnyOn\(\)\)\{float f0=prevF;/g)).toHaveLength(3);
     expect(v).toContain('else if(hitIso&&!hideAnyOn()){');
     expect(v).toContain('else if(hitIso&&!hitHid&&!hideAnyOn()){');
-    expect(v.match(/hitHid=prevHid;/g)).toHaveLength(4); // the deferred hit carries it (opaque and translucent, two copies each)
+    expect(v.match(/hitHid=prevHid;/g)).toHaveLength(4 + 1); // the deferred hit carries it (opaque and translucent, two copies each; VRL_HIT_LATE: once, after the loops)
   });
   it('(c) the normal of that hit is the hidden part\'s border (hideGrad over one voxel of the index grid), lit as a face (not flipped)', () => {
     expect(v.match(/vec3 hn=prevHid&&!simple&&!face\?hideGrad\(tc,idx\):vec3\(0\.0\);bool hcut=dot\(hn,hn\)>0\.0;/g)).toHaveLength(3);

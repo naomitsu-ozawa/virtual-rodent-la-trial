@@ -207,7 +207,8 @@ describe('every view uses the shared lighting (static)', () => {
     expect(src).toContain('if(dd>=3.0&&t<=faceT&&segmentIndexAt(tc0)>=0)dd=0.0;');
     // the local mean HU the outward side is judged by costs no extra fetch: it is the mean of the fetches of the gradient itself
     expect(src).toMatch(/gHuMean=\(xp\+xm\+yp\+ym\+zp\+zm\)\*\(1\.0\/6\.0\);/);
-    expect(src.match(/vec3 viewDir=/g)).toHaveLength(6);
+    expect(src.match(/vec3 viewDir=/g)).toHaveLength(7); // 4 surface hits + 2 cut faces in the loops + the cut face shaded after the march
+    expect(src.match(/vrlRealCut\(mix\(regionColor\(cp,segC\[ci\]\.rgb,ci\),vec3\(1\.0\),0\.22\),n,viewDir,vLightOff,vrlDepth01\((capAt|t),o,halfExt\)\)/g)).toHaveLength(3); // the three cut faces have one look
     expect(src.match(/\bdiffuse=/g) || []).toHaveLength(4); // the 4 surface hits; the 2 cut faces have no plain diffuse (vrlRealCut)
   });
   it('app.js and the mesh builders (3D-view meshes): every surface material comes from mesh-material.js, no scene lights', () => {
