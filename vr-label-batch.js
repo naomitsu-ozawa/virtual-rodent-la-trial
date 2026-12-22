@@ -67,7 +67,8 @@ export function createLabelBatch(THREE, scene, { w, h, legWidth, legMinAngle }) 
     const mat = new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, vertexShader: VS, fragmentShader: fs(slots) });
     const mesh = new THREE.InstancedMesh(g, mat, cap);
     mesh.frustumCulled = false; mesh.raycast = () => {}; mesh.count = 0; mesh.visible = false; scene.add(mesh);
-    return { cap, g, mat, mesh, A, B, OA, OB, C, AL, K, T, uniforms };
+    const buffers = [mesh.instanceMatrix, A, B, OA, OB, C, AL, K, T].map(a => ({ a, range: { start: 0, count: 0 } }));
+    return { cap, g, mat, mesh, A, B, OA, OB, C, AL, K, T, uniforms, buffers };
   };
   let dummyUp = false; // the filler has been bound by a drawn run since it was last released
   const freeDummy = () => { if (dummyUp && dummy) dummy.dispose(); dummyUp = false; };
@@ -122,7 +123,14 @@ export function createLabelBatch(THREE, scene, { w, h, legWidth, legMinAngle }) 
           }
         }
         r.mesh.count = cnt; r.mesh.visible = true;
-        r.mesh.instanceMatrix.needsUpdate = true; for (const a of [r.A, r.B, r.OA, r.OB, r.C, r.AL, r.K, r.T]) a.needsUpdate = true;
+        // Only the drawn prefix was written and is read by the instanced draw.
+        // Replace any pending range: a later flush rewrites its whole prefix,
+        // even if the previous run was skipped or its GPU buffer was recreated.
+        for (const { a, range } of r.buffers) {
+          a.clearUpdateRanges();
+          if (cnt < r.cap) { range.count = cnt * a.itemSize; a.updateRanges.push(range); }
+          a.needsUpdate = true;
+        }
       });
       for (let k = plan.length; k < pool.length; k++) { pool[k].mesh.visible = false; pool[k].mesh.count = 0; }
       if (plan.length) dummyUp = true; else freeDummy();
