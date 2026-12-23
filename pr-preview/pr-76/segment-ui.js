@@ -1,24 +1,24 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { mark3DStale } from './three-state.js?v=20261223-build910';
-import { $, footer, threeLabel, ctRangeAuto, ctRangeFull, wc, ww, sigmoidCenter, wcVal, wwVal, sigmoidCenterValue, segmentControls, segmentAddSelect, segmentAddButton } from './ui-shell.js?v=20261223-build910';
-import { sceneState, analysisRegions, childSegments, analysisFocusedRegionId, setAnalysisRegions, setAnalysisFocusedRegionId, setNextAnalysisRegionId, setNextAnalysisColorIndex, volume, segmentRenderTimer, incSourceRenderRevision, threeRenderMode, ctRangeMode, ctRangeProfile, setCtRangeMode, sourceVolume } from './state.js?v=20261223-build910';
-import { dispose } from './surface-mesh.js?v=20261223-build910';
-import { request3DRender } from './scene3d.js?v=20261223-build910';
-import { renderAnalysisResults, setAnalysisFocusedRegion, onAnalysisResultsRendered, removeAnalysisRegion } from './analysis-results.js?v=20261223-build910';
-import { setRegionVisible, setRegionHidden, regionVisible, regionHidden } from './region-visibility.js?v=20261223-build910';
-import { buildShowToggles } from './region-toggles.js?v=20261223-build910';
-import { regionChipTitle } from './region-name.js?v=20261223-build910';
-import { buildSegmentTree, treeDefaultExpanded } from './segment-tree.js?v=20261223-build910';
-import { buildSegmentLookControls } from './segment-tree-ui.js?v=20261223-build910';
-import { childDisplayName, getFocusedChildKey, setFocusedChildKey, childVolumeMm3 } from './child-segments.js?v=20261223-build910';
-import { onChildSegmentsChange, addChildSegmentFromSelectedRegions, focusChildSegment } from './child-segments-ui.js?v=20261223-build910';
-import { analysisRegionSegmentsShown, segmentEditState, segmentEditGen, SEGMENT_PRESET_ORDER, segmentState, segmentExclusive, commitExclusiveRanges, gpuSegmentSignature, setChildLook, onChildSegLookChange } from './segments.js?v=20261223-build910';
-import { canEnableSegment } from './segment-slots.js?v=20261223-build910';
-import { tr } from './i18n.js?v=20261223-build910';
-import { niceCtStep, formatCtValue } from './utils.js?v=20261223-build910';
-import { syncGpuVolumeEdits } from './gpu-volume-data.js?v=20261223-build910';
-import { renderAll, analysisColorCss } from './mpr-render.js?v=20261223-build910';
+import { mark3DStale } from './three-state.js?v=20261223-build913';
+import { $, footer, threeLabel, ctRangeAuto, ctRangeFull, wc, ww, sigmoidCenter, wcVal, wwVal, sigmoidCenterValue, segmentControls, segmentAddSelect, segmentAddButton } from './ui-shell.js?v=20261223-build913';
+import { sceneState, analysisRegions, childSegments, analysisFocusedRegionId, setAnalysisRegions, setAnalysisFocusedRegionId, setNextAnalysisRegionId, setNextAnalysisColorIndex, volume, segmentRenderTimer, incSourceRenderRevision, threeRenderMode, ctRangeMode, ctRangeProfile, setCtRangeMode, sourceVolume } from './state.js?v=20261223-build913';
+import { dispose } from './surface-mesh.js?v=20261223-build913';
+import { request3DRender } from './scene3d.js?v=20261223-build913';
+import { renderAnalysisResults, setAnalysisFocusedRegion, onAnalysisResultsRendered, removeAnalysisRegion } from './analysis-results.js?v=20261223-build913';
+import { setRegionVisible, setRegionHidden, regionVisible, regionHidden } from './region-visibility.js?v=20261223-build913';
+import { buildShowToggles } from './region-toggles.js?v=20261223-build913';
+import { regionChipTitle } from './region-name.js?v=20261223-build913';
+import { buildSegmentTree, treeDefaultExpanded } from './segment-tree.js?v=20261223-build913';
+import { buildSegmentLookControls } from './segment-tree-ui.js?v=20261223-build913';
+import { childDisplayName, getFocusedChildKey, setFocusedChildKey, childVolumeMm3 } from './child-segments.js?v=20261223-build913';
+import { onChildSegmentsChange, addChildSegmentFromSelectedRegions, focusChildSegment } from './child-segments-ui.js?v=20261223-build913';
+import { analysisRegionSegmentsShown, segmentEditState, segmentEditGen, SEGMENT_PRESET_ORDER, segmentState, segmentExclusive, commitExclusiveRanges, gpuSegmentSignature, setChildLook, onChildSegLookChange } from './segments.js?v=20261223-build913';
+import { canEnableSegment } from './segment-slots.js?v=20261223-build913';
+import { tr } from './i18n.js?v=20261223-build913';
+import { niceCtStep, formatCtValue } from './utils.js?v=20261223-build913';
+import { syncGpuVolumeEdits } from './gpu-volume-data.js?v=20261223-build913';
+import { renderAll, analysisColorCss } from './mpr-render.js?v=20261223-build913';
 // a pointer drag on a card's ⋮⋮ handle (mouse and touch alike)
 // moves the card live; on release the new card order becomes the priority (segment-exclusive.js) and every segment
 // whose range in use changed is recomputed
