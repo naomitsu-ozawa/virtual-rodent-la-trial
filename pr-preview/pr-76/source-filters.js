@@ -1,15 +1,15 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { gpuStagesSupported, runGpuSourceFilters, gpuFilterRuntime, setGpuComputeBackend, addGpuStepTime } from './gpu-compute.js?v=20261223-build909';
-import { sourceVolume, filterOrder } from './state.js?v=20261223-build909';
-import { ww, spikeHoleStrength, spikeHoleThreshold, nlmStrength, nlmSearchRadius, nlmPatchRadius, anisotropicStrength, anisotropicKappa, anisotropicIterations, smoothingType, gaussianStrength, spatialPasses, sigmoidStrength, sigmoidCenter, sigmoidWidth, bilateralStrength, bilateralSpatial, bilateralIntensity, bilateralPasses, tvWeight, tvEps, tvIterations, unsharpRadius, unsharpAmount, unsharpThreshold } from './ui-shell.js?v=20261223-build909';
-import { frameYield, isTabletRuntime, isDesktopRuntime } from './utils.js?v=20261223-build909';
-import { isNativeDicomTransferSyntax } from './dicom.js?v=20261223-build909';
-import { storedLayout, readStored } from './stored-bits.js?v=20261223-build909';
-import { decodeSourceSlice, sourceSliceCache } from './volume-io.js?v=20261223-build909';
-import { cacheKey } from './gpu-volume-cache.js?v=20261223-build909';
-import { isCacheablePlane, planeCacheInfo, planeCacheKey, loadCachedPlane, storeCachedPlane, createPlaneWriteQueue, planeCacheStats, planeCacheProvider } from './plane-cache.js?v=20261223-build909';
-import { sourceFilterSignature as signatureOf, withSpacingWeights } from './filter-units.js?v=20261223-build909';
+import { gpuStagesSupported, runGpuSourceFilters, gpuFilterRuntime, setGpuComputeBackend, addGpuStepTime } from './gpu-compute.js?v=20261223-build910';
+import { sourceVolume, filterOrder } from './state.js?v=20261223-build910';
+import { ww, spikeHoleStrength, spikeHoleThreshold, nlmStrength, nlmSearchRadius, nlmPatchRadius, anisotropicStrength, anisotropicKappa, anisotropicIterations, smoothingType, gaussianStrength, spatialPasses, sigmoidStrength, sigmoidCenter, sigmoidWidth, bilateralStrength, bilateralSpatial, bilateralIntensity, bilateralPasses, tvWeight, tvEps, tvIterations, unsharpRadius, unsharpAmount, unsharpThreshold } from './ui-shell.js?v=20261223-build910';
+import { frameYield, isTabletRuntime, isDesktopRuntime } from './utils.js?v=20261223-build910';
+import { isNativeDicomTransferSyntax } from './dicom.js?v=20261223-build910';
+import { storedLayout, readStored } from './stored-bits.js?v=20261223-build910';
+import { decodeSourceSlice, sourceSliceCache } from './volume-io.js?v=20261223-build910';
+import { cacheKey } from './gpu-volume-cache.js?v=20261223-build910';
+import { isCacheablePlane, planeCacheInfo, planeCacheKey, loadCachedPlane, storeCachedPlane, createPlaneWriteQueue, planeCacheStats, planeCacheProvider } from './plane-cache.js?v=20261223-build910';
+import { sourceFilterSignature as signatureOf, withSpacingWeights } from './filter-units.js?v=20261223-build910';
 export const memoryFilterPreviewCache={map:new Map(),bytes:0};
 export const filterState={spikeHole:false,nlm:false,anisotropic:false,gaussian:false,sigmoid:false,bilateral:false,tv:false,unsharp:false};
 export function sourceSliceCacheLimit(){return isTabletRuntime()?192*1024*1024:256*1024*1024}
