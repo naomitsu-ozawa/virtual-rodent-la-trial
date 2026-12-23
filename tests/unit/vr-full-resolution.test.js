@@ -39,7 +39,7 @@ describe('ボリューム解像度の設定の保持', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
     const i = src.indexOf(' const applyDraw=()=>{'), draw = src.slice(i, src.indexOf('\n };\n', i));
     expect(i).toBeGreaterThan(0); expect(draw).not.toMatch(/useData\(|partBakeDrop/); expect(draw).toContain('saveSettings(settings)');
-    for (const k of ['settings.vres', 'settings.autoTop', 'settings.autoBottom', 'settings.quality', 'settings.foveation', 'stepSel']) { expect(src).toContain('v=>{' + k + '=v;applyDraw()}'); expect(src).not.toContain('v=>{' + k + '=v;applyQuality()}'); }
+    for (const k of ['settings.vres', 'settings.autoTop', 'settings.autoBottom', 'settings.quality', 'settings.foveation', 'settings.stepSel']) { expect(src).toContain('v=>{' + k + '=v;applyDraw()}'); expect(src).not.toContain('v=>{' + k + '=v;applyQuality()}'); }
     expect(src).toContain('const applyQuality=()=>{if(material)useData(settings.data|0);applyDraw()};');
     for (const k of ['data', 'clsDiag', 'distDiag']) expect(src).toContain('v=>{settings.' + k + '=v;applyQuality()}'); // these do change the data
   });

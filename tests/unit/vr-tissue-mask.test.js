@@ -54,6 +54,9 @@ describe('アプリでの使い方', () => {
   it('省くのは専用断面の本体と、箱の大きさの部位だけ。本描画の後は必ず元に戻す', () => {
 expect(src.match(/if\(limOn==2/g)).toHaveLength(2); expect(src).toContain('dot(texelFetch(limTex,ivec2(gl_FragCoord.xy)>>3,0),maskCh)<0.5)discard;');
     expect(src).toMatch(/#ifdef VRL_SEGCUT\n if\(limOn==2/); expect(src).toMatch(/#ifdef VRL_CLSBOX\n if\(limOn==2/);
+    // a lower resolution leaves the pixels without tissue out too: every step of 自動 and of the menu keeps the eyes of the Quest 3 (1680 x 1760 each) on whole texels
+    expect(src).toContain('if(!benchOn&&!diagAn.noRegion&&tissueMask.draw(lowTarget,w,h,cams,f))lim=false;'); expect(src).toContain('lowEyes();tissueMask.off();');
+    for (const f of [1, 0.9, 0.8, 0.7, 0.6, 0.5]) expect(maskFits([{ x: Math.floor(0 * f), y: 0, z: Math.ceil(1680 * f), w: Math.ceil(1760 * f) }, { x: Math.floor(1680 * f), y: 0, z: Math.ceil(1680 * f), w: Math.ceil(1760 * f) }])).toBe(true);
     expect(src).toContain('finally{if(mark)bootMain=false;tissueMask.off()}'); expect(MASK_PX).toBe(8);
   });
   it('切り取られた側の区画を省くのは、その区画の組織がすべて切られるときだけ', () => { expect(maskVertex).toContain('((kids>>(g-1))&1)==0&&d<-r)keep&=~(1<<(g-1))'); expect(maskVertex).toContain('dot(abs(planes[i].xyz),h*1.5)'); expect(maskVertex).toContain('if(abs(d)<=4.0*r)inside=false;'); });
