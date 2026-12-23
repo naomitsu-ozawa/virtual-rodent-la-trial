@@ -233,9 +233,9 @@ describe('vr-view.js: one drawing path, no gap while a field is built, nothing m
     expect(tick).not.toContain('getRb(t).segCutPort');
   });
   it('an answer is taken for what its request recorded (data generation, key, shown set), not for the state when it arrives', () => {
-    expect(tick).toContain('scS.mgr.request(other,fields,{dgen:scS.dgen,want:scS.want,base,t0:scS.t0},pmQ)');
+    expect(tick).toContain('scS.mgr.request(other,fields,{dgen:scS.dgen,want:scS.want,base,t0:scS.t0,bake:wb},pmQ,wb?{box:wb.box,rgba:wb.keep.rgba,');
     expect(tick).toContain('if(r&&(!segCutAcceptAnswer(r.tag.base,base)||r.tag.dgen!==scS.dgen)){');
-    expect(tick).toContain('kk=r.tag.want,kb=r.tag.base,kl=r.layout,ka=(r.mask|(1<<r.layout[0]))&15,kd=r.tag.dgen,t0=r.tag.t0,');
+    expect(tick).toContain('kk=r.tag.want,kb=r.tag.base,kl=r.layout,ka=(r.mask|(1<<r.layout[0]))&15,kd=r.tag.dgen,kbk=r.tag.bake||null,t0=r.tag.t0,');
     expect(tick).not.toContain('kd=scS.dgen');
   });
   it('a large grid with a child index falls back to the one field of the main slot, and the log says so; the time without a field is logged', () => {
@@ -249,13 +249,13 @@ describe('vr-view.js: one drawing path, no gap while a field is built, nothing m
     expect(src).toContain('scPar=parallelCompile(renderer);');
   });
   it('the creep skip of the cut side with a child index: built from the bytes with the children at 255, bound only with the main slot\'s field', () => {
-    expect(tick).toContain('if(t.combo&&(!kids||r.skip))scS.skip=');
+    expect(tick).toContain('if(!kbk&&t.combo&&(!kids||r.skip))scS.skip=');
     expect(tick).toContain('if(bind&&skip?.texture&&skip.field===scS.tex&&');
     expect(tick).not.toContain('!kids&&skip');
   });
   it('per frame: no Set, no filter / every / findIndex, the request key and the text lines only when their inputs change', () => {
     for (const part of ['new Set(', '.filter(', '.every(', 'findIndex(', '.slice(']) expect(tick, part).not.toContain(part);
-    const guard = tick.indexOf('if(scS.rqGen!==scS.gen||scS.rqOther!==other||scS.rqFp!==fp||scS.rqTex!==scS.texSeq||scS.rqWant!==scS.wantSeq||scS.rqPm!==pmQ){');
+    const guard = tick.indexOf('if(scS.rqGen!==scS.gen||scS.rqOther!==other||scS.rqFp!==fp||scS.rqTex!==scS.texSeq||scS.rqWant!==scS.wantSeq||scS.rqPm!==pmQ||scS.rqBake!==wbId){');
     expect(guard).toBeGreaterThan(0); expect(tick.indexOf('segCutFieldKey(')).toBeGreaterThan(guard);
     expect(tick).toContain("if(ss!==scS.statusSig||segCut.status===''){scS.statusSig=ss;segCut.status=scStatusText(");
     const sig = tick.indexOf('if(mA!==scS.mA||mB!==scS.mB||mH!==scS.mH||segCut.status!==scS.mStatus){');

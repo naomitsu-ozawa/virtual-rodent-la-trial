@@ -201,7 +201,7 @@ describe('every view uses the shared lighting (static)', () => {
     expect(src).toContain('float faceT=faceEnd>=0.0?t:-1.0;');
     expect(src.match(/if\(dd>=2\.7\)\{/g)).toHaveLength(3);
     expect(src.match(/if\(dd>=2\.7&&t<=faceT\)\{vec4 qf=(q|qHere);/g)).toHaveLength(3);
-    expect(src.match(/if\(jm>=jMin\)\{bool jump=true;\s*if\(t<=faceT\)\{vec4 qf=/g)).toHaveLength(2); // the two jump sites of the march by runs, guarded the same way
+    expect(src.match(/if\(jm>=jMin\)\{bool jump=true;\s*if\(t<=faceT\)\{vec4 qf=/g)).toHaveLength(2 + 1); // the two jump sites of the march by runs, guarded the same way
     expect(src.match(/max\(max\(dot\(qfc,sel0\)-off0,dot\(qfc,sel1\)-off1\),max\(dot\(qfc,sel2\)-off2,dot\(qfc,sel3\)-off3\)\)>=0\.0\)dd=0\.0;/g)).toHaveLength(2);
     expect(src).toContain('if(segmentIndexFromQ(qf)>=0)dd=0.0;}');
     expect(src.match(/if\(dd>=3\.0\)\{/g)).toHaveLength(1);

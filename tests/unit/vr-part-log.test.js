@@ -163,7 +163,8 @@ describe('vr-view.js: the wiring of the part log (a WebXR file: checked on its s
     expect(snap).toContain('nOk&&q.nmats&&pbBoundOf(q)'); // the draw as partRender chooses it (the held bake of the set before counts: (a))
     for (const s of ["'done'", "'making'", "'skip'", "'idle'", 'bodyBound', 'bodyReady', 'bytes']) expect(snap).toContain(s);
     expect(snap).not.toMatch(/readRenderTargetPixels/);
-    for (const ev of ["'cutStart'", "'shown'", "'cutFail'", "'attach'", "'partApply'", "'partApplyEnd'", "'bakeSet'", "'bakeStart'", "'bakeSkip'", "'pbStart'", "'pbDone'", "'pbDrop'", "'pbSkip'", "'texExc'"]) expect(src, ev).toContain('partLogEv(' + ev);
+    expect(src).toContain("partLogEv(wait?'waitStart':'shown','u'+q.uid"); // shown at once, or the start of its wait; then its end
+    for (const ev of ["'cutStart'", "'waitEnd'", "'cutFail'", "'attach'", "'partApply'", "'partApplyEnd'", "'bakeSet'", "'bakeStart'", "'bakeSkip'", "'pbStart'", "'pbDone'", "'pbDrop'", "'pbSkip'", "'texExc'"]) expect(src, ev).toContain('partLogEv(' + ev);
   });
   it('the ordinary programs of a baked part are compiled once when the body set lacks them, and the log says so', () => {
     const f = sec('const nEnsure=', 'const pbBind=');
@@ -192,7 +193,8 @@ describe('vr-view.js: the wiring of the part log (a WebXR file: checked on its s
   });
   it('the cut\'s wait is measured from the start of partDetach to the moment the part is shown', () => {
     const d = sec('const partDetach=async tg=>{', 'const partHold=');
-    expect(d.indexOf("partLogEv('cutStart'")).toBeLessThan(d.indexOf("partLogEv('shown'"));
+    expect(d.indexOf("partLogEv('cutStart'")).toBeGreaterThan(-1); expect(d.indexOf("partLogEv('cutStart'")).toBeLessThan(d.indexOf("partLogEv(wait?'waitStart':'shown'"));
+    expect(src).toContain("ms=Math.round(performance.now()-q.waitT);partWaitFree(q);pose?.(q);partShow(q);partLogEv('waitEnd','u'+q.uid+' ms='+ms+' '+why)"); // a part that waited: how long, why it ended, at the moment it is shown
     expect(d).toContain('performance.now()-cutInfo.t0');
   });
 });
@@ -219,7 +221,7 @@ describe('P5 / N0: the cores, the long tasks, what is left out of the drawing, a
   });
   it('vr-view.js: Q1 the parts\' bakes first while a part is drawn by VRL_PART; Q4 a part shown on its own field is baked on it while its set is made; P3 the occupancy from the set', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-    expect(src).toContain('partBakeFrame=()=>{if(parts.some(q=>q.on&&!pbBoundOf(q))){pbFrame();bodyBakeFrame();return}bodyBakeFrame();pbFrame()};');
+    expect(src).toContain('partBakeFrame=()=>{partWaitFrame();if(parts.some(q=>(q.on||q.wait)&&!pbBoundOf(q))){pbFrame();bodyBakeFrame();return}bodyBakeFrame();pbFrame()};');
     expect(src).toContain('if(ok&&bakeApplying>0&&!t.rb?.busy){pbEarly(t);return}');
     expect(src).toContain("q.pfE=pf0;q.bkey='E|'+q.uid;");
     expect(src).toContain('const pf=q.pf||q.pfE,early=!q.pf,');

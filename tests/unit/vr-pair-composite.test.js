@@ -114,8 +114,9 @@ const partner = (m, { on = true, nearer = false } = {}) => ({ on, nearer, mesh: 
 describe('vr-view.js low-resolution path: the partner\'s composite is left out only where it cannot change a pixel (the real source, mocked inputs)', () => {
   it('the source was found, right after the composite material is put on the primary\'s box, inside the low-resolution branch', () => {
     expect(cStart).toBeGreaterThan(0); expect(cEnd).toBeGreaterThan(cStart);
-    const low = src.indexOf('    mesh.material=compMaterial;\n'), dir = src.indexOf('   }else{{const pb=diagAn.noRegion?null:partBodySet(vk);mesh.material=pb?pb.vars[pb.k]:(diagAn.noRegion?plainSets().vars:hideFreeOf(msets.get(setKey),material.uniforms,vk,!parts.length||partBakeOn())?.variants||variants)[vk]}pairRender(false);'); // n734: partBakeOn = the baked cut, drawn by the hide-free ordinary program too; an earlier change: the body's VRL_PART programs while a part is out; view-perf (n730): the hide-free copy while nothing is hidden
+    const low = src.indexOf('    mesh.material=compMaterial;\n'), dir = src.indexOf('   }else{{const pb=diagAn.noRegion?null:partBodySet(vk);mesh.material=pb?pb.vars[pb.k]:(diagAn.noRegion?plainSets().vars:hideFreeOf(msets.get(setKey),material.uniforms,vk,partPlain())?.variants||variants)[vk]}pairRender(false);'); // n734: partBakeOn = the baked cut, drawn by the hide-free ordinary program too; an earlier change: the body's VRL_PART programs while a part is out; view-perf (n730): the hide-free copy while nothing is hidden
     expect(low).toBeGreaterThan(0); expect(cStart).toBeGreaterThan(low); expect(dir).toBeGreaterThan(cEnd);
+    expect(src).toContain('partPlain=()=>!parts.length||partBakeOn()||partWaitAll();'); // ... and while every part out still waits (the body is the one before the cut); tests/unit/vr-part-wait.test.js
   });
   it('no partner: the primary\'s composite is drawn (as before)', () => {
     expect(runChoice({ pair: null, primaryM: model(0.5, 0, 0, 0), cams: [cam(), cam()] })).toBe(true);

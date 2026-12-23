@@ -54,6 +54,28 @@ describe('the slices of the dedicated-section programs are composited after the 
     // a detached part, the shared interval and the programs without the late slices keep the loop as it was
     for (const t of [program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_PART']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_SHARED_INTERVAL']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_NO_EVENTS']), program(['VRL_OPAQUE'])]) expect(t).not.toContain('capHit');
   });
+  it('VRL_PLAIN_MARCH: only a program on a part\'s own box texture (VRL_CLSBOX), without sections, opaque and without the general loop, has the short loop; every other program has none of it', () => {
+    const need = ['VRL_CLSBOX', 'VRL_NO_EVENTS', 'VRL_OPAQUE', 'VRL_NO_GENERAL'], hosts = [['VRL_CHILDREN'], ['VRL_REGIONS'], ['VRL_CHILDREN', 'VRL_REGIONS'], ['VRL_CHILDREN', 'VRL_NOHIDE'], ['VRL_CHILDREN', 'VRL_REGIONS', 'VRL_CLS4']];
+    const PLAIN = 'vec4 q=texture(clsTex,tmO+tmD*t);float jm=q.a*jA-jB;', prog = d => preprocess(tpl, new Set(d));
+    for (const h of hosts) {
+      const t = prog([...need, ...h]), m = mainOf(t);
+      expect(t).toContain('#define VRL_PLAIN_MARCH'); expect(t).toContain('#define VRL_HIT_LATE');
+      expect(m).toContain('vec3 tmO=clsBox(tcO),tmD=tcD*clsBoxScale;'); expect(m.split(PLAIN)).toHaveLength(2);
+      expect(m.match(/iter<4096/g)).toHaveLength(1); expect(m).not.toContain('run<32'); // the short loop is the only march
+      // the loop only finds where the ray ends: a hidden part is passed over, no colour, no shading in it
+      const march = m.slice(m.indexOf('for(int iter=0;iter<4096;iter++){'), m.indexOf('int idx=hitIdx;float lo=hitLo;'));
+      expect(march).toContain('{hitIdx=idx;break;}'); expect(march.slice(0, march.indexOf('{hitIdx=idx;break;}'))).not.toMatch(/vrlShade\(|regionColor\(|childLook\(|gradientAt\(/);
+      if (!h.includes('VRL_NOHIDE')) { expect(march).toContain('if(prevHid&&!hideFieldOk())jump=false;'); if (h.includes('VRL_CHILDREN')) expect(march).toContain('passH=childHiddenAt(tcS,idx);'); if (h.includes('VRL_REGIONS')) expect(march).toContain('passH=regionHiddenAt(tcS,idx);'); expect(march).toContain('if(!passH)\n{hitIdx=idx;break;}'); }
+      // one condition taken away, or a program with sections / of the VRL_PART draw: not one line of it
+      for (const d of [...need.map(x => need.filter(y => y !== x)), [...need, 'VRL_SEGCUT'], [...need, 'VRL_SEGCUT', 'VRL_SEGCUT_LIMIT 1', 'SECTION_PLANES 1'], [...need, 'VRL_PART']]) {
+        const o = prog([...d, ...h]); expect(o, d.join()).not.toContain('VRL_PLAIN_MARCH'); expect(o, d.join()).not.toMatch(/\btm[OD]\b/);
+      }
+    }
+    // the look made once per ray (VRL_ONE_LOOK) goes with it, and VRL_CLSBOX is given only together with the shader text of the box
+    expect(prog([...need, 'VRL_CHILDREN'])).toContain('#define VRL_ONE_LOOK'); expect(prog([...need.slice(1), 'VRL_CHILDREN'])).not.toContain('#define VRL_ONE_LOOK');
+    const boxLines = src.split('\n').filter(l => l.includes("VRL_CLSBOX:''")); expect(boxLines).toHaveLength(2); // the page's preparation and the session: always with the text whose reads are the box's
+    for (const l of boxLines) expect(l).toMatch(/makeVolumeBase\(.*clsBoxFragment\(\)\)/);
+  });
   it('a child segment is opaque in VR: its table row holds opacity 1, not the value of the page slider', () => {
     expect(src).toContain('a[2*R+o+3]=1}'); expect(src).not.toContain('Number.isFinite(en.opacity)');
   });

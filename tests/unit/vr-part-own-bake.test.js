@@ -74,20 +74,20 @@ describe('vr-view.js: the wiring of the parts\' own bake', () => {
     expect(bind).toContain('nu.bakeCut.value=(b.cut&15)|16;');
   });
   it('every state that changes what it was made from drops it at once; one part is made at a time, over a budget it waits', () => {
-    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{if('));
+    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{partWaitFrame();if('));
     expect(f).toContain('!ok||q.freed||x.src!==t.combo||cm!==x.mask');
     expect(f).toContain('if(b&&b.bkey!==q.bkey){'); // (a): a changed field holds the bound bake (q.pbOld) and makes a new one; the swap is pbBind's
     expect(f).toContain('if(b.bound){q.pbOld=b;q.pb=null;');
     expect(src.slice(src.indexOf('const pbBind='), src.indexOf('const pbFrame='))).toContain('if(q.pbOld){const o=q.pbOld;q.pbOld=null;pbFree(o)}');
     expect(src.slice(src.indexOf('const pbDrop='), src.indexOf('const pbDropAll='))).toContain('pbFree(b);pbFree(o);');
     expect(f).toContain('bakeApplying>0');
-    expect(f).toContain('parts.find(q=>q.pb&&!q.pb.ready)');
+    expect(f).toContain('parts.find(q=>q.pb&&!q.pb.ready&&!(q.pb.patch&&q.pb.upd&&pbHeld(q)))'); // not one whose bytes would be rewritten in place while another part waits
     const ok = src.slice(src.indexOf('const pbOk='), src.indexOf('const pbStart='));
     for (const c of ['diagAn.noRegion', 'u.distInCls.value>0', 'u.useCls.value>0', '!t.rb?.busy', 't.comboMask===comboMask', '!ui.swapBusy']) expect(ok).toContain(c);
     expect(src).not.toContain('PART_BAKE_BYTES_MAX');
     expect(src.slice(src.indexOf('const pbStart='), src.indexOf('const pbBind='))).toContain('(four&&!four4)'); // never the whole body's fourth segment inside a part
     expect(src).toContain('partBakeDrop=()=>{bakeDrop();for(const q of parts)pbDrop(q)}'); // a part holding only its old bake (a) drops it too
-    expect(src).toContain('const partFree=q=>{partRehomeFrames(q);partHide(q);q.held=null;pbDrop(q);');
+    expect(src).toContain('const partFree=q=>{partWaitFree(q);partRehomeFrames(q);partHide(q);q.held=null;pbDrop(q);');
   });
   it('the part\'s own hidden flags follow its own tables', () => {
     expect(src).toContain('q.nu.regionAnyHidden.value=anyHiddenIn(q.lutOwnR.image.data,regionList.length)');
@@ -126,7 +126,7 @@ describe('vr-view.js: a bake that can start counts as the page hiding nothing (G
     expect(src).toContain('const bodyCutDraws=()=>!!(parts.length&&(partHideSrc()||(!pageHides()&&partBakeCan()))&&!diagAn.noRegion&&partBodyDraws(variantKey()));');
     expect(src).toContain('partBakeCan=()=>{const r=partRes;return !!(r&&r.bakeSkip!==r.bodyGen&&bakeOkNow(r))};');
     expect(src).toContain('const ok=bakeOkNow(r);');
-    expect(src).toContain('let partBakeOn=()=>false,partBakeCan=()=>false,');
+    expect(src).toContain('let partBakeOn=()=>false,partBakes=()=>null,partBakeCan=()=>false,');
   });
   it('the body\'s frame does not tolerate a hide-only rebuild (the parts\' rule is the parts\' own)', () => {
     expect(src.slice(src.indexOf('const bodyBakeFrame='), src.indexOf('const pbOk='))).not.toContain('hideOnly');
@@ -149,7 +149,7 @@ describe('vr-view.js: a held bake is rewritten in place where the new bytes diff
     expect(ip).toContain('partBakeRewrite(b,o.keep,b.patch,uploadQueue.bytesPerTickNow,bakeOps)');
     expect(ip).toContain("if(r.state==='big'){");
     expect(ip).toContain('b.bytes=o.bytes;o.bytes=0;o.tex=null;o.cls4Tex=null;b.shared=false;b.upd=null;b.patch=null;b.ready=true;');
-    const fr = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{if('));
+    const fr = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{partWaitFrame();if('));
     expect(fr).toContain('if(b.upd)pbInPlace(cur,b,t);');
     expect(src).toContain('const pbFree=b=>{if(!b)return;if(!b.shared){b.tex?.dispose();b.cls4Tex?.dispose()}');
   });
@@ -260,9 +260,9 @@ describe('partBakeRewriteMoved: the comparison stops once the changed box is ove
 
 describe('vr-view.js: which part is baked next (a part on its VRL_PART programs before a part that holds the bake of the set before)', () => {
   it('a part being made goes on; else a part without a bound bake (no pbOld) first, then the others, each in the list order', () => {
-    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{if('));
-    expect(f).toContain('let cur=parts.find(q=>q.pb&&!q.pb.ready);');
-    expect(f).toContain('const can=q=>!q.pb&&q.pf&&q.on&&!q.freed&&q.pbSkip!==q.bkey,nx=parts.find(q=>can(q)&&!q.pbOld)||parts.find(can);');
+    const f = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{partWaitFrame();if('));
+    expect(f).toContain('let cur=parts.find(q=>q.pb&&!q.pb.ready&&!(q.pb.patch&&q.pb.upd&&pbHeld(q)));');
+    expect(f).toContain('const can=q=>!q.pb&&q.pf&&(q.on||q.wait)&&!q.freed&&q.pbSkip!==q.bkey,nx=parts.find(q=>can(q)&&!q.pbOld)||parts.find(can);');
     expect(f.indexOf('let cur=parts.find(')).toBeLessThan(f.indexOf('const can='));
   });
 });
@@ -276,7 +276,7 @@ describe('vr-view.js: the hidden-state rule while a target is hidden by somethin
     expect(f).toContain('!!cutDraws&&!partHideSrc()');
   });
   it('the table\'s cut bit is set only for a part that has its field (A: no double draw by the VRL_PART body)', () => {
-    expect(src).toContain('markCutRegionLut(a,targets.filter(t=>pfUid.has(t.uid)).map(t=>t.i))');
-    expect(src).toContain('markCutChildLut(a,targets.filter(t=>pfUid.has(t.uid)).map(t=>t.j))');
+    expect(src).toContain('markCutRegionLut(a,targets.filter(t=>!t.wait&&pfUid.has(t.uid)).map(t=>t.i))');
+    expect(src).toContain('markCutChildLut(a,targets.filter(t=>!t.wait&&pfUid.has(t.uid)).map(t=>t.j))');
   });
 });

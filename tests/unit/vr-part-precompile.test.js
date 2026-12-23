@@ -122,7 +122,8 @@ describe('VRL_CLSBOX: the rewrite reaches every classification read of the shade
     const t = make(fs);
     expect(t).not.toBeNull();
     const reads = t.match(/texture\(cls4?Tex,[^;]{0,12}/g);
-    expect(reads.length).toBeGreaterThan(30); expect(reads.filter(r => !/^texture\(cls4?Tex,clsBox\(/.test(r))).toEqual([]);
+    expect(reads.length).toBeGreaterThan(30); expect(reads.filter(r => !/^texture\(cls4?Tex,clsBox\(/.test(r))).toEqual(['texture(clsTex,tmO+tmD*t)']); // the one read of VRL_PLAIN_MARCH, whose coordinate is the box's already:
+    expect(t).toContain('#ifdef VRL_CLSBOX\n  vec3 tmO=clsBox(tcO),tmD=tcD*clsBoxScale;\n#else\n  vec3 tmO=tcO,tmD=tcD;\n#endif\n'); expect(t.match(/\btmO=/g)).toHaveLength(2); expect(t.match(/\btmD=/g)).toHaveLength(2); // set once, never changed
     const own = [...fs.matchAll(/texture\(cls4?Tex,tcS\)/g)];
     expect(own.length).toBeGreaterThan(0);
     for (const m of own) { const d = fs.lastIndexOf('vec3 tcS=', m.index); expect(fs.slice(d, d + 15)).toBe('vec3 tcS=clamp('); }

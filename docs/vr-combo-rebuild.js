@@ -19,9 +19,9 @@
 // the old shader rule (no jump from a hidden sample) is safe for any bytes in the texture; hideValid(cur, shown) says when the shader may drop that rule: no rebuild running, the bytes finished, built for exactly the hidden state
 // cur (on the shown slots; hiding MORE than was built is not safe), for a mask that contains what is shown. A change of the mask carries no state (a segment just shown must not wait for the extra pass); the state is asked for again once that job is over (requestHide). Without a worker (or when it fails) the alpha is the ordinary one and hideValid stays false: the picture is as before.
 // Pure (no DOM / GL; the worker is injected), unit-tested.
-import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field.js?v=20261222-build904';
-import { hiddenClassBytes, hideFieldMin, hideBitsMatch, hideBitsSame, hideBitsAny, hideBitsOn } from './vr-hide-field.js?v=20261222-build904';
-import { segCutFieldBytes, segCutPBytes, segCutMultiBytes, segCutSkipBytes, segCutBuild } from './vr-segcut-field.js?v=20261222-build904'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
+import { combinedAlphaRange, morph3, euclideanDistanceBytes } from './distance-field.js?v=20261223-build905';
+import { hiddenClassBytes, hideFieldMin, hideBitsMatch, hideBitsSame, hideBitsAny, hideBitsOn } from './vr-hide-field.js?v=20261223-build905';
+import { segCutFieldBytes, segCutPBytes, segCutMultiBytes, segCutSkipBytes, segCutBuild, segCutBakedInputs } from './vr-segcut-field.js?v=20261223-build905'; // PROTOTYPE (selective section): built by this worker too (segCutPort)
 
 export const UPLOAD_BYTES = 2 << 20, SLAB_BYTES = 1 << 20, CHUNK = 1 << 16, WORKER_CHUNK = 1 << 20, BUDGET_MS = 2, WORKER_FRAMES = 600, HIDE_FRAMES = 36000;
 
@@ -41,10 +41,13 @@ export function comboWorkerMain(scope) {
     else if (m.t === 'scinit') sc = { n: m.n, dims: m.dims, arr: {}, keep: {} }; // PROTOTYPE (selective section, vr-segcut-field.js): its inputs, one slab at a time, then a build; keep: the distance field of each P (segCutBuild's cache), made at the first build that needs it, in place of its class bytes (arr loses them), and reused (dropped with sc here); the answer carries the grid (dims) it was built on
     else if (m.t === 'scslab') { if (sc) (sc.arr[m.name] || (sc.arr[m.name] = new Uint8Array(sc.n))).set(new Uint8Array(m.buf), m.at); }
     else if (m.t === 'scdrop') { if (sc) for (const name of m.names) { delete sc.arr[name]; delete sc.keep[name]; } } // inputs the builder no longer needs (a large grid with a child index: only the current build's stay)
+    else if (m.t === 'scbake') { if (sc) sc.bake = { box: m.box, chs: m.chs, gone: m.gone, rgba: new Uint8Array(m.n), c4: m.n4 ? new Uint8Array(m.n4) : null }; } // the baked box of the body the next build is for (used once)
+    else if (m.t === 'scbslab') { if (sc && sc.bake) (m.four ? sc.bake.c4 : sc.bake.rgba).set(new Uint8Array(m.buf), m.at); }
     else if (m.t === 'scbuild') {
       try {
         const t0 = Date.now();
-        const r = segCutBuild(sc.arr, m, sc.dims, sc.keep), tr = [r.out.buffer]; // one field or several slots' (interleaved, channel 0 also alone); with a child index the creep-skip distance too
+        const bk = m.baked ? segCutBakedInputs(sc.arr, sc.keep, m, sc.dims, sc.bake) : null; sc.bake = null;
+        const r = bk ? segCutBuild(bk.arr, m, sc.dims, bk.keep) : segCutBuild(sc.arr, m, sc.dims, sc.keep), tr = [r.out.buffer]; // one field or several slots' (interleaved, channel 0 also alone); with a child index the creep-skip distance too
         if (r.pri) tr.push(r.pri.buffer); if (r.skip) tr.push(r.skip.buffer);
         scope.postMessage({ t: 'scfield', id: m.id, dims: sc.dims, buf: r.out.buffer, pri: r.pri ? r.pri.buffer : null, skip: r.skip ? r.skip.buffer : null, ms: Date.now() - t0 }, tr);
       }
@@ -67,7 +70,7 @@ export function comboWorkerMain(scope) {
     }
   };
 }
-export const comboWorkerSource = () => [combinedAlphaRange, morph3, euclideanDistanceBytes, hiddenClassBytes, hideFieldMin, segCutFieldBytes, segCutPBytes, segCutMultiBytes, segCutSkipBytes, segCutBuild, comboWorkerMain].map(f => f.toString()).join('\n') + '\n(' + comboWorkerMain.name + ')(self);';
+export const comboWorkerSource = () => [combinedAlphaRange, morph3, euclideanDistanceBytes, hiddenClassBytes, hideFieldMin, segCutFieldBytes, segCutPBytes, segCutMultiBytes, segCutSkipBytes, segCutBuild, segCutBakedInputs, comboWorkerMain].map(f => f.toString()).join('\n') + '\n(' + comboWorkerMain.name + ')(self);';
 const blobWorker = () => {
   if (typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
   const url = URL.createObjectURL(new Blob([comboWorkerSource()], { type: 'text/javascript' })), w = new Worker(url);
