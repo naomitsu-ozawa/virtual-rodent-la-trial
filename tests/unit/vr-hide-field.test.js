@@ -143,7 +143,7 @@ describe('vr-view.js wiring of the visible-content field', () => {
   // bytes were built with the body's cut as a hidden source for the field the body draws with (below)
   it('the shader: hideFieldOk is false in the programs of a part (the body while parts are out reads hideVMode), the uniform is declared with the hide helpers, three loops read it', () => {
     expect(vsrc).toContain('uniform int hideVMode;\n#ifdef VRL_PART\nbool hideFieldOk(){return partKind==0&&hideVMode>0;}\n#else\nbool hideFieldOk(){return hideVMode>0;}\n#endif');
-    expect(vsrc.match(/prevHid&&!hideFieldOk\(\)/g)).toHaveLength(6 + 2 + 1); // opaque and see-through copies of the two tight loops and of the combined branch of the general loop
+    expect(vsrc.match(/prevHid&&!hideFieldOk\(\)/g)).toHaveLength(6 + 2 + 2); // opaque and see-through copies of the two tight loops and of the combined branch of the general loop
     expect(vsrc).toContain('hideVMode:{value:0}');
   });
   it('the partner owns hideVMode (always 0); hideTick runs once per frame after the content box, with the shader\'s shown set', () => {
