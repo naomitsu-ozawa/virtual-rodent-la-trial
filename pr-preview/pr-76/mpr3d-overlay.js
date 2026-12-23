@@ -1,14 +1,14 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { volume, mpr3DWindowLutKey, mpr3DWindowLutTable, setMpr3DWindowLutKey, residentGpuUploadSeriesId, sceneState, threeRenderMode, mpr3DSurfaceOpacity, sectionViewOpen, sectionViewPlane, sectionAutoPlane, setSectionAutoPlane, sectionCapEnabled, sectionCapOpacity, sectionCapHatch, sectionSliceImageVisible, sectionShadeBright, sectionShadeContrast, sectionShadeMode } from './state.js?v=20261223-build906';
-import { shadeLumV, brightOf, contrastOf } from './cap-shade.js?v=20261223-build906'; // the cut face's shading when the slice image is hidden
-import { segmentById, segmentShadeRange, shadeDataRange } from './segments.js?v=20261223-build906';
-import { isChildKey } from './segment-look.js?v=20261223-build906';
-import { wc, ww, planes, mpr3DSliceSliders, $, mprVolumeOpacity, mprSurfaceOpacity } from './ui-shell.js?v=20261223-build906';
-import { sourceFilterStages, getFilteredSourceAxialBlock, getCachedSourceSlice, sourceFilterSignature } from './source-filters.js?v=20261223-build906';
-import { residentGpuMprAvailable } from './mpr-orthogonal.js?v=20261223-build906';
-import { frameYield } from './utils.js?v=20261223-build906';
-import { request3DRender } from './scene3d.js?v=20261223-build906';
+import { volume, mpr3DWindowLutKey, mpr3DWindowLutTable, setMpr3DWindowLutKey, residentGpuUploadSeriesId, sceneState, threeRenderMode, mpr3DSurfaceOpacity, sectionViewOpen, sectionViewPlane, sectionAutoPlane, setSectionAutoPlane, sectionCapEnabled, sectionCapOpacity, sectionCapHatch, sectionSliceImageVisible, sectionShadeBright, sectionShadeContrast, sectionShadeMode } from './state.js?v=20261223-build908';
+import { shadeLumV, brightOf, contrastOf } from './cap-shade.js?v=20261223-build908'; // the cut face's shading when the slice image is hidden
+import { segmentById, segmentShadeRange, shadeDataRange } from './segments.js?v=20261223-build908';
+import { isChildKey } from './segment-look.js?v=20261223-build908';
+import { wc, ww, planes, mpr3DSliceSliders, $, mprVolumeOpacity, mprSurfaceOpacity } from './ui-shell.js?v=20261223-build908';
+import { sourceFilterStages, getFilteredSourceAxialBlock, getCachedSourceSlice, sourceFilterSignature } from './source-filters.js?v=20261223-build908';
+import { residentGpuMprAvailable } from './mpr-orthogonal.js?v=20261223-build908';
+import { frameYield } from './utils.js?v=20261223-build908';
+import { request3DRender } from './scene3d.js?v=20261223-build908';
 import * as THREE from './vendor/three@0.186.0/build/three.webgpu.js';
 export const mpr3DVisibility={axes:true,axial:false,coronal:false,sagittal:false};
 export function restoreSectionAutoPlane(){

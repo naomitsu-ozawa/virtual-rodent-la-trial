@@ -3,19 +3,19 @@
 // verbatim from app.js; each factory takes the locals they used as parameters.
 import * as THREE from './vendor/three@0.186.0/build/three.webgpu.js';
 import { WebGLRenderer } from './vendor/three@0.186.0/build/three.module.js';
-import { frameYield } from './utils.js?v=20261223-build906';
-import { tr } from './i18n.js?v=20261223-build906';
-import { analysisCutScreen, analysisEditTargetMode, analysisEditTool, current3DVolume, sceneState, sectionViewOpen, sectionViewPlane, setAnalysisCutScreen, setAnalysisEditTargetKey, threeRenderMode, volume } from './state.js?v=20261223-build906';
-import { planes, sectionPosition, threeEditOverlay, viewport } from './ui-shell.js?v=20261223-build906';
-import { adoptRendererGpuDevice, adoptSplitGpuDevices, requestVrlGpuDevice, requestVrlPrimaryGpuDevice, requestVrlSplitRenderDevice, resetSplitGpuDevices } from './gpu-compute.js?v=20261223-build906';
-import { request3DRender } from './scene3d.js?v=20261223-build906';
-import { logGpuError } from './gpu-diagnostics.js?v=20261223-build906';
-import { canvasBackground3d, onCanvasThemeChange } from './canvas-theme.js?v=20261223-build906';
-import { updateMpr3DPlanePositions } from './mpr3d-overlay.js?v=20261223-build906';
-import { gpuSegmentOrder, segmentState } from './segments.js?v=20261223-build906';
-import { rebindWebGpuSectionClipGroup, sectionLocalPoint, updateSectionClipPlaneWorld, updateSectionViewUi, sectionLocalStep } from './section-view.js?v=20261223-build906';
-import { renderSectionPlaneLive } from './mpr-render.js?v=20261223-build906';
-import { cutPointerVoxel } from './analysis-ops.js?v=20261223-build906';
+import { frameYield } from './utils.js?v=20261223-build908';
+import { tr } from './i18n.js?v=20261223-build908';
+import { analysisCutScreen, analysisEditTargetMode, analysisEditTool, current3DVolume, sceneState, sectionViewOpen, sectionViewPlane, setAnalysisCutScreen, setAnalysisEditTargetKey, threeRenderMode, volume } from './state.js?v=20261223-build908';
+import { planes, sectionPosition, threeEditOverlay, viewport } from './ui-shell.js?v=20261223-build908';
+import { adoptRendererGpuDevice, adoptSplitGpuDevices, requestVrlGpuDevice, requestVrlPrimaryGpuDevice, requestVrlSplitRenderDevice, resetSplitGpuDevices } from './gpu-compute.js?v=20261223-build908';
+import { request3DRender } from './scene3d.js?v=20261223-build908';
+import { logGpuError } from './gpu-diagnostics.js?v=20261223-build908';
+import { canvasBackground3d, onCanvasThemeChange } from './canvas-theme.js?v=20261223-build908';
+import { updateMpr3DPlanePositions } from './mpr3d-overlay.js?v=20261223-build908';
+import { gpuSegmentOrder, segmentState } from './segments.js?v=20261223-build908';
+import { rebindWebGpuSectionClipGroup, sectionLocalPoint, updateSectionClipPlaneWorld, updateSectionViewUi, sectionLocalStep } from './section-view.js?v=20261223-build908';
+import { renderSectionPlaneLive } from './mpr-render.js?v=20261223-build908';
+import { cutPointerVoxel } from './analysis-ops.js?v=20261223-build908';
 // Orientation axes widget attached to the camera (bottom-left XYZ).
 export function makeAxisWidget(camera){
  const axisWidget=new THREE.Group();axisWidget.name='orientation_axes';camera.add(axisWidget);
