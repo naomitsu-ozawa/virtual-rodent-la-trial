@@ -68,6 +68,7 @@ function fixture({ pose = true, loseShader = null, timerFail = '', rejectEnd = f
     },
   };
   context = {
+    tissueMask: { off() {} }, // tests/unit/vr-tissue-mask.test.js
     renderer, session, running: { session }, scene: {}, camera: {}, rateProbe: null,
     console: { error: (label) => messages.push(label) },
     queueMicrotask: (cb) => jobs.push(cb),
