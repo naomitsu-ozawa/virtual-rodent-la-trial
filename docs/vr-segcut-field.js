@@ -13,8 +13,8 @@
 // createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick; named by stored channel, so a change of
 // the main slot sends only what the worker lacks), keeps them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
 // is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); unit-tested (tests/unit/vr-segcut-field.test.js).
-import { euclideanDistanceBytes } from './distance-field.js?v=20261223-build906';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261223-build906';
+import { euclideanDistanceBytes } from './distance-field.js?v=20261223-build908';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261223-build908';
 
 // the field bytes. soft: Uint8Array(n) the cut slot's class bytes (>= 128 inside), kids: Uint8Array(n) the child index's hide byte (G) or null (no child: every voxel of the slot is cut),
 // dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. keep: an object the caller holds for the same soft / kids (or null): keep.pd = the distance field of P, made once and reused by the
@@ -271,7 +271,7 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       if (!sameGrid(m) || !m.buf || m.buf.byteLength !== n * stride || (stride > 1 && !kidStride ? !m.pri || m.pri.byteLength !== n : !!m.pri && m.pri.byteLength !== n) || (kidStride ? !m.skip || m.skip.byteLength !== n : !!m.skip)) {
         gen = -1; job.posted = false; job.id = ++segCutIds; return; // the worker's inputs are not this builder's (another grid): everything is sent again and the build asked again (a new id: a late answer of this one is not taken)
       }
-      result = { bytes: new Uint8Array(m.buf), pri: m.pri ? new Uint8Array(m.pri) : null, skip: m.skip ? new Uint8Array(m.skip) : null, layout: job.slots, cut: K > job.slots.length, mask: job.mask, tag: job.tag, workerMs: m.ms, totalMs: now() - job.t0 };
+      result = { bytes: new Uint8Array(m.buf), pri: m.pri ? new Uint8Array(m.pri) : null, skip: m.skip ? new Uint8Array(m.skip) : null, layout: job.slots, cut: K > job.slots.length, mask: job.mask, tag: job.tag, far: m.far && m.far.data && m.far.data.length === m.far.dims[0] * m.far.dims[1] * m.far.dims[2] * stride ? m.far : null, workerMs: m.ms, totalMs: now() - job.t0 };
       job = null; state = 'ready'; fails = 0;
     },
     // pMask: bit s = the P of slot s (its kept child voxels) goes into EVERY field of the build: the slots with a section whose children the shader keeps (vr-view.js segCutKids). Each channel's field is

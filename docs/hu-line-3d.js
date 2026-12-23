@@ -7,14 +7,14 @@
 // canvas handlers (rotate / pan / comment taps) see it; moves and releases are followed on the document. The line is an SVG overlay
 // projected like the comment / measure lines (voxelToLocal3D -> object matrix -> camera), updated after every 3D frame.
 import * as THREE from './vendor/three@0.186.0/build/three.webgpu.js';
-import { sceneState, volume, current3DVolume, threeRenderMode, analysisEditTool, sectionViewOpen, sectionViewPlane } from './state.js?v=20261223-build906';
-import { voxelToLocal3D } from './crosshair.js?v=20261223-build906';
-import { surfacePointerVoxel } from './analysis-ops.js?v=20261223-build906';
-import { segmentState, gpuSegmentOrder } from './segments.js?v=20261223-build906';
-import { sectionLocalPoint, sectionLocalNormal } from './section-view.js?v=20261223-build906';
-import { request3DRender } from './scene3d.js?v=20261223-build906';
-import { getHuLine, setHuLine, clearHuLine, onHuLineChange, getHuLineHover, onHuLineHoverChange, localToVoxel, voxelInside, rayPlaneT } from './hu-line-model.js?v=20261223-build906';
-import { createLiveScheduler } from './hu-line-live.js?v=20261223-build906';
+import { sceneState, volume, current3DVolume, threeRenderMode, analysisEditTool, sectionViewOpen, sectionViewPlane } from './state.js?v=20261223-build908';
+import { voxelToLocal3D } from './crosshair.js?v=20261223-build908';
+import { surfacePointerVoxel } from './analysis-ops.js?v=20261223-build908';
+import { segmentState, gpuSegmentOrder } from './segments.js?v=20261223-build908';
+import { sectionLocalPoint, sectionLocalNormal } from './section-view.js?v=20261223-build908';
+import { request3DRender } from './scene3d.js?v=20261223-build908';
+import { getHuLine, setHuLine, clearHuLine, onHuLineChange, getHuLineHover, onHuLineHoverChange, localToVoxel, voxelInside, rayPlaneT } from './hu-line-model.js?v=20261223-build908';
+import { createLiveScheduler } from './hu-line-live.js?v=20261223-build908';
 const DRAG_PX = 6, CYAN = '#35e0ff', ORANGE = '#ffb13b';
 let host = null, svg = null, armed = false;
 const armedListeners = new Set();

@@ -48,7 +48,10 @@ describe('the slices of the dedicated-section programs are composited after the 
         const cut = march.slice(march.indexOf('if(cutRun){'), march.indexOf('}else{', march.indexOf('if(cutRun){')));
         expect(cut.indexOf('texture(segCutField,tcS)')).toBeGreaterThan(0); expect(cut.indexOf('vec4 q=texture(clsTex,tcS);')).toBeGreaterThan(cut.indexOf('t=nextJ;continue;'));
         expect(march.match(/if\(t<=faceT\)\{vec4 qf=/g)).toHaveLength(2); // no jump from the entry sample on a box face, on both sides
-        expect(march.match(/iters\+\+;vec3 tcS/g)).toHaveLength(2); expect(march.match(/jumpLen\+=nextJ-t;/g)).toHaveLength(2); // the self-check's counts
+        expect(march.match(/iters\+\+;vec3 tcS/g)).toHaveLength(2); expect(march.match(/jumpLen\+=nextJ-t;/g)).toHaveLength(4); // the self-check's counts
+        const kept = march.slice(march.indexOf('}else{', march.indexOf('if(cutRun){'))); // the small maps are read first, and never from the entry sample on a box face
+        expect(cut.indexOf('if(t>faceT){vec4 sf=texture(farCut,tcS);')).toBeGreaterThan(0); expect(cut.indexOf('texture(farCut,tcS)')).toBeLessThan(cut.indexOf('texture(segCutField,tcS)'));
+        expect(kept.indexOf('if(t>faceT){float fb=texture(farBody,tcS).r')).toBeGreaterThan(0); expect(kept.indexOf('texture(farBody,tcS)')).toBeLessThan(kept.indexOf('texture(clsTex,tcS)'));
       }
     }
     // a detached part, the shared interval and the programs without the late slices keep the loop as it was
