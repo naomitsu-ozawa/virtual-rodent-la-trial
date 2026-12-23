@@ -44,12 +44,20 @@ describe('XR session rate and frame intervals', () => {
 describe('XR rate isolation', () => {
   it('requests a rate only on startup and explicit rate selection, independent of data installation', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-    expect(src.match(/xrTiming\.request\(/g)).toHaveLength(2); // the menu choice: the 90-to-72 test (rateProbe.manual) defers the same request
+    expect(src.match(/xrTiming\.request\(/g)).toHaveLength(1); // the menu choice
     expect(src).toContain('if(firstDrawMs>=0)xrTiming.afterDraw(now,settings.rate)');
     expect(src.indexOf('xrTiming.afterDraw')).toBeGreaterThan(src.indexOf("timed('main',renderMain)"));
-    const menu = src.split('\n').find(line => line.includes('choice(y0+450,') && line.includes('L.hz,rates.slice'));
-    expect(menu).toContain("settings.rate=v;saveSettings(settings);if(rateProbe)rateProbe.manual(()=>{void xrTiming.request(v,'menu')});else void xrTiming.request(settings.rate,'menu')");
+    const menu = src.split('\n').find(line => line.includes('choice(yq+450,') && line.includes('L.hz,rates.slice'));
+    expect(menu).toContain("settings.rate=v;saveSettings(settings);void xrTiming.request(settings.rate,'menu')");
     expect(menu).not.toContain('applyQuality');
+  });
+  it('アプリが勝手に別のリフレッシュレートを要求しない。開始時は、メニューで選んで保存した値（初期値は 72 Hz）', async () => {
+    const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8'), app = readFileSync(new URL('../../docs/app.js', import.meta.url), 'utf8');
+    expect(src + app).not.toMatch(/updateTargetFrameRate|rate90to72|rateProbe/); expect(src).toContain('createXrTiming(session,partLogEv);'); expect(src).toMatch(/const DEFAULTS=\{[^\n]*[,{]rate:0,/);
+    for (const [saved, hz] of [[0, 72], [2, 90]]) {
+      const session = { supportedFrameRates: [72, 80, 90, 120], frameRate: 90, updateTargetFrameRate: vi.fn() }, t = createXrTiming(session, vi.fn()); expect(t.pending).toBe(true);
+      for (let i = 0; i < 100; i++) await t.afterDraw(i * 11, saved); expect(session.updateTargetFrameRate.mock.calls).toEqual([[hz]]); expect(t.pending).toBe(false);
+    }
   });
   it('separates observed rate changes from requests and excludes crossing intervals', async () => {
     const log = vi.fn(), session = { supportedFrameRates: [72, 80, 90, 120], frameRate: 72, updateTargetFrameRate: vi.fn() };
@@ -124,8 +132,9 @@ describe('device refresh rate preview', () => {
     timing.afterDraw(6000, 1);
     expect(session.updateTargetFrameRate.mock.calls).toEqual([[72]]);
   });
-  it('selects device timing on the regular preview path', () => {
+  it('the VR view asks for the rate of the menu, not for the device rate', () => {
     const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8');
-    expect(src).toContain('createXrTiming(session,partLogEv,{deviceRate:true})');
+    expect(src).toContain('createXrTiming(session,partLogEv);');
+    expect(src).not.toContain('deviceRate:true');
   });
 });

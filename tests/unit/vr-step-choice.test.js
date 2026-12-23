@@ -28,7 +28,7 @@ describe('step choices', () => {
 describe('vr-view.js wiring', () => {
   it('every write of the stepSize uniform of the primary volume goes through stepFor (base x choice x rung)', () => {
     expect(src).not.toMatch(/stepSize\.value=baseStep\*/);
-    expect((src.match(/material\.uniforms\.stepSize\.value=stepFor\(/g) || []).length).toBe(3);
+    expect((src.match(/material\.uniforms\.stepSize\.value=stepFor\(/g) || []).length).toBe(2);
     expect(src).toContain('const stepFor=k=>baseStep*stepChoiceScale(stepSel)*(STEP[k]??1);');
   });
   it('the partner volume takes the primary step by ratio, so the choice reaches it too', () => {
@@ -36,7 +36,7 @@ describe('vr-view.js wiring', () => {
   });
   it('the 画質 tab has the choice row, applied live without a rebuild and not saved', () => {
     const tab = src.slice(src.indexOf('}else if(ui.tab===3){'), src.indexOf('}else if(ui.tab===5){'));
-    expect(tab).toContain("choice(y0+540,L.stp,STEP_CHOICES.map((c,i)=>({label:c===1?'1.0':String(c),value:i})),stepSel,v=>{stepSel=v;applyQuality()});");
+    expect(tab).toContain("choice(yq+540,L.stp,STEP_CHOICES.map((c,i)=>({label:c===1?'1.0':String(c),value:i})),stepSel,v=>{stepSel=v;applyDraw()});");
     expect(src).toContain("stp:'刻み'"); expect(src).toContain("stp:'Step'");
     expect(src).toContain('let stepSel=3,'); // a session starts at 1.5 voxels
     expect(STEP_CHOICES[3]).toBe(1.5);
