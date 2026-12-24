@@ -150,7 +150,7 @@ describe('vr-view.js: a held bake is rewritten in place where the new bytes diff
     expect(ip).toContain("if(r.state==='big'){");
     expect(ip).toContain('b.bytes=o.bytes;o.bytes=0;o.tex=null;o.cls4Tex=null;b.shared=false;b.upd=null;b.patch=null;b.ready=true;');
     const fr = src.slice(src.indexOf('const pbFrame='), src.indexOf('partBakeFrame=()=>{partWaitFrame();if('));
-    expect(fr).toContain('if(b.upd)pbInPlace(cur,b,t);');
+    expect(fr).toContain('if(b.upd&&(listed=pbBlocks(b,t,1)))pbInPlace(cur,b,t);');
     expect(src).toContain('const pbFree=b=>{if(!b)return;if(!b.shared){b.tex?.dispose();b.cls4Tex?.dispose()}');
   });
 });

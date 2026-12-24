@@ -6,11 +6,11 @@
 //   - which uniforms the part owns (the rest is the body's by reference: PART_OWN), the target a grip takes (partTargetOf), the part's own box (partBoundsOf), the laser's rule on the CPU (partKeepVoxelOf),
 //   - several parts at once: every part has its own box, uniforms and pose; the tables are patched for all of them (patchRegionLutMany / patchChildLutMany); a part's proxy box is its own bounding box (partProxyBox) and its laser march
 //     runs only inside it (partRayRange), the texts. The way in is the long-press ring (region-ring.js 切り出す / 戻す); the grip stays the body's grab and takes a part only where the laser meets one.
-import { regionLutAlpha } from './region-visibility.js?v=20261223-build915';
-import { boxFromRange } from './vr-content-box.js?v=20261223-build915';
-import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261223-build915';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261223-build915';
-import { SKIP_INSIDE_BYTE, SKIP_MAX_DD, SKIP_BLOCK, skipGrid, skipChannels, createSkipBuild, buildSkipOccupancy } from './vr-skip-occupancy.js?v=20261223-build915';
+import { regionLutAlpha } from './region-visibility.js?v=20261223-build916';
+import { boxFromRange } from './vr-content-box.js?v=20261223-build916';
+import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261223-build916';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261223-build916';
+import { SKIP_INSIDE_BYTE, SKIP_MAX_DD, SKIP_BLOCK, skipGrid, skipChannels, createSkipBuild, buildSkipOccupancy } from './vr-skip-occupancy.js?v=20261223-build916';
 
 // ---- the shader block. Spliced into the volume fragment shader once (vr-view.js ${PART_GLSL}, after the hidden-shape block A and BEFORE the an earlier change hide helpers hideAnyOn / hideAt / hideGrad, so that they read the re-pointed functions too), so that no existing line of the shader has to change. Without VRL_PART (every program but the
 // part's) the preprocessor drops all of it: the body's programs are the ones they were. With VRL_PART the two functions the marching loops ask "is this voxel a hidden shape?" (regionHiddenAt / childHiddenAt) are
@@ -1522,7 +1522,8 @@ export function partFarMap({ rgba, c4, box, dims, org }) {
     return R;
   };
   A = fold([nx * ny, d, 1], fold([nx, h, d], A, 255, false), 255, false); M = fold([nx * ny, d, 1], fold([nx, h, d], M, 0, true), 0, true);
-  for (let i = 0; i < A.length; i++) A[i] = M[i] <= 127 ? Math.max(1, A[i]) : A[i] >= 2 ? A[i] : 0;
+  const edge = i => { const x = i % nx, y = Math.floor(i / nx) % ny, z = Math.floor(i / (nx * ny)); return x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1; }; // tissue on a face of the box is always "may be here" (vr-far-map.js createFarBuild)
+  for (let i = 0; i < A.length; i++) A[i] = M[i] <= 127 ? Math.max(1, A[i]) : A[i] >= 2 && !edge(i) ? A[i] : 0;
   return { data: A, dims: [nx, ny, nz] };
 }
 // both steps on the box's bytes: job = {rgba, c4, box, cdims, idims, chan, body, mask (the shown slots), hide?, own?, skip?, skipBase?} -> {rgba, c4, lowered, alphaLowered, slots, skip} (rgba / c4 changed in place and handed back). own: a detached part's own texture

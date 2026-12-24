@@ -19,7 +19,7 @@ describe('partFarMap', () => {
       for (let k = 0, o = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++, o++) {
         let mn = 255, mx = 0;
         for (let z = Math.max(0, 2 * k - 1); z <= Math.min(d - 1, 2 * k + 2); z++) for (let y = Math.max(0, 2 * j - 1); y <= Math.min(h - 1, 2 * j + 2); y++) for (let x = Math.max(0, 2 * i - 1); x <= Math.min(w - 1, 2 * i + 2); x++) { const v = at(x, y, z); mn = Math.min(mn, v[0]); mx = Math.max(mx, v[1]); }
-        expect(f.data[o]).toBe(mx <= 127 ? Math.max(1, mn) : mn >= 2 ? mn : 0);
+        expect(f.data[o]).toBe(mx <= 127 ? Math.max(1, mn) : mn >= 2 && i && j && k && i < nx - 1 && j < ny - 1 && k < nz - 1 ? mn : 0); // tissue on a face is always 0
       }
     });
     it(`範囲内のどの点からも、組織までの距離は値以上ある ${dims.join('x')}`, () => {

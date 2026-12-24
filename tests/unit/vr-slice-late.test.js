@@ -19,7 +19,7 @@ describe('the slices of the dedicated-section programs are composited after the 
       const runs = !part && !(multi && limit === 4); // the march by runs (VRL_RUN_MARCH), not with a field per slot (four planes on several presets)
       expect(m.includes('for(int run=0;run<32;run++){')).toBe(runs);
       // the body's programs (VRL_HIT_LATE) only step over the slices (sliceT[0 .. nextSlice)); a detached part's record the accumulation too
-      const record = part ? RECORD : runs ? '{float tl=hitIdx>=0||capHit>=0?t+step:1e30;for(int i=0;i<SECTION_PLANES;i++){if(!HAS_SLICE||SLICE_HEAD>tl)break;nextSlice++;}}' : 'while(HAS_SLICE&&SLICE_HEAD<=t+step)nextSlice++;';
+      const record = part ? RECORD : runs ? '{float tl=capHit>=0?min(t,capT)+step:hitIdx>=0?t+step:1e30;for(int i=0;i<SECTION_PLANES;i++){if(!HAS_SLICE||SLICE_HEAD>tl)break;nextSlice++;}}' : 'while(HAS_SLICE&&SLICE_HEAD<=t+step)nextSlice++;';
       expect(m).toContain(record); if (!part) expect(m).not.toContain(RECORD);
       const comp = m.indexOf('if(lateN>0){'), hit = m.indexOf('int idx=hitIdx;float lo=hitLo;');
       expect(comp).toBeGreaterThan(m.indexOf(record));
@@ -101,6 +101,53 @@ describe('the slices of the dedicated-section programs are composited after the 
     const t = program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_PART']);
     expect(t).toContain('vec4 keepA=vec4(0.0),keepM=vec4(0.0);if(hitIdx>=0){keepA=segAC[hitIdx];keepM=segMC[hitIdx];}');
     expect(t).toContain('if(hitIdx>=0){segAC[hitIdx]=keepA;segMC[hitIdx]=keepM;}');
+  });
+  it('ビルド 916：光線を進めた後の判定は、光線ごとの表（交点・残す区間）を読まない。uniform から計算し直す', () => {
+    for (const extra of [[], ['VRL_REGIONS'], ['VRL_CLS4'], ['VRL_SEGCUT_MULTI']]) for (const limit of [1, 2, 4]) {
+      const t = program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...extra], limit), m = mainOf(t), fn = t.slice(t.indexOf('bool lateShown('), t.indexOf('return c1!=c2;', t.indexOf('bool lateShown('))), after = m.slice(m.indexOf('if(capHit>=0){'));
+      // 下のテストが JS に書き写している式は、ここの文と同じもの（どれかを変えたら、下も変える）
+      for (const line of ['if(segPlane[i]==0&&abs(dot(cutPlanes[i].xyz,p)-cutPlanes[i].w)<=1e-6*(1.0+ts))return true;', 'if(ci<0)return false;', 'float t1=ts-dl,t2=ts+dl,a0=-1e30,b0=1e30,ka=-1e30,kb=1e30;bool m=false,kp=false;', 'int g=segPlane[i];if(g!=ci+1&&g<16)continue;',
+        'if(abs(slope)>1e-8){if(slope>0.0)a=-side/slope;else b=-side/slope;}else if(side<0.0)a=1e30;', 'if(g<16){m=true;a0=max(a0,a);b0=min(b0,b);}else{kp=true;ka=max(ka,a);kb=min(kb,b);}', 'bool c1=m&&(t1<a0||t1>b0),c2=m&&(t2<a0||t2>b0);', 'bool kids=((segCutKids>>ci)&1)==1,k1=kp&&(t1<ka||t1>kb),k2=kp&&(t2<ka||t2>kb);']) expect(fn).toContain(line);
+      expect(fn).toContain('if((c1&&kids)||k1||(c2&&kids)||k2){int j=segKidAt(tc);'); expect(fn).toContain('if(j>=1){if(c1&&kids)c1=false;if(!c1&&k1)c1=segKidCut(j,o+dir*t1);if(c2&&kids)c2=false;if(!c2&&k2)c2=segKidCut(j,o+dir*t2);}}');
+      expect(fn.length).toBeGreaterThan(900);
+      if (t.includes('#define LATE_COLOR(ts) lateSlice(')) expect(t.replace(/\n\s*/g, '')).toContain('vec3 p=o+dir*ts;vec3 tc=texCoord(p);int ci=segmentIndexAt(tc);if(!lateShown(p,tc,ci,ts,o,dir,dl))return vec4(0.0);'); expect(fn).not.toMatch(/\bsg[A-Z]\w*|crossT|\bct\[/);
+      const comp = after.slice(after.indexOf('if(lateN>0){'), after.indexOf('int idx=hitIdx;float lo=hitLo;')); expect(comp).toContain(extra[0] === 'VRL_REGIONS' ? 'sc=LATE_COLOR(lateT[i]);' : 'sc=lateSlice(lateT[i],o,dir,0.01*step);'); expect(t).toContain(extra[0] === 'VRL_REGIONS' ? '#define LATE_COLOR(ts) (lateShown(o+dir*(ts),texCoord(o+dir*(ts)),segmentIndexAt(texCoord(o+dir*(ts))),ts,o,dir,0.01*step)?sliceColor(' : '#define LATE_COLOR(ts) lateSlice(ts,o,dir,0.01*step)');
+      expect(after).not.toMatch(/\bsg[SEMK]\w*|crossT|segSliceColor\(/);
+    }
+  });
+  it('ビルド 916：計算し直した判定は、表を使う判定と同じ答え（通常の断面・組織ごとの断面・子の組織の断面。32 ビットの小数で計算）', () => {
+    let seed = 11; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648), F = Math.fround, dot = (a, b) => F(F(F(a[0] * b[0]) + F(a[1] * b[1])) + F(a[2] * b[2])), unit = v => { const l = Math.hypot(...v); return v.map(x => F(x / l)); };
+    let shown = 0, hidden = 0, whole = 0, kid = 0, near = 0;
+    for (let n = 0; n < 60000; n++) {
+      const count = 1 + Math.floor(rnd() * 4), planes = Array.from({ length: count }, () => ({ n: unit([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]), w: F((rnd() - 0.5) * 0.3), g: [0, 1, 2, 3, 17, 18][Math.floor(rnd() * 6)] })), far = rnd() < 0.1 ? 8 : 1;
+      const o = unit([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]).map(v => F(v * (0.3 + rnd()) * far)), to = [0, 1, 2].map(() => (rnd() - 0.5) * 0.28), dir = unit(to.map((v, i) => v - o[i])), dl = F(1e-5), ci = Math.floor(rnd() * 5) - 1, kids = Math.floor(rnd() * 16), j = Math.floor(rnd() * 3);
+      // 前：光線ごとの表
+      const S = [-1e30, -1e30, -1e30, -1e30], E = [1e30, 1e30, 1e30, 1e30], ct = []; let M = 0, K = false, KS = -1e30, KE = 1e30;
+      for (const p of planes) { const side = F(dot(p.n, o) - p.w), slope = dot(p.n, dir); let a = -1e30, b = 1e30, c = -1e30; if (Math.abs(slope) > 1e-8) { c = F(-side / slope); if (slope > 0) a = c; else b = c; } else if (side < 0) a = 1e30; ct.push(c); if (!p.g) continue; if (p.g < 16) { const s = p.g - 1; S[s] = Math.max(S[s], a); E[s] = Math.min(E[s], b); M |= 1 << s; } else { K = true; KS = Math.max(KS, a); KE = Math.min(KE, b); } }
+      const k = Math.floor(rnd() * count), ts = ct[k]; if (!(ts > 0 && ts < 20)) continue;
+      const at = t => o.map((v, i) => F(v + F(dir[i] * t))), kidCut = t => { const q = at(t); return planes.some(p => p.g === 16 + j && F(dot(p.n, q) - p.w) < 0); }; // 子の組織 j の断面（どちらの判定も同じ関数を呼ぶ）
+      const both = (m, s, e, kOn, ks, ke) => { const t1 = F(ts - dl), t2 = F(ts + dl); let c1 = m && (t1 < s || t1 > e), c2 = m && (t2 < s || t2 > e); const kd = ((kids >> ci) & 1) === 1, k1 = kOn && (t1 < ks || t1 > ke), k2 = kOn && (t2 < ks || t2 > ke); if (((c1 && kd) || k1 || (c2 && kd) || k2) && j >= 1) { if (c1 && kd) c1 = false; if (!c1 && k1) c1 = kidCut(t1); if (c2 && kd) c2 = false; if (!c2 && k2) c2 = kidCut(t2); } return c1 !== c2; };
+      const before = planes.some((p, i) => p.g === 0 && ct[i] === ts) || (ci >= 0 && both(((M >> ci) & 1) === 1, S[ci], E[ci], K, KS, KE));
+      // 後：点と uniform だけ
+      const q = at(ts), all = planes.some(p => p.g === 0 && Math.abs(F(dot(p.n, q) - p.w)) <= 1e-6 * (1 + ts)); let a0 = -1e30, b0 = 1e30, ka = -1e30, kb = 1e30, m = false, kp = false;
+      for (const p of planes) { if (p.g !== ci + 1 && p.g < 16) continue; const side = F(dot(p.n, o) - p.w), slope = dot(p.n, dir); let a = -1e30, b = 1e30; if (Math.abs(slope) > 1e-8) { if (slope > 0) a = F(-side / slope); else b = F(-side / slope); } else if (side < 0) a = 1e30; if (p.g < 16) { m = true; a0 = Math.max(a0, a); b0 = Math.min(b0, b); } else { kp = true; ka = Math.max(ka, a); kb = Math.min(kb, b); } }
+      const now = all || (ci >= 0 && both(m, a0, b0, kp, ka, kb));
+      if (planes[k].g === 0) { expect(all).toBe(true); whole++; } // 通常の断面の点は、必ずその断面の上と分かる
+      if (all === (planes[k].g === 0)) expect(now).toBe(before); else { near++; expect(now || !before).toBe(true); } // ほぼ同じ位置に通常の断面もある点だけ、余分に出ることがある。出るはずのものが出ないことはない
+      if (before) shown++; else hidden++; if (planes[k].g >= 16) kid++;
+    }
+    expect(shown).toBeGreaterThan(3000); expect(hidden).toBeGreaterThan(3000); expect(whole).toBeGreaterThan(1000); expect(kid).toBeGreaterThan(1000); expect(near).toBeLessThan(20);
+  });
+  it('ビルド 916：分類だけで描くプログラムの segmentIndexAt は、選択用の uniform で同じ組織を答える。HU の経路は入らない', () => {
+    const cut = t => t.slice(t.indexOf('int segmentIndexAt(vec3 tc){'), t.indexOf('float segValue(int s);')), quick = cut(program(['VRL_NO_GENERAL', 'VRL_OPAQUE'])), full = cut(program(['VRL_OPAQUE']));
+    expect(quick).toContain('q-=0.5;return dot(q,selU[0])>=offU.x?0:dot(q,selU[1])>=offU.y?1:dot(q,selU[2])>=offU.z?2:dot(q,selU[3])>=offU.w?3:-1;'); expect(quick).not.toMatch(/huAt|editAllows|useCls/); expect(full).toMatch(/if\(useCls>0\)\{[\s\S]*huAt\(tc\)[\s\S]*editAllows/);
+    let seed = 5; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    for (let n = 0; n < 20000; n++) {
+      const q = Array.from({ length: 4 }, () => (rnd() < 0.2 ? 0.5 : Math.fround(rnd()))), chan = [0, 1, 2, 3].map(() => Math.floor(rnd() * 5) - 1), on = [0, 1, 2, 3].map(() => rnd() < 0.7); // chan -1: 分類のない組織
+      let old = -1; for (let s = 0; s < 4 && old < 0; s++) if (chan[s] >= 0 && on[s] && q[chan[s]] >= 0.5) old = s;
+      const sel = s => [0, 1, 2, 3].map(c => (chan[s] === c && on[s] ? 1 : 0)), off = s => (chan[s] >= 0 && on[s] ? 0 : 4), h = q.map(v => Math.fround(v - 0.5)); let now = -1; for (let s = 0; s < 4 && now < 0; s++) if (sel(s).reduce((a, v, i) => a + v * h[i], 0) >= off(s)) now = s;
+      expect(now).toBe(old);
+    }
   });
   it('every other program composites its slices in the march, as before (not opaque, the general loop, no events, the shared interval, no dedicated planes, the general section program)', () => {
     expect(program(['VRL_NO_GENERAL'])).toContain(IN_LOOP); // segments not opaque: the hits in the loop read the accumulation ('later')
