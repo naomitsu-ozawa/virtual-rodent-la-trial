@@ -6,11 +6,11 @@
 //   - which uniforms the part owns (the rest is the body's by reference: PART_OWN), the target a grip takes (partTargetOf), the part's own box (partBoundsOf), the laser's rule on the CPU (partKeepVoxelOf),
 //   - several parts at once: every part has its own box, uniforms and pose; the tables are patched for all of them (patchRegionLutMany / patchChildLutMany); a part's proxy box is its own bounding box (partProxyBox) and its laser march
 //     runs only inside it (partRayRange), the texts. The way in is the long-press ring (region-ring.js 切り出す / 戻す); the grip stays the body's grab and takes a part only where the laser meets one.
-import { regionLutAlpha } from './region-visibility.js?v=20261222-build903';
-import { boxFromRange } from './vr-content-box.js?v=20261222-build903';
-import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261222-build903';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261222-build903';
-import { SKIP_INSIDE_BYTE, SKIP_MAX_DD, SKIP_BLOCK, skipGrid, skipChannels, createSkipBuild, buildSkipOccupancy } from './vr-skip-occupancy.js?v=20261222-build903';
+import { regionLutAlpha } from './region-visibility.js?v=20261223-build916';
+import { boxFromRange } from './vr-content-box.js?v=20261223-build916';
+import { euclideanDistanceBytes, morph3 } from './distance-field.js?v=20261223-build916';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261223-build916';
+import { SKIP_INSIDE_BYTE, SKIP_MAX_DD, SKIP_BLOCK, skipGrid, skipChannels, createSkipBuild, buildSkipOccupancy } from './vr-skip-occupancy.js?v=20261223-build916';
 
 // ---- the shader block. Spliced into the volume fragment shader once (vr-view.js ${PART_GLSL}, after the hidden-shape block A and BEFORE the an earlier change hide helpers hideAnyOn / hideAt / hideGrad, so that they read the re-pointed functions too), so that no existing line of the shader has to change. Without VRL_PART (every program but the
 // part's) the preprocessor drops all of it: the body's programs are the ones they were. With VRL_PART the two functions the marching loops ask "is this voxel a hidden shape?" (regionHiddenAt / childHiddenAt) are
@@ -1149,7 +1149,7 @@ function partSigOf(x) { return partHash64(x.data) + ':' + x.C + ':' + x.size.joi
 export function partSetWorkerSource(limit = PART_CACHE_BYTES) {
   return ['const PART_SEAM_TIE=' + PART_SEAM_TIE + ';', 'const partBoxesMeet=' + partBoxesMeet.toString() + ';', 'const partIsChild=' + partIsChild.toString() + ';', 'const PART_FIELD=' + JSON.stringify(PART_FIELD) + ';',
     'const PART_OCC_B=' + PART_OCC_B + ';', partHash64, partGroupCacheOf, partCachedOps, partSigOf, partOpsOfRun, partSlabTasks, partOccOf,
-    partFieldOf, partFieldPlain, partGroupLabelOf, partGroupJointOf, partFieldHaloOf, partBodyHidOf, partBodyOccOf, partFieldReach, partFieldDilate, partFieldNearOf, partFieldSigOf, partFieldChannels, partFieldUnion, partFieldPutMax, partFieldTouching, partSeamOrder, partFieldJointGroups, partFieldSet, morph3, euclideanDistanceBytes, hiddenClassBytes, partBakeCls, partBakeOwn, partBakeAlpha, partBakeRun, 'const PART_BAKE_LIB={edt:euclideanDistanceBytes,hidden:hiddenClassBytes,skip:buildSkipOccupancy};',
+    partFieldOf, partFieldPlain, partGroupLabelOf, partGroupJointOf, partFieldHaloOf, partBodyHidOf, partBodyOccOf, partFieldReach, partFieldDilate, partFieldNearOf, partFieldSigOf, partFieldChannels, partFieldUnion, partFieldPutMax, partFieldTouching, partSeamOrder, partFieldJointGroups, partFieldSet, morph3, euclideanDistanceBytes, hiddenClassBytes, partBakeCls, partBakeOwn, partBakeAlpha, partFarMap, partBakeRun, 'const PART_BAKE_LIB={edt:euclideanDistanceBytes,hidden:hiddenClassBytes,skip:buildSkipOccupancy};',
     'const SKIP_INSIDE_BYTE=' + SKIP_INSIDE_BYTE + ',SKIP_MAX_DD=' + SKIP_MAX_DD + ',SKIP_BLOCK=' + SKIP_BLOCK + ';', 'const skipGrid=' + skipGrid.toString() + ';', skipChannels, createSkipBuild, buildSkipOccupancy].map(f => (typeof f === 'string' ? f : f.toString())).join('\n') +
     '\nconst cache=partGroupCacheOf(' + (+limit || 0) + '),state={rank:new Map(),next:0};let seq=0,poolN=1,splitMin=' + PART_SPLIT_MIN + ',occKeep=new Map();const pend=new Map(),rpc=(msg,buf)=>new Promise((res,rej)=>{const id=++seq;pend.set(id,{res,rej});postMessage({...msg,id},[buf])});' +
     '\nconst post=(kind,k,buf,size,opt)=>rpc({rpc:"task",kind,k,bytes:buf,size:[...size],opt},buf).then(r=>new Uint8Array(r.bytes));' +
@@ -1157,7 +1157,7 @@ export function partSetWorkerSource(limit = PART_CACHE_BYTES) {
     '\nconst rpcOps={joint:(lab,size,opt)=>taskOf("J",0,lab,size,opt),label:(lab,size,k,opt)=>taskOf("L",k,lab,size,opt),smooth:(codes,size,opt)=>taskOf("F",0,codes,size,opt)};' +
     '\nconst localOps={joint:async(lab,size,opt)=>partGroupJointOf(lab,size,opt),label:async(lab,size,k)=>partGroupLabelOf(lab,size,k),smooth:async(codes,size,opt)=>partFieldOf(codes,size,opt)};' +
     '\nconst noOps={joint:async()=>{throw new Error("plain only")},label:async()=>{throw new Error("plain only")},smooth:async(codes,size,opt,ctx)=>{if(ctx&&ctx.own)return partFieldOf(codes,size,opt);throw new Error("plain only")}};' +
-    '\nonmessage=async e=>{const m=e.data;if(m.reply){const p=pend.get(m.id);pend.delete(m.id);if(p){if(m.ok)p.res(m);else p.rej(new Error(m.message))}return}if(m.clear){cache.clear();state.rank.clear();state.next=0;state.memo=null;occKeep=new Map();return}if(m.bake){try{const r=partBakeRun(m.job);const tr=[r.rgba.buffer];if(r.c4)tr.push(r.c4.buffer);if(r.skip)tr.push(r.skip.buffer);postMessage({bake:true,id:m.id,ok:true,lowered:r.lowered,alphaLowered:r.alphaLowered,slots:r.slots,rgba:r.rgba.buffer,c4:r.c4?r.c4.buffer:null,skip:r.skip?r.skip.buffer:null},tr)}catch(err){postMessage({bake:true,id:m.id,ok:false,message:String(err&&err.message||err)})}return}poolN=typeof m.pool==="number"?m.pool:1;splitMin=m.splitMin>0?m.splitMin:' + PART_SPLIT_MIN + ';const now=()=>typeof performance!=="undefined"?performance.now():Date.now(),ws={};try{const fields=m.fields.map(f=>{const b=new Uint8Array(f.bytes);return f.codes?{data:partFieldPlain(b,f.size),plain:true,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}:{data:b,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}});' +
+    '\nonmessage=async e=>{const m=e.data;if(m.reply){const p=pend.get(m.id);pend.delete(m.id);if(p){if(m.ok)p.res(m);else p.rej(new Error(m.message))}return}if(m.clear){cache.clear();state.rank.clear();state.next=0;state.memo=null;occKeep=new Map();return}if(m.bake){try{const r=partBakeRun(m.job);const tr=[r.rgba.buffer];if(r.c4)tr.push(r.c4.buffer);if(r.skip)tr.push(r.skip.buffer);if(r.far)tr.push(r.far.data.buffer);postMessage({far:r.far,bake:true,id:m.id,ok:true,lowered:r.lowered,alphaLowered:r.alphaLowered,slots:r.slots,rgba:r.rgba.buffer,c4:r.c4?r.c4.buffer:null,skip:r.skip?r.skip.buffer:null},tr)}catch(err){postMessage({bake:true,id:m.id,ok:false,message:String(err&&err.message||err)})}return}poolN=typeof m.pool==="number"?m.pool:1;splitMin=m.splitMin>0?m.splitMin:' + PART_SPLIT_MIN + ';const now=()=>typeof performance!=="undefined"?performance.now():Date.now(),ws={};try{const fields=m.fields.map(f=>{const b=new Uint8Array(f.bytes);return f.codes?{data:partFieldPlain(b,f.size),plain:true,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}:{data:b,lo:f.lo,size:f.size,mask:f.mask,kind:f.kind,id:f.id,keep:!!f.keep}});' +
     'const stats={hit:0,miss:0},base=m.plainOnly?noOps:m.pool?rpcOps:localOps,set=await partFieldSet(fields,m.plainOnly?base:partCachedOps(cache,stats,base),m.opt,m.plainOnly?null:state,ws);' +
     'if(!set){postMessage({ok:true,id:m.id,set:null});return}const idx=new Map(fields.map((f,i)=>[f.data,i])),tr=new Set(),pack=x=>{if(x.skipped)return{skipped:true};const i=idx.get(x.data);if(i!==undefined&&!fields[i].plain)return{...x,data:null,same:i,sig:partSigOf(x)};tr.add(x.data.buffer);return{...x,sig:partSigOf(x)}};' +
     // P3: each part's occupancy (partOccOf) made here, kept by its key (the bytes' signature, the channels, a / b) for the next set; sent as a copy (a few hundred bytes to a few kB: not transferred, the kept one stays usable)
@@ -1193,7 +1193,7 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
   const spawn = () => {
     const url = URL.createObjectURL(new Blob([partSetWorkerSource(limit)], { type: 'text/javascript' })), w = new Worker(url), st = { w, url, job: null, pool: null, bakes: new Map() };
     w.onmessage = e => {
-      if (e.data && e.data.bake) { const bk = st.bakes.get(e.data.id); if (bk) { st.bakes.delete(e.data.id); clearTimeout(bk.timer); if (e.data.ok) bk.res({ rgba: new Uint8Array(e.data.rgba), c4: e.data.c4 ? new Uint8Array(e.data.c4) : null, lowered: e.data.lowered, alphaLowered: e.data.alphaLowered, slots: e.data.slots, skip: e.data.skip ? new Uint32Array(e.data.skip) : null }); else bk.rej(new Error('part bake: ' + e.data.message)); } return; } // a bake answers apart from the set job (n734: it does not wait for, or end, the job in flight)
+      if (e.data && e.data.bake) { const bk = st.bakes.get(e.data.id); if (bk) { st.bakes.delete(e.data.id); clearTimeout(bk.timer); if (e.data.ok) bk.res({ rgba: new Uint8Array(e.data.rgba), c4: e.data.c4 ? new Uint8Array(e.data.c4) : null, lowered: e.data.lowered, alphaLowered: e.data.alphaLowered, slots: e.data.slots, skip: e.data.skip ? new Uint32Array(e.data.skip) : null, far: e.data.far || null }); else bk.rej(new Error('part bake: ' + e.data.message)); } return; } // a bake answers apart from the set job (n734: it does not wait for, or end, the job in flight)
       const d = e.data, j = st.job; if (!j) return;
       if (d && d.rpc) { // the worker's request for a task (a group's J / a seam's labels / a smoothing): on the pool (several workers at once), the answer goes back to it
         st.pool = st.pool || createPartPool(opt, poolCfg);
@@ -1237,7 +1237,7 @@ export function createPartSetRunner(opt = PART_FIELD, cfg = {}) {
   const spawnEarly = () => {
     const url = URL.createObjectURL(new Blob([partSetWorkerSource(0)], { type: 'text/javascript' })), w = new Worker(url), st = { w, url, bakes: new Map() };
     const die = m => { failBakes(st, m); if (ear === st) { ear = null; try { w.terminate(); } catch { /* none */ } URL.revokeObjectURL(url); } };
-    w.onmessage = e => { const d = e.data; if (!d || !d.bake) return; const bk = st.bakes.get(d.id); if (!bk) return; st.bakes.delete(d.id); clearTimeout(bk.timer); if (d.ok) bk.res({ rgba: new Uint8Array(d.rgba), c4: d.c4 ? new Uint8Array(d.c4) : null, lowered: d.lowered, alphaLowered: d.alphaLowered, slots: d.slots, skip: d.skip ? new Uint32Array(d.skip) : null }); else bk.rej(new Error('part bake: ' + d.message)); };
+    w.onmessage = e => { const d = e.data; if (!d || !d.bake) return; const bk = st.bakes.get(d.id); if (!bk) return; st.bakes.delete(d.id); clearTimeout(bk.timer); if (d.ok) bk.res({ rgba: new Uint8Array(d.rgba), c4: d.c4 ? new Uint8Array(d.c4) : null, lowered: d.lowered, alphaLowered: d.alphaLowered, slots: d.slots, skip: d.skip ? new Uint32Array(d.skip) : null, far: d.far || null }); else bk.rej(new Error('part bake: ' + d.message)); };
     w.onerror = ev => { if (ev && ev.preventDefault) ev.preventDefault(); die('part bake worker: ' + ((ev && ev.message) || 'error')); };
     w.onmessageerror = () => die('part bake worker: message error');
     return st;
@@ -1496,13 +1496,44 @@ export function partBakeAlpha({ rgba, c4, box, cdims, chan, mask, slots, hide, f
   }
   return lowered;
 }
+// a small distance map of a detached part's own texture (dims = its size, org = its first voxel on the combined grid): one byte for every 2 x 2 x 2 voxels = the smallest distance byte (the alpha) of these voxels and the ring of one
+// voxel around them, so everything a trilinear read in the cell can touch. The march reads it first and the full texture only near tissue. For a point p of the cell and a voxel s that holds tissue, the voxel b of that 4 x 4 x 4 block nearest to
+// s is never farther from s than p is, so |p - s| >= the byte. A surface point (a trilinear class of 0.5) has a tissue voxel within 0.87 voxel, so a jump of (byte - 0.9) voxels never passes a surface.
+// 0 = read the full texture; 1 = no class byte of the block reaches 127.5, so no sample in the cell is tissue: one step without that read. Voxels outside the box are zero (the texture's border).
+export function partFarMap({ rgba, c4, box, dims, org }) {
+  const [w, h, d] = dims, nx = (w + 1) >> 1, ny = (h + 1) >> 1, nz = (d + 1) >> 1, [bw, bh, bd] = box.size, ox = box.lo[0] - org[0], oy = box.lo[1] - org[1], oz = box.lo[2] - org[2];
+  // the smallest alpha and the largest class byte along x, then y, then z
+  let A = new Uint8Array(nx * h * d), M = new Uint8Array(nx * h * d);
+  for (let z = 0; z < bd; z++) for (let y = 0; y < bh; y++) {
+    const r = bw * (y + bh * z), q = nx * (y + oy + h * (z + oz));
+    for (let i = 0; i < nx; i++) {
+      let mn = 255, mx = 0;
+      for (let x = Math.max(0, 2 * i - 1), e = Math.min(w - 1, 2 * i + 2); x <= e; x++) {
+        const u = x - ox; if (u < 0 || u >= bw) { mn = 0; continue; }
+        const o = (r + u) * 4; if (rgba[o + 3] < mn) mn = rgba[o + 3];
+        if (rgba[o] > mx) mx = rgba[o]; if (rgba[o + 1] > mx) mx = rgba[o + 1]; if (rgba[o + 2] > mx) mx = rgba[o + 2]; if (c4 && c4[r + u] > mx) mx = c4[r + u];
+      }
+      A[q + i] = mn; M[q + i] = mx;
+    }
+  }
+  const fold = (S, lim, start, pick) => { // one axis: S = [cells before, size of the axis, cells after]
+    const [a, n, b] = S, m = (n + 1) >> 1, R = new Uint8Array(a * m * b).fill(start);
+    for (let k = 0; k < b; k++) for (let j = 0; j < m; j++) for (let v = Math.max(0, 2 * j - 1), e = Math.min(n - 1, 2 * j + 2); v <= e; v++) for (let i = 0, p = a * (v + n * k), c = a * (j + m * k); i < a; i++) { const x = lim[p + i]; if (pick ? x > R[c + i] : x < R[c + i]) R[c + i] = x; }
+    return R;
+  };
+  A = fold([nx * ny, d, 1], fold([nx, h, d], A, 255, false), 255, false); M = fold([nx * ny, d, 1], fold([nx, h, d], M, 0, true), 0, true);
+  const edge = i => { const x = i % nx, y = Math.floor(i / nx) % ny, z = Math.floor(i / (nx * ny)); return x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1; }; // tissue on a face of the box is always "may be here" (vr-far-map.js createFarBuild)
+  for (let i = 0; i < A.length; i++) A[i] = M[i] <= 127 ? Math.max(1, A[i]) : A[i] >= 2 && !edge(i) ? A[i] : 0;
+  return { data: A, dims: [nx, ny, nz] };
+}
 // both steps on the box's bytes: job = {rgba, c4, box, cdims, idims, chan, body, mask (the shown slots), hide?, own?, skip?, skipBase?} -> {rgba, c4, lowered, alphaLowered, slots, skip} (rgba / c4 changed in place and handed back). own: a detached part's own texture
 // (partBakeOwn + the fresh alpha) instead of the body's cut (partBakeCls + the lowered alpha). skip: the creep-skip bits (vr-skip-occupancy.js, the combined grid's layout) of the baked bytes, built here (on the part-set worker): the cells of the
 // box from its baked bytes, every other bit from skipBase (the original's bits for the same mask; none: zero there) -> skip = Uint32Array, else null
 export function partBakeRun(job, lib = PART_BAKE_LIB) {
   const own = !!job.own, r = own ? partBakeOwn(job) : partBakeCls(job), mask = job.mask == null ? 15 : job.mask, alphaLowered = r.slots ? partBakeAlpha({ rgba: job.rgba, c4: job.c4, box: job.box, cdims: job.cdims, chan: job.chan, mask, slots: r.slots, hide: job.hide, fresh: own }) : 0;
   const skip = job.skip ? lib.skip({ data: job.rgba, cls4: job.c4, dims: job.cdims, chan: job.chan, mask, box: job.box, out: job.skipBase || null }) : null;
-  return { rgba: job.rgba, c4: job.c4, lowered: r.lowered, alphaLowered, slots: r.slots, skip };
+  const far = own && job.far ? partFarMap({ rgba: job.rgba, c4: job.c4, box: job.box, dims: job.far.dims, org: job.far.org }) : null; // job.far = {dims, org} of a box-sized texture
+  return { rgba: job.rgba, c4: job.c4, lowered: r.lowered, alphaLowered, slots: r.slots, skip, far };
 }
 // one step of building the baked texture b.tex (and b.cls4Tex) that the body reads while the cut is baked (vr-view.js partBakeFrame): first the whole original, then the baked box from the worker's bytes (b.patch), at most `budget`
 // bytes a step. Every copy reads a wrapper of bytes in memory (ops.wrap: never uploaded itself, so copyTextureToTexture sends its bytes with texSubImage3D). t = {combo, cls4 (or null), dims} (the combined texture the bake was made from); ops = {wrap(data, dims, C) -> a source texture object for those bytes, copy(src, dst, min [x, y, z], max [x, y, z], at [x, y, z]): one

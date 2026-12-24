@@ -13,8 +13,8 @@
 // createSegCutField: the worker gets its inputs once (one slab of at most slabBytes at a time, extracted from the interleaved bytes on the main thread within budgetMs a tick; named by stored channel, so a change of
 // the main slot sends only what the worker lacks), keeps them, and answers a build with the field (transferred) and the time it took. A newer request drops the answer of an older one; one build at a time is on the worker (the newest request is posted once the one running answers). No worker (or a failed one): state 'error', nothing
 // is built on the main thread (the shader then never cuts). Pure (no DOM / GL; the port is injected); unit-tested (tests/unit/vr-segcut-field.test.js).
-import { euclideanDistanceBytes } from './distance-field.js?v=20261222-build903';
-import { hiddenClassBytes } from './vr-hide-field.js?v=20261222-build903';
+import { euclideanDistanceBytes } from './distance-field.js?v=20261223-build916';
+import { hiddenClassBytes } from './vr-hide-field.js?v=20261223-build916';
 
 // the field bytes. soft: Uint8Array(n) the cut slot's class bytes (>= 128 inside), kids: Uint8Array(n) the child index's hide byte (G) or null (no child: every voxel of the slot is cut),
 // dists: [Uint8Array(n)] the distance bytes of the other shown slots, dims [w, h, d]. keep: an object the caller holds for the same soft / kids (or null): keep.pd = the distance field of P, made once and reused by the
@@ -119,6 +119,50 @@ export function segCutBuild(arr, m, dims, cache) {
   return { out, pri: null, skip: ch0 };
 }
 
+// the inputs of a build for a body whose detached parts are BAKED out of its classification bytes (vr-view.js bakeSet). The field was made from the body before the cut: it still stopped at the tissue that is gone (Quest 3,
+// mouse head at 30 cm, two sections, four parts out, seen from the cut side: 47 steps a ray, 18 ms a frame; with these inputs 9 steps, 9.3 ms), and the voxels of a detached child were kept on the cut side as if it were still there (a
+// shell of the parent's tissue around the empty room). bake = {box: {lo, size}, chs: the stored channels whose bytes the bake changed, gone: the hide-index entries (G) of the detached children, rgba, c4: the baked bytes of the box
+// (channel 3 = c4)}. Per channel: in the box min(the distance to the surfaces left inside it, max(the old distance, the distance to a face with volume beyond it)): a surface outside the box is no nearer than either of the last two.
+// P (the kept children) the same way, from the child index without the detached ones. arr / keep are the inputs of the body before the cut and are not changed (but for the P fields made in keep, as segCutBuild does).
+// -> {arr, keep} for segCutBuild. Self-contained apart from hiddenClassBytes / euclideanDistanceBytes / segCutPBytes (part of the worker's source).
+export function segCutBakedInputs(arr, keep, m, dims, bake) {
+  const [W, H, D] = dims, [bw, bh, bd] = bake.box.size, [lx, ly, lz] = bake.box.lo, bn = bw * bh * bd, bdims = [bw, bh, bd], out = Object.assign({}, arr), kout = Object.assign({}, keep);
+  const ids = m.kids ? arr.kids.slice() : null, gone = new Uint8Array(256); for (const g of bake.gone) if (g > 0 && g < 256) gone[g] = 1;
+  if (ids) { for (let i = 0; i < ids.length; i++) if (gone[ids[i]]) ids[i] = 0; out.kids = ids; }
+  const inside = new Uint8Array(bn), scratch = { D: new Int32Array(bn), a: new Uint8Array(bn), b: new Uint8Array(bn), dil: new Uint8Array(bn) };
+  const cls = c => { if (c === 3) for (let i = 0; i < bn; i++) inside[i] = bake.c4[i]; else for (let i = 0, o = c; i < bn; i++, o += 4) inside[i] = bake.rgba[o]; };
+  // the new distances of the box over a copy of the old ones (whole grid)
+  const merge = (old, f) => {
+    const r = old.slice();
+    for (let z = 0, i = 0; z < bd; z++) for (let y = 0; y < bh; y++) {
+      let c0 = 255; if (lz > 0 && z < c0) c0 = z; if (lz + bd < D && bd - 1 - z < c0) c0 = bd - 1 - z; if (ly > 0 && y < c0) c0 = y; if (ly + bh < H && bh - 1 - y < c0) c0 = bh - 1 - y;
+      for (let x = 0, g = lx + W * (y + ly + H * (z + lz)); x < bw; x++, i++, g++) {
+        let c = c0; if (lx > 0 && x < c) c = x; if (lx + bw < W && bw - 1 - x < c) c = bw - 1 - x;
+        const o = r[g] > c ? r[g] : c, v = f[i]; r[g] = v < o ? v : o;
+      }
+    }
+    return r;
+  };
+  for (const c of bake.chs) if (arr['d' + c]) { cls(c); for (let i = 0; i < bn; i++) inside[i] = inside[i] >> 7; out['d' + c] = merge(arr['d' + c], euclideanDistanceBytes(inside, bdims, scratch)); }
+  if (ids) {
+    const names = new Set([].concat(m.p || [], ...(m.ps || [])).filter(Boolean));
+    let kb = null, work = null;
+    for (const name of names) {
+      const k = keep[name] || (keep[name] = {});
+      if (!k.pd) { work = work || new ArrayBuffer(4 * W * H * D); k.pd = segCutPBytes(arr[name], arr.kids, dims, work); delete arr[name]; }
+      if (!kb) { kb = new Uint8Array(bn); for (let z = 0, i = 0; z < bd; z++) for (let y = 0; y < bh; y++) { const g = lx + W * (y + ly + H * (z + lz)); kb.set(ids.subarray(g, g + bw), i); i += bw; } }
+      const bits = new Uint8Array(256), P = new Uint8Array(bn); bits[0] = 1; cls(+name.slice(1));
+      hiddenClassBytes({ data: inside, C: 1 }, 0, bdims, [{ ids: kb, bits }], 0, P, { sh: scratch.a, dl: scratch.b, hd: scratch.dil });
+      let any = false; for (let i = 0; i < bn; i++) if (P[i]) { any = true; break; }
+      kout[name] = { pd: merge(k.pd, any ? euclideanDistanceBytes(P, bdims, scratch) : new Uint8Array(bn).fill(255)) };
+      delete out[name];
+    }
+  }
+  return { arr: out, keep: kout };
+}
+// may a field made for the body with the parts `made` baked out (a Set of uids; null: the whole body) be read while the body drawn has `drawn` baked out (null: none)? Only when everything it left out is gone there too
+export const segCutBakeCovers = (made, drawn) => { if (!made) return true; if (!drawn) return false; for (const u of made) if (!drawn.has(u)) return false; return true; };
+
 // The per-slot field WITH a child index on a large grid: at most about 14 bytes a voxel on the worker at its peak (segCutBuild), under the one-field build's former peak (about 15 bytes a voxel, some 250 MB on a 256^3
 // grid), which is the budget this keeps: the Quest Browser publishes no per-tab limit, a tab that grows too far is killed without an exception (the immersive session ends), the headset's 6 / 8 GB are shared with the OS
 // and the GPU, and this page already holds the volume several times over. 14 bytes a voxel stay within 15 x 2^24 bytes up to 15/14 x 2^24 voxels: the limit is 2^24 + 2^20 (256^3 and some 16 slices more). Above it (the
@@ -172,6 +216,7 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
   const src = name => name === 'kids' ? [kidsRg, kidStride, kidOff] : name[0] === 'c' ? [cls.data, cls.C, +name.slice(1)] : [dist.data, dist.C, +name.slice(1)];
   const sent = new Set(); // the inputs the worker holds whole
   let queue = [], at = 0, drops = []; // queue: the inputs still to send (the first one is being sent, `at` bytes of it so far); drops: the inputs to drop on the worker (lean)
+  let bakeAt = 0; // how much of job.bake's bytes the worker has (its header goes with the first slab)
   let gen = -1, job = null, state = 'idle', result = null, inflight = 0; // inflight: the id of the scbuild posted and not answered yet (the next one waits for its answer)
   let fails = 0, retryAt = Infinity, disposed = false; // failures in a row, when the next try starts (Infinity: none left)
   const fail = () => { state = 'error'; inflight = 0; gen = -1; if (job) { job.posted = false; job.id = ++segCutIds; } retryAt = fails < SEGCUT_RETRY_MS.length ? now() + SEGCUT_RETRY_MS[fails] : Infinity; fails++; };
@@ -212,6 +257,7 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
   return {
     get state() { return state; },
     get kids() { return kidStride > 0; },
+    get bakeOk() { return !lean; }, // a build for a baked body needs every input on the worker
     get multiOk() { return multiOk; },
     get fails() { return fails; },
     get fed() { if (!job || !job.need.length) return 1; let k = 0; for (const x of job.need) if (sent.has(x)) k++; return (k + (queue.length && job.need.includes(queue[0]) ? at / n : 0)) / job.need.length; },
@@ -225,13 +271,14 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       if (!sameGrid(m) || !m.buf || m.buf.byteLength !== n * stride || (stride > 1 && !kidStride ? !m.pri || m.pri.byteLength !== n : !!m.pri && m.pri.byteLength !== n) || (kidStride ? !m.skip || m.skip.byteLength !== n : !!m.skip)) {
         gen = -1; job.posted = false; job.id = ++segCutIds; return; // the worker's inputs are not this builder's (another grid): everything is sent again and the build asked again (a new id: a late answer of this one is not taken)
       }
-      result = { bytes: new Uint8Array(m.buf), pri: m.pri ? new Uint8Array(m.pri) : null, skip: m.skip ? new Uint8Array(m.skip) : null, layout: job.slots, cut: K > job.slots.length, mask: job.mask, tag: job.tag, workerMs: m.ms, totalMs: now() - job.t0 };
+      result = { bytes: new Uint8Array(m.buf), pri: m.pri ? new Uint8Array(m.pri) : null, skip: m.skip ? new Uint8Array(m.skip) : null, layout: job.slots, cut: K > job.slots.length, mask: job.mask, tag: job.tag, far: m.far && m.far.data && m.far.data.length === m.far.dims[0] * m.far.dims[1] * m.far.dims[2] * stride ? m.far : null, workerMs: m.ms, totalMs: now() - job.t0 };
       job = null; state = 'ready'; fails = 0;
     },
     // pMask: bit s = the P of slot s (its kept child voxels) goes into EVERY field of the build: the slots with a section whose children the shader keeps (vr-view.js segCutKids). Each channel's field is
     // used wherever its slot is cut, also where another target is cut too (the jump is the largest of the cut channels): there that target's kept children are hits, and only its P bounds them (its distance bytes measure
     // to its surface, not to a child inside it; the mouse head: a jump past the brain, 7 pixels). A slot outside pMask gets no P: segCutAt never keeps its voxels, whatever child entry they have. null: the request's slots
-    request(mask, slots, tag = null, pMask = null) {
+    // bake: {box, chs, gone, rgba, c4} the field is made for the body with these bytes (segCutBakedInputs); null: for the body as it is in cls / dist
+    request(mask, slots, tag = null, pMask = null, bake = null) {
       if (disposed) return;
       const list = typeof slots === 'number' ? [slots] : slots || [];
       // the main slot first, then the further slots: distinct, with a stored channel, at most 4 fields in all (one with a child index above the voxel limit)
@@ -239,7 +286,7 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       if (!all.length) return;
       const pm = pMask === null ? all.reduce((a, s) => a | (1 << s), 0) : pMask & 15;
       const pSlots = [...all.filter(s => (pm >> s) & 1), ...[0, 1, 2, 3].filter(s => ((pm >> s) & 1) && chan[s] >= 0 && !all.includes(s))]; // the request's slots first, then the others (each with a stored channel)
-      job = { id: ++segCutIds, mask, slots: all, tag, pSlots, need: needOf(all, pSlots), t0: now(), posted: false }; result = null;
+      job = { id: ++segCutIds, mask, slots: all, tag, pSlots, need: needOf(all, pSlots), bake: lean ? null : bake, t0: now(), posted: false }; result = null; bakeAt = 0;
       plan();
       if (state !== 'error') state = !queue.length && gen === port.gen ? 'building' : 'feeding'; // a failed builder keeps its state until its next try (the newest request is the one tried)
     },
@@ -249,7 +296,7 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       if (state === 'error') { if (now() < retryAt) return null; state = 'feeding'; } // the next try: from a fresh start (gen -1: scinit below)
       if (!port.ready()) { fail(); return null; } // makes the worker when there is none yet
       if (gen !== port.gen) { // a new worker (the first one, or the combined-texture rebuild replaced a failed one): what this job needs is sent to it again
-        gen = port.gen; sent.clear(); queue = job.need.slice(); at = 0; drops = []; job.posted = false; inflight = 0; state = 'feeding';
+        gen = port.gen; sent.clear(); queue = job.need.slice(); at = 0; drops = []; job.posted = false; inflight = 0; state = 'feeding'; bakeAt = 0;
         if (!post({ t: 'scinit', n, dims: Array.from(dims) })) return null;
       }
       if (job.posted || inflight) return null; // a build still running on the worker: only the newest request is posted, once it answers
@@ -257,8 +304,17 @@ export function createSegCutField({ cls, dist, chan, kidsRg = null, dims, port, 
       const t0 = now(); let done = !queue.length;
       while (!done && state !== 'error' && now() - t0 < budgetMs) done = sendSlab();
       if (!done) { if (state !== 'error') state = 'feeding'; return null; }
+      if (job.bake) { // the baked box, as it is (no channel is taken out here): one slab a tick
+        const b = job.bake, total = b.rgba.length + (b.c4 ? b.c4.length : 0);
+        if (bakeAt === 0 && !post({ t: 'scbake', box: { lo: Array.from(b.box.lo), size: Array.from(b.box.size) }, chs: Array.from(b.chs), gone: Array.from(b.gone), n: b.rgba.length, n4: b.c4 ? b.c4.length : 0 })) return null;
+        if (bakeAt < total) {
+          const four = bakeAt >= b.rgba.length, s = four ? b.c4 : b.rgba, o = four ? bakeAt - b.rgba.length : bakeAt, buf = s.slice(o, Math.min(s.length, o + slabBytes * 2)), len = buf.length;
+          if (!post({ t: 'scbslab', four, at: o, buf: buf.buffer }, [buf.buffer])) return null;
+          bakeAt += len; if (bakeAt < total) { state = 'feeding'; return null; }
+        }
+      }
       // every field takes the P of every slot in job.pSlots (see request); the all-cut channel too
-      const main = job.slots[0], pl = job.pSlots.map(s => 'c' + chan[s]), msg = { t: 'scbuild', id: job.id, kids: kidStride > 0, p: pl, chans: chansOf(job.mask, main) };
+      const main = job.slots[0], pl = job.pSlots.map(s => 'c' + chan[s]), msg = { t: 'scbuild', id: job.id, kids: kidStride > 0, p: pl, chans: chansOf(job.mask, main), baked: !!job.bake };
       if (job.slots.length > 1) {
         msg.groups = job.slots.map((s, k) => k === 0 ? chansOf(job.mask, main) : chansOf(job.mask | (1 << main), s)); // the stored channels each field takes the minimum of
         if (kidStride) msg.ps = job.slots.map(() => pl); // the class inputs of each channel's P (a list: their minimum)

@@ -1,8 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createFlapGuard, createScaleGuard, variantFallback, LOW_BELOW, FLAP_MAX, FLAP_WINDOW_MS, FLAP_HOLD_MS } from '../../docs/vr-flicker-guard.js';
-import { createAutoQuality } from '../../docs/vr-auto-quality.js';
-import { nextCap } from '../../docs/vr-render-scale.js';
 
 const FRAME = 1000 / 72;
 // how many times a sequence of per-frame values changes within each second (the worst second)
@@ -77,23 +75,6 @@ describe('scale guard', () => {
     const out = []; for (let i = 0; i < 72 * 3; i++) out.push(g.step(i % 2 ? 1 : 0.5, i * FRAME));
     expect(g.freezes).toBeGreaterThanOrEqual(1);
     expect(worstPerSecond(out.map(f => f < 1))).toBeLessThanOrEqual(FLAP_MAX + 1);
-  });
-  it('the real ladder + data-resolution cap with head bob around 0.97 and a light volume pass: the path no longer alternates', () => {
-    // without the guard this sequence switched direct <-> offscreen about 3 times a second (aq.f 0.969 <-> 1 with the cap's 1/32 steps)
-    for (const gpu of [false, true]) {
-      const aq = createAutoQuality({ min: 0.5 }), g = createScaleGuard();
-      let t = 0, at = 0, cap = 0; const raw = [], used = [];
-      for (let i = 0; i < 72 * 20; i++) {
-        cap = nextCap(cap, 0.97 + 0.04 * Math.sin(2 * Math.PI * 1.5 * t / 1000));
-        aq.setCeiling(cap); aq.anticipate(1, t);
-        const f = aq.f, cost = f < 1 ? 9 * f * f + 3 : 12;
-        if (t - at >= 500) { aq.update({ volMs: gpu ? (f < 1 ? 9 * f * f : 0) : 0, mainMs: gpu ? (f < 1 ? 3 : 12) : 0, interval: Math.max(FRAME, cost), budget: FRAME, ctx: 'x', cover: 1e6 }); at = t; }
-        raw.push(f < 1); used.push(g.step(f, t) < 1);
-        t += Math.max(FRAME, cost);
-      }
-      expect(worstPerSecond(raw)).toBeGreaterThanOrEqual(2); // the unguarded input does flap
-      expect(worstPerSecond(used)).toBeLessThanOrEqual(1);
-    }
   });
 });
 

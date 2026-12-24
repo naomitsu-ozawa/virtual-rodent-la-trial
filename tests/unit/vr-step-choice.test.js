@@ -28,19 +28,19 @@ describe('step choices', () => {
 describe('vr-view.js wiring', () => {
   it('every write of the stepSize uniform of the primary volume goes through stepFor (base x choice x rung)', () => {
     expect(src).not.toMatch(/stepSize\.value=baseStep\*/);
-    expect((src.match(/material\.uniforms\.stepSize\.value=stepFor\(/g) || []).length).toBe(3);
-    expect(src).toContain('const stepFor=k=>baseStep*stepChoiceScale(stepSel)*(STEP[k]??1);');
+    expect((src.match(/material\.uniforms\.stepSize\.value=stepFor\(/g) || []).length).toBe(2);
+    expect(src).toContain('const stepFor=k=>baseStep*stepChoiceScale(settings.stepSel)*(STEP[k]??1);');
   });
   it('the partner volume takes the primary step by ratio, so the choice reaches it too', () => {
     expect(src).toContain('u2.stepSize.value=baseStep>0?pt.baseStep*u.stepSize.value/baseStep:pt.baseStep;');
   });
-  it('the 画質 tab has the choice row, applied live without a rebuild and not saved', () => {
+  it('the 画質 tab has the choice row, applied live without a rebuild and saved', () => {
     const tab = src.slice(src.indexOf('}else if(ui.tab===3){'), src.indexOf('}else if(ui.tab===5){'));
-    expect(tab).toContain("choice(y0+540,L.stp,STEP_CHOICES.map((c,i)=>({label:c===1?'1.0':String(c),value:i})),stepSel,v=>{stepSel=v;applyQuality()});");
+    expect(tab).toContain("choice(yq+540,L.stp,STEP_CHOICES.map((c,i)=>({label:c===1?'1.0':String(c),value:i})),settings.stepSel,v=>{settings.stepSel=v;applyDraw()});");
     expect(src).toContain("stp:'刻み'"); expect(src).toContain("stp:'Step'");
-    expect(src).toContain('let stepSel=3,'); // a session starts at 1.5 voxels
+    expect(src).toMatch(/const DEFAULTS=\{[^\n]*[,{]stepSel:3,/); // 1.5 voxels at first, then what was chosen last
     expect(STEP_CHOICES[3]).toBe(1.5);
-    expect(src).not.toMatch(/settings\.stepSel|DEFAULTS[^;]*stepSel/);
+    expect(src).not.toMatch(/let stepSel/);
   });
   it('the part programs share the body\'s stepSize object (not a part-owned uniform), so the choice reaches parts too', () => {
     expect(PART_OWN).not.toContain('stepSize');
@@ -49,6 +49,6 @@ describe('vr-view.js wiring', () => {
   });
   it('the step is a uniform of the shader and the 4096 iteration cap is unchanged', () => {
     expect(src).toContain('uniform float stepSize;');
-    expect((src.match(/for\(int iter=0;iter<4096;iter\+\+\)/g) || []).length).toBe(3);
+    expect((src.match(/for\(int iter=0;iter<4096;iter\+\+\)/g) || []).length).toBe(3 + 2 + 1); // + both sides of the march by runs;: + VRL_PLAIN_MARCH; the same cap
   });
 });

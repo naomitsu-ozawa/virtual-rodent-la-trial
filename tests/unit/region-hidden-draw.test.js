@@ -61,8 +61,8 @@ describe('the look-up table: a hidden result has no hit (regionLutAlpha)', () =>
   });
   it('VR shader: the three loops, the two cut faces and the slices skip a hidden result (as a hidden child), only where VRL_REGIONS is compiled', () => {
     const v = src('vr-view.js');
-    expect(v.match(/if\(!passH&&regionAnyHidden!=0\)passH=regionHiddenAt\(/g)).toHaveLength(3 + 2); // the three loops, two of them also in the VRL_HIT_LATE form; the reads are skipped while nothing is hidden (regionAnyHidden = 0)
-    expect(v.match(/ci=regionVis\(cp,ci\);/g)).toHaveLength(2);
+    expect(v.match(/if\(!passH&&regionAnyHidden!=0\)passH=regionHiddenAt\(/g)).toHaveLength(3 + 2 + 2 + 1); // // the three loops, two of them also in the VRL_HIT_LATE form; the reads are skipped while nothing is hidden (regionAnyHidden = 0)
+    expect(v.match(/ci=regionVis\(cp,ci\);/g)).toHaveLength(2 + 1); // + the cut face of the march by runs
     expect(v).toContain('#define sliceColor(p,rd,ro) sliceColorR(p,rd,ro)');
     expect(v).toContain('#define CHILD_REG_VIS(p,si) regionVis(p,si)');
     expect(v.match(/#ifdef VRL_HIDE\n    lastIndex=passH\?-1:idx;/g)).toHaveLength(3);

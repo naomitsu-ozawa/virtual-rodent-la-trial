@@ -50,7 +50,7 @@ describe('the sampler budget and the dedicated sections while a part is out', ()
     expect(src).not.toContain('if(parts.length)why=1;');
     // while the cut is baked the body's set is the ordinary one (partBodySet null), which segCutSet replaces by its VRL_SEGCUT copy
     // nor while the bake can still come (the targets are hidden by their voxels, the hidden state is loose); a bake that cannot be made: the VRL_PART body
-    expect(src).toContain('partBodySet=vk=>partRes?.bakeBound||partCutHeld()?null:partBodySetRaw(vk);');
+    expect(src).toContain('partBodySet=vk=>partRes?.bakeBound||partCutHeld()||partWaitAll()?null:partBodySetRaw(vk);');
     expect(src).toContain('const partCutHeld=()=>!!(parts.length&&planes.some(p=>p.target&&p.cut)&&partBakeCan());');
     expect(src).toContain('if(!r.bakeBound&&partCutHeld())return true;');
     expect(src).toContain('scEnsure(vk,true,drawLimit,drawMulti,true)');

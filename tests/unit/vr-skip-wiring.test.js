@@ -14,7 +14,7 @@ const rig = (over = {}) => {
  const t = { combo: { image: { data: makeCombo(1) } }, dims, cls4: null, rb: null, comboMask: 0b0111 };
  const made = [], u = { clsTex: { value: t.combo }, segA: { value: [0, 1, 2, 3].map(i => ({ w: i < 3 ? 1 : 0 })) }, useSkip: { value: 7 }, skipTex: { value: null } };
  const dummy = { dummy: true }, settings = { skipDiag: 1 };
- const env = { material: { uniforms: u }, partBakeTex: () => null, parts: [], skipUsable, comboT: t, P: { cls: { chan: [0, 1, 2, -1] } }, four: false, settings, createSkipState, skipGrid, makeSkipTexture: (bits, g) => { const x = { bits, g }; made.push(x); return x; }, skipDummy: () => dummy, ...over };
+ const env = { material: { uniforms: u }, partBakeTex: () => null, parts: [], skipUsable, comboT: t, P: { cls: { chan: [0, 1, 2, -1] } }, four: false, settings, createSkipState, skipGrid, makeSkipTexture: (bits, g) => { const x = { bits, g }; made.push(x); return x; }, skipDummy: () => dummy, farTick: () => {}, ...over }; // farTick: the distance map of the body (tests/unit/vr-far-map.test.js)
  const names = Object.keys(env), tick = new Function(...names, 'let skipLast=null; return (' + fnSrc + ')')(...names.map(k => env[k]));
  return { t, u, made, dummy, settings, env, tick };
 };

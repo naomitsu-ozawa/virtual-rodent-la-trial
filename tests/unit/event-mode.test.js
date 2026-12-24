@@ -576,7 +576,7 @@ describe('最初の状態に戻す: segment visibility, window and view settings
     expect(fn).toContain('resetEventViewSettings(settings);saveSettings(settings);');
     expect(src).toContain("const EVENT_VIEW_KEYS=['cut','cap','sliceAir','sliceTint','sliceOpacity','labelSize'];");
     // the quality / device settings are not the visitor's
-    for (const k of ['vres', 'quality', 'foveation', 'rate', 'data', 'autoMin', 'refine', 'wheel']) expect(src.match(/const EVENT_VIEW_KEYS=\[[^\]]*\]/)[0]).not.toContain(`'${k}'`);
+    for (const k of ['vres', 'quality', 'foveation', 'rate', 'data', 'autoTop', 'autoBottom', 'stepSel', 'refine', 'wheel']) expect(src.match(/const EVENT_VIEW_KEYS=\[[^\]]*\]/)[0]).not.toContain(`'${k}'`);
     expect(src).toContain('const initialVrModes=()=>{if(!eventModeOn())return;for(const k of Object.keys(segMode))delete segMode[k];');
   });
 });

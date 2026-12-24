@@ -34,6 +34,7 @@ export function createXrTiming(session, log, { deviceRate = false } = {}) {
   return {
     rates, request,
     get deviceRate() { return deviceRate; },
+    get pending() { return startupPending; }, // the start request has not been made yet
     // Called after rendering the volume. A menu choice always takes precedence.
     afterDraw(now, savedIndex) {
       if (!startupPending) return;

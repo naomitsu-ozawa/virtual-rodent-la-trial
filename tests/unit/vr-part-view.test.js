@@ -73,8 +73,8 @@ describe('the shader block', () => {
     expect([...after.matchAll(/regionHiddenAt\(/g)].length).toBe(1);
     const loops = src.slice(src.indexOf('void main(){\n gl_FragDepth=gl_FragCoord.z;'));
     const uses = [...loops.matchAll(/(regionHiddenAt|childHiddenAt)\(/g)].map(m => m[1]);
-    expect(uses.filter(u => u === 'childHiddenAt').length).toBe(3 + 2); // the tight loop, the events loop, the general loop; the first two also in the VRL_HIT_LATE form (never compiled for a part)
-    expect(uses.filter(u => u === 'regionHiddenAt').length).toBe(3 + 2);
+    expect(uses.filter(u => u === 'childHiddenAt').length).toBe(3 + 2 + 2 + 1); // the tight loop, the events loop, the general loop; the first two also in the VRL_HIT_LATE form (never compiled for a part)
+    expect(uses.filter(u => u === 'regionHiddenAt').length).toBe(3 + 2 + 2 + 1);
   });
   it('the body\'s program text does not change: only the part\'s materials carry VRL_PART (one define in vr-view.js)', () => {
     expect((src.match(/VRL_PART:''/g) || []).length).toBe(1);
@@ -321,7 +321,7 @@ describe('the wiring in the menu and the session', () => {
       expect(i, fn).toBeGreaterThan(0);
       expect(src.slice(i, i + 160), fn).toMatch(/if\(!parts\.length\)return/);
     }
-    expect(src).toContain(' let parts=[],partHideSrc=()=>null,partBodySet=()=>null,partPatchRegion='); // n731 perf ③: partHideSrc (the body's cut as a hide source) is null on an empty list too
+    expect(src).toContain(' let parts=[],partPlain=()=>!parts.length,partHideSrc=()=>null,partBodySet=()=>null,partPatchRegion='); // n731 perf ③: partHideSrc (the body's cut as a hide source) is null on an empty list too
     expect(src).toMatch(/partHideSrc=\(\)=>\{const r=partRes;if\(!\(parts\.length&&/);
     expect(src).not.toMatch(/\bpm\b[.?]/); // the one-part state is gone
   });
@@ -419,7 +419,7 @@ describe('several parts at once', () => {
     expect(src).toContain('const r=new THREE.Mesh(geo,mats.rays[partFull()])');
     expect(src).not.toMatch(/new THREE\.Mesh\(meshObj\.geometry,(mats|res\.|q\.)/); // no part is drawn on the body's box
     expect(src).toContain('u.boxEntry'.slice(0, 0) + 'boxEntry:{value:1}'); // the march starts at the content box
-    expect(src).toContain('partFree=q=>{partRehomeFrames(q);partHide(q);q.held=null;'); expect(src).toContain('q.geo.dispose()');
+    expect(src).toContain('partFree=q=>{partWaitFree(q);partRehomeFrames(q);partHide(q);q.held=null;'); expect(src).toContain('q.geo.dispose()');
     expect(src).toContain('partMaterials=own=>'); // one material set per part, the compiled programs shared (template compiled once)
     expect((src.match(/compileVariantPrograms\(renderer,wanted/g) || []).length).toBe(1);
   });
@@ -483,7 +483,7 @@ describe('several parts at once', () => {
     expect(dp).toContain('fm.worldToLocal(tmpPl)');
   });
   it('a card of a part is judged by the part\'s OWN shape (partSkipOf: partKeepVoxelOf / q.skip, in the part\'s local space): embedded, covered, pulled into the tissue, anchor hidden', () => {
-    expect(src).toContain('const partSkipOf=q=>{const kids=q.target.kind===\'region\'?parts.filter(k=>k!==q&&k.target.kind===\'child\'&&k.skip):[];');
+    expect(src).toContain('const partSkipOf=q=>{const kids=q.target.kind===\'region\'?parts.filter(k=>k!==q&&k.target.kind===\'child\'&&k.skip&&!k.wait):[];');
     const pc = src.slice(src.indexOf(' const partCtxOf=q=>{'), src.indexOf(' // two judgements'));
     expect(pc).toContain('skip=partSkipOf(q)');
     expect(pc).toContain('classifiedAt(p,he,dm,vp.cls,chs,skip)');
@@ -894,7 +894,7 @@ describe('n734: the cut baked into the data the ordinary program reads', () => {
       expect(d).not.toMatch(/MAX_|\.slice\(0,\s*\d|length>\d+\)/);
       expect(d).toContain('partSpreadDist(rr,');
       expect(d.indexOf("partLogEv('cutStart','partDetachAll n='")).toBeGreaterThan(-1);
-      expect(d.indexOf("partLogEv('cutStart'")).toBeLessThan(d.indexOf("partLogEv('shownAll'"));
+      expect(d.indexOf("partLogEv('cutStart'")).toBeLessThan(d.indexOf("partLogEv(wait?'waitAll':'shownAll'")); // they wait together (tests/unit/vr-part-wait.test.js) or are shown together
       expect(d).toContain("partLogEv('cutAllDone'");
       expect(d).toContain('if(pair?.on||pairLoading)'); expect(d).toContain('if(partBusy)');
       expect(d).toContain('partBusy=false;partCutEnd(cutInfo)');
@@ -1061,7 +1061,7 @@ describe('the cut face (cap) of a part is only on the part\'s own tissue', async
 
 describe('the frames a part held when it goes back into the body, and the other places that read the holder', () => {
   it('partFree hands the frames back first (partRehomeFrames): the holder is the body again, the same place seen from the body\'s box, inside it; a frame a hand holds only changes holder', () => {
-    expect(src).toContain('const partFree=q=>{partRehomeFrames(q);partHide(q);');
+    expect(src).toContain('const partFree=q=>{partWaitFree(q);partRehomeFrames(q);partHide(q);');
     const f = src.slice(src.indexOf(' const partRehomeFrames=q=>{'), src.indexOf(' // after the frame loop wrote the planes'));
     expect(f).toContain('if(pl.part!==q)continue;');
     expect(f).toContain('pl.part=null;');

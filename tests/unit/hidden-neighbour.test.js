@@ -108,7 +108,7 @@ describe('the VR / PC WebGL shader (a)-(c): only on a ray that passed a hidden p
     expect(v).not.toContain('t<=t0)');
     expect(v).toContain(' bool prevHid=false;\n'); expect(v).toContain('if(hideAnyOn()){vec3 tcS=tcO+tcD*t;int si=segmentIndexAt(tcS);if(si>=0&&hideAt(tcS,si))prevHid=true;}');
     expect(v.indexOf('if(hideAnyOn()){vec3 tcS=')).toBeLessThan(v.indexOf('for(int iter=0;iter<4096;iter++)'));
-    expect(v.match(/prevHid=hidNow;/g)).toHaveLength(3); // set at the end of every sample of the three loops
+    expect(v.match(/prevHid=hidNow;/g)).toHaveLength(3 + 2 + 1); // set at the end of every sample of the three loops
     expect(v.match(/hidNow=passH;/g)).toHaveLength(3);
     expect(v.match(/prevValid=true;prevSkip=true;lastIndex=-1;prevHid=false;/g)).toHaveLength(2); // a skipped (empty) sample clears it
   });

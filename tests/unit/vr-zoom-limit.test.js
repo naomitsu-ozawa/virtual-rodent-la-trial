@@ -31,12 +31,17 @@ describe('vr-view.js: the shared cap', () => {
     for (const mm of [182, 245, 300]) expect(normalZoomM(mm)).toBeCloseTo(mm / 1000, 12);
     expect(normalZoomM(570)).toBeCloseTo(0.30, 12);
   });
-  it('the cap holds while a section has a target; without one 30 cm', () => {
+  it('the cap holds with four or more sections of which one has a target; otherwise 30 cm', () => {
     const line = src.split('\n').find(l => l.startsWith(' const zoomLimit='));
     const limit = planes => new Function('planes', 'realLongMm', `${policy}\n${line}\nreturn zoomLimit;`)(planes, () => 60.416)();
     expect(limit([])).toBeCloseTo(0.30, 12);
     expect(limit([{ target: null }, {}])).toBeCloseTo(0.30, 12);
-    expect(limit([{ target: null }, { target: { kind: 'preset', key: 'soft' } }])).toBeCloseTo(0.181, 12);
+    const ded = { target: { kind: 'preset', key: 'soft' } };
+    expect(limit([{ target: null }, ded])).toBeCloseTo(0.30, 12);
+    expect(limit([ded, ded, ded])).toBeCloseTo(0.30, 12);
+    expect(limit([ded, ded, ded, ded])).toBeCloseTo(0.181, 12);
+    expect(limit([{}, {}, {}, ded])).toBeCloseTo(0.181, 12);
+    expect(limit([{}, {}, {}, {}])).toBeCloseTo(0.30, 12);
   });
   it('every scale path passes the cap (slider, − / ＋, pinch, 実寸, per-frame clamp, view)', () => {
     for (const t of ['posToScale(pos,lm,max)', 'scaleStep(holder.scale.x,dir,lm,steps,max)', 'pinchScale(twoHand.s0,twoHand.d0,handDist(),realLongMm(),zoomLimit())',

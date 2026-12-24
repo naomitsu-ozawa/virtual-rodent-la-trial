@@ -313,7 +313,7 @@ describe('the per-channel cut-side jump equals the per-slot one', () => {
     expect(four).not.toContain('#define FCH'); expect(four).not.toContain('#define VRL_FCH');
     expect(four).not.toContain('fS4'); expect(four).not.toContain('vec4 sft=');
     expect(four.split('vec4 sfv=segCutMap*texture(segCutField,').length - 1).toBe(2); expect(four.split('vec4 scCb=min(vec4(lessThan(vec4(t),sgS))').length - 1).toBe(2);
-    for (const n of [2, 3]) { const t2 = text(n); expect(t2).toContain('#define VRL_FCH'); expect(t2).not.toContain('segCutMap*texture('); expect(t2.split('vec4 sft=texture(segCutField,').length - 1).toBe(2); expect(t2.split('FCH scCb=').length - 1).toBe(2); }
+    for (const n of [2, 3]) { const t2 = text(n); expect(t2).toContain('#define VRL_FCH'); expect(t2).not.toContain('segCutMap*texture('); expect(t2.split('vec4 sft=texture(segCutField,').length - 1).toBe(1); expect(t2.split('FCH scCb=').length - 1).toBe(1); } // one march (by runs), not two copies of the loop; the field per channel is read on its cut side
     expect(preprocess(tpl, new Set(['VRL_SEGCUT', 'VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_SEGCUT_LIMIT 2', 'SECTION_PLANES 2']))).not.toContain('FCH'); // the one-field program keeps its lines
   });
   // the shader's two forms in JS: per slot (before: segCutMap * texel, vec4 per slot) and per channel (now)

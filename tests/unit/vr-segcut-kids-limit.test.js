@@ -31,7 +31,10 @@ describe('fixed-count section programs with child segments', () => {
       expect(t).toContain('bool segKidCut(int c,vec3 pos)');
       expect(t).toContain('const int planeCount=SECTION_PLANES;');
       expect(text(n, ['VRL_SEGCUT_MULTI'])).toContain('uniform vec4 segCutHas;'); // VRL_FIELD_SLOTS without a shared interval, children or not (the host makes it for limit > 1 only)
-      expect(t).toContain('uniform highp usampler3D segCutSkipTex;'); expect(t).toContain('if(cutSkip)skBits|=texelFetch(segCutSkipTex,sb,0).rg;');
+      expect(t).toContain('uniform highp usampler3D segCutSkipTex;');       // the creep skip is read by the earlier march only (four planes on several presets, a detached part, not opaque), not by the march by runs
+      const skip = 'if(cutSkip)skBits|=texelFetch(segCutSkipTex,sb,0).rg;', multi = text(n, ['VRL_SEGCUT_MULTI']);
+      expect(t.includes(skip)).toBe(!t.includes('for(int run=0;run<32;run++){')); expect(multi.includes(skip)).toBe(!multi.includes('for(int run=0;run<32;run++){'));
+      if (n === 4) expect(multi).toContain(skip); expect(text(n, ['VRL_PART'])).toContain(skip);
     }
   });
   it('a slice that is not shown computes no colour; in segment-only mode only the childLook effect stays', () => {
