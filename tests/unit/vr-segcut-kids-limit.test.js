@@ -9,16 +9,16 @@ const base = ['VRL_CHILDREN', 'VRL_SEGCUT', 'VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL
 const text = (limit, extra = []) => preprocess(tpl, new Set([...base, 'VRL_SEGCUT_LIMIT ' + limit, 'SECTION_PLANES ' + limit, ...extra]));
 
 describe('fixed-count section programs with child segments', () => {
-  it('the host keeps every set on the fixed-count programs (any target kind), never shares the interval with children, and splits the field per slot with children too', () => {
+  it('the host keeps every set on the fixed-count programs (any target kind), never uses the shared interval, and splits the field per slot with children too', () => {
     const line = src.split('\n').find(l => l.includes('segCut.limit=count<=4&&ded.length>0?count:0;')); // an ordinary section among the entries too
     expect(line).toBeTruthy();
     expect(line).not.toContain("includes('C')"); expect(line).not.toContain("'preset'");
-    expect(src).toContain("segCut.shared=segCut.limit>1&&slot>=0&&!setKey.includes('C')&&sharedSectionInterval(");
+    expect(src).toContain('segCut.shared=false; // '); expect(src).not.toContain('sharedSectionInterval(');
     expect(src).toContain('if(segCut.limit>1&&!segCut.shared&&multiFit){for(let k=0;k<fieldSlots.length&&k<4;k++)fields.push(fieldSlots[k])}else if(slot>=0)fields.push(slot);');
     expect(src).not.toContain('&&!kids?fieldSlots');
   });
-  it('the page warms the plain 1..4-plane programs and the per-slot field programs for child sets too, without the shared-interval ones', () => {
-    expect(src).toContain("for(const limit of hides?[0,1,2]:[0,1,2,3,4])for(const [shared,multi] of limit>1?(own.includes('C')?[[false,false],[false,true]]:[[true,false],[false,false],[false,true]]):[[false,false]])");
+  it('the page warms the plain 1..4-plane programs and the per-slot field programs for every set, without the shared-interval ones', () => {
+    expect(src).toContain("for(const limit of hides?[0,1,2]:[0,1,2,3,4])for(const [shared,multi,map] of [[false,false],...(limit>1?[[false,true]]:[]),...(nh&&!hides&&limit?[[false,false,true],...(limit>1?[[false,true,true]]:[])]:[])])"); // and the copies that read the pictures of the CT image
     expect(src).not.toContain("own.includes('C')?[0]:");
   });
   it('while a fixed-count program links, a child set asks for the general program in parallel', () => {
