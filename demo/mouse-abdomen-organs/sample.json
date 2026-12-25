@@ -1,0 +1,19 @@
+{
+  "name": {
+    "ja": "マウス腹部（臓器アノテーション）",
+    "en": "Mouse abdomen (organ annotation)"
+  },
+  "level": null,
+  "description": {
+    "ja": "マウス腹部：臓器アノテーション・推定（{mb}）",
+    "en": "Mouse abdomen: organ annotation, estimated ({mb})"
+  },
+  "size": {
+    "dims": [
+      512,
+      512,
+      512
+    ],
+    "megabytes": 269.2
+  }
+}
