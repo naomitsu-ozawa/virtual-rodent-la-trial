@@ -56,7 +56,7 @@ describe('the sampler budget and the dedicated sections while a part is out', ()
     expect(src).toContain('scEnsure(vk,true,drawLimit,drawMulti,true)');
     // without a parallel compile (Quest) the page links the hidden-capable copies before the session
     expect(src).toContain('for(const hides of nh?[false,true]:[false])for(const limit of hides?[0,1,2]:[0,1,2,3,4])');
-    expect(src).toContain("warmSec.keys.add(segCutProgramKey(own,nhx,limit,shared,multi)+'|'+vk);");
+    expect(src).toContain("warmSec.keys.add(segCutProgramKey(own,nhx,limit,shared,multi,map)+'|'+vk);");
   });
 
   it('the slot selectors are uniforms the host fills from clsChan / segA of the same set (no per-fragment copies held through the march)', () => {

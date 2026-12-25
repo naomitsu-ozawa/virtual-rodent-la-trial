@@ -310,6 +310,20 @@ describe('the combined-texture worker source runs on its own', () => {
   });
 });
 
+// the small distance map of the cut side leaves the worker as the shader looks it up (vr-far-map.js farAligned: cells of 4 voxels in a grid that is not a multiple of 4)
+import { farAligned, segCutFarMap } from '../../docs/vr-far-map.js';
+import { segCutBuild } from '../../docs/vr-segcut-field.js';
+describe('the worker source: the fields of the cut side and their small map', () => {
+  for (const dims of [[21, 18, 19], [20, 16, 24]]) for (const groups of [null, [[0], [1]]]) it(dims.join(' x ') + (groups ? ', two slots' : ', one field'), () => {
+    const src = comboWorkerSource().replace(/__vite_ssr_import_\d+__\.(\w+)/g, '$1'), out = []; const self = { postMessage: m => out.push(m) }; new Function('self', src)(self);
+    const [w, h, d] = dims, n = w * h * d, ball = (x0, y0, z0, r) => euclideanDistanceBytes(Uint8Array.from({ length: n }, (v, i) => (Math.hypot(i % w - x0, ((i / w) | 0) % h - y0, ((i / (w * h)) | 0) - z0) < r ? 1 : 0)), dims), arr = { d0: ball(5, 5, 5, 3), d1: ball(15, 11, 14, 2.5) };
+    deliver(self, { t: 'scinit', n, dims }); for (const name of ['d0', 'd1']) deliver(self, { t: 'scslab', name, at: 0, buf: arr[name].slice().buffer });
+    const ask = { t: 'scbuild', id: 4, kids: false, p: [], chans: [0, 1], ...(groups ? { groups, ps: [[], []] } : {}) }; deliver(self, ask); const m = out.at(-1); expect(m).toMatchObject({ t: 'scfield', id: 4 });
+    const want = segCutBuild({ ...arr }, ask, dims, {}), nC = want.out.length / n, far = segCutFarMap(want.out, dims, nC), read = farAligned(far.data, far.dims, dims, 4, nC); expect(nC).toBe(groups ? 2 : 1);
+    expect(new Uint8Array(m.buf)).toEqual(want.out); expect(m.far.dims).toEqual(far.dims); expect(m.far.data).toEqual(read); if (dims[0] % 4) expect(read).not.toEqual(far.data); else expect(read).toEqual(far.data);
+  });
+});
+
 describe('review fixes: the long limit is per job, a re-sent job has a new number, the worker checks what it holds', () => {
   const dims = [40, 36, 34], n = 40 * 36 * 34;
   const base = () => { const { cls: c1, G, bits } = hideScene(dims, 21), cd = new Uint8Array(n * 2), dd = new Uint8Array(n * 2), o0 = euclideanDistanceBytes(Uint8Array.from(c1.data, v => (v >= 128 ? 1 : 0)), dims);

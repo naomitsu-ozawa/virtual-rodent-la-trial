@@ -7,110 +7,112 @@
 // fragment shader is a GLSL port of volumeShader() (medical-volume.js): same
 // segment test, 6-step hit refinement, gradient normal and shading constants.
 // Not shown yet: processed edits, cuts, section view, MPR planes.
-import { effectiveFlag } from './debug-flags.js?v=20261223-build916';
+import { effectiveFlag } from './debug-flags.js?v=20261225-build917';
 import * as THREE from './vendor/three@0.186.0/build/three.module.js';
-import { reduceSliceArea, packedRgSlice, packCtSlice, gpuRunsForTexture } from './medical-volume.js?v=20261223-build916';
-import { ensureSegmentBaseRuns } from './segment-runs.js?v=20261223-build916';
-import { gpuVolumeTarget, gpuVolumeEditDescriptors, volumeCache, volumeCacheBudget, volumeCacheBudgetInfo } from './gpu-volume-data.js?v=20261223-build916';
-import { pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261223-build916';
-import { packEntry, storeEntry, loadEntry, pruneSiblings, removeOldBuilds, storeStatus, noteStore, partsOf, keyOfParts, explainMiss, isStandardOpen, copyPackedSlice } from './vr-prep-cache.js?v=20261223-build916';
-import { vrStateSignature } from './vr-data-key.js?v=20261223-build916'; // the state of the page now, to tell whether a practice level is still in its standard state //: the finished VR data is kept on the device (vr-prep-cache.js)
-import { SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentHasProcessedMask, segmentState, segmentEditState, segmentSourceSignature, segmentShadeRange, segmentShadeSpan, setSegmentShadeEnd, resetSegmentShadeRange, shadeDataRange, applyShadeAutoHistograms, onShadeAutoChange } from './segments.js?v=20261223-build916'; import { segmentById, childRenderEntries, onChildRenderChange, setChildLook } from './segments.js?v=20261223-build916'; import { setShadeAutoPageHeld } from './segments.js?v=20261223-build916';
-import { sceneState, analysisRegions, activeSeries } from './state.js?v=20261223-build916';
-import { datasetFingerprint, unpackProject } from './project-file.js?v=20261223-build916';
-import { PAIR_UNIFORMS, pairUniforms, pairShapeShown, pairOffsetX, pairBoxHas, pairSectionOwnerIn, planeNearerPartner, grabTargetOf, pairGrabPlan, PLANE_PARK_W, pairShownMask, pairHeldMask, pairSlotShown, createAtlasIndex, atlasPrimary } from './vr-pair-view.js?v=20261223-build916'; // stage 2 of the sample pairs: the partner volume drawn beside the primary (the rules; the GPU side is the `pair` block of startVrView)
-import { PART_GLSL, PART_OWN, partBoxHas, partScrollKeeps, partSectionHolderOf, partSectionStartOf, partSectionPark, PART_OUT_M, PART_ANIM_MS, partUniforms, partSame, regionSlotMask, patchRegionLutMany, patchChildLutMany, anyHiddenIn, partBoundsOf, partBoundsAllOf, partSpreadDist, PART_ALL_X, PART_ALL_W, partProxyBox, partRayRange, partKeepVoxelOf, hideIndexPlane, partOwnRegionLut, partOwnChildLut, partHideOnlyRegionLut, partHideOnlyChildLut, PART_TEXT, PART_BTN_X, PART_RESTORE_W, runPartField, partFieldPlain, partFieldBoxOf, PART_FIELD, partFieldCodesAsync, createPartSetRunner, partPoolWorkersOf, partOccOf, partBodyHidOf, partFieldNeedsOwn, partFieldMap, partAirOf, markCutRegionLut, markCutChildLut, partBakeBoxOf, partBakeSlots, partBakeCrop, partBakeRewrite, partBakeRewriteMoved, partBakeStep, bakeRegionLut, bakeChildLut, bakeRegionAnyHidden, bakeChildAnyHidden } from './vr-part-view.js?v=20261223-build916'; // an earlier change: regions / child segments taken out of the body (the rules; the GPU side is the `part` block of startVrView)
-import { partnerInputs, unitsPerMmOfSeries, resultRepresentativeVoxel } from './vr-pair-data.js?v=20261223-build916';
-import { findSamplePartners, loadSamplePartnerFiles, loadSamplePartnerProject, loadSamplePairs } from './data-load.js?v=20261223-build916';
-import { samplePartners } from './sample-sets.js?v=20261223-build916';
-import { analysisRunsContain } from './run-length.js?v=20261223-build916';
-import { createPairStore, isPairId } from './vr-pair-store.js?v=20261223-build916'; // stage 3: the partner's own points / distances
-import { loadPartnerName, practiceSeriesName } from './sample-registry.js?v=20261223-build916'; // the sample pair row of the menu (stage 3): which partner the open dataset has (sample-pairs.json) and its name (the partner's sample.json)
-import { parseFiles, groupSeries } from './dicom.js?v=20261223-build916';
-import { HAND_PICK_TOL, sectionRayHit, recordVrPoint, resolveTriggerTarget, volumeGripAllowed, pressDragSection, createTriggerPress, dragShouldStart, DRAG_RECORD, sectionFollowStart, sectionFollowStep, sectionWristTurn, snapPlaneCenterIntoBox, rayLocalPlaneX, squareBandContains, squareContains, createHoverPulse, qMul, qInv, qRot, qAngleDeg, clampPlaneCenter, HAPTIC, normalizePointMode, surfaceVoxelFromHit, voxelToLocal, voxelSize, createStickGate, deleteSelected, createUndoStack, applyUndo, pointIsHidden } from './vr-point.js?v=20261223-build916';
-import { createVrPointMarkers, createSurfaceCursor } from './vr-point-markers.js?v=20261223-build916';
-import { createAnchorDots, dotBehindCard, ANCHOR_DOT_DIAMETER_M, LEG_WIDTH_M, LEG_MIN_ANGLE } from './vr-anchor-dots.js?v=20261223-build916'; // the dot at the foot of a pinned label's leader
-import { createLabelBatch } from './vr-label-batch.js?v=20261223-build916'; // the name cards and their legs drawn in a few calls
-import { buildClsData } from './point-cls.js?v=20261223-build916';
-import { createHiddenClsManager } from './hidden-cls-state.js?v=20261223-build916';
-import { onDatasetChange } from './dataset-reset.js?v=20261223-build916';
-import { shadeRangeStep, shadeValueAt, shadePosOf, createShadeAutoScheduler } from './cap-shade.js?v=20261223-build916'; // the per-segment shading range (slider positions <-> data values);: the scheduler of the auto range
-import { STEP_PRESS, stepClamp, createStepHold } from './value-step.js?v=20261223-build916'; // ＋ / − of the data-value sliders: 10 per press, hold repeats and speeds up to 100
-import { formatCtValue } from './utils.js?v=20261223-build916';
-import { createHoldTracker, createHoldRing, HOLD_RING_RADIUS, HOLD_RING_MIN_DIST } from './vr-hold-ring.js?v=20261223-build916';
-import { WHEEL_ITEMS, DEFAULT_WHEEL, normalizeWheelItems, migrateWheelSectionFlip, setWheelItem, moveWheelItem, clearWheelItem, createRingMenu, createWheelStick, createButtonPress } from './vr-ring.js?v=20261223-build916';
-import { getComments, getMarkersShown, onCommentsChange, commentMatchesSeries, commentTarget, removeComment, restoreComment, updateCommentPosition, updateCommentText, updateCommentColor } from './comments.js?v=20261223-build916';
-import { POINT_PALETTE, pointColor, normalizeColor } from './point-colors.js?v=20261223-build916';
-import { combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261223-build916';
-export { WebGlVolumeRenderer, webglVolumeEnabled } from './webgl-volume.js?v=20261223-build916'; // the page's WebGL volume (no WebGPU) is handed to app.js through this module's existing lazy load
-import { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep.js?v=20261223-build916'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker
-import { createSwapGuard, runDataSwap, createUploadQueue, createSettleGate, createFrameGapMonitor, swapPlan, SWAP_STAGES, SETTLE_TIMEOUT_MS, LOAD_TIMEOUT_MS, CACHE_READ_TIMEOUT_MS, VR_STORE_FLUSH_MS, saveShouldWait, withTimeout } from './vr-data-switch.js?v=20261223-build916'; // switching the data inside a running session
-import { classifiedAt, marchClassificationHitInfo } from './vr-pick.js?v=20261223-build916';
-import { VR_TARGET_SIDE, volumeMeta, editDescsOf, regionItemsOf, childItemsOf, classifyStateOf, shownMask as shownMaskOf, shownRegions as shownRegionsOf, shownChildren as shownChildrenOf } from './vr-prep-inputs.js?v=20261223-build916'; // stage 1 of the sample pairs: what the preparation reads is ONE object (inp); the page's own is pageInputs below
-import { createSkipBuild, createSkipState, skipGrid, skipUsable } from './vr-skip-occupancy.js?v=20261223-build916'; // the creep-skip occupancy bits of the combined texture (VR max-zoom cost)
-import { createFarBuild, createFarOverlay } from './vr-far-map.js?v=20261223-build916';
-import { MASK_PX, BLOCK_CELLS, QUADS_FROM, maskFitsAt, createDrawnJob, samePlanes, createBlockList, blockMap, maskFits, maskPad, maskVertex, maskQuad, maskFragment } from './vr-tissue-mask.js?v=20261223-build916';
-import { segCutBakeCovers, createSegCutField, segCutFieldKey, segCutNeedsRequest, segCutAcceptAnswer, segCutSafeChannels, segCutDrawPhase, segCutMultiFits } from './vr-segcut-field.js?v=20261223-build916'; // PROTOTYPE (selective section): the cut side's field, built in a worker
-import { createComboRebuild } from './vr-combo-rebuild.js?v=20261223-build916';
-import { hideBitsOn, hideBitsSame, hideBitsAny } from './vr-hide-field.js?v=20261223-build916'; // the distance field of the visible content while a result / child is hidden //: the combined texture rebuilt off the frame when the shown segments change
-import { setBusySlot, reportBusyProgress } from './progress-modal.js?v=20261223-build916';
-import { tr } from './i18n.js?v=20261223-build916';
-import { regionCustomName, regionChipTitle } from './region-name.js?v=20261223-build916'; // the shared region name rule (name, else ID <atlas id>)
+import { reduceSliceArea, packedRgSlice, packCtSlice, gpuRunsForTexture } from './medical-volume.js?v=20261225-build917';
+import { ensureSegmentBaseRuns } from './segment-runs.js?v=20261225-build917';
+import { gpuVolumeTarget, gpuVolumeEditDescriptors, volumeCache, volumeCacheBudget, volumeCacheBudgetInfo } from './gpu-volume-data.js?v=20261225-build917';
+import { pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261225-build917';
+import { packEntry, storeEntry, loadEntry, pruneSiblings, removeOldBuilds, storeStatus, noteStore, partsOf, keyOfParts, explainMiss, isStandardOpen, copyPackedSlice } from './vr-prep-cache.js?v=20261225-build917';
+import { vrStateSignature } from './vr-data-key.js?v=20261225-build917'; // the state of the page now, to tell whether a practice level is still in its standard state //: the finished VR data is kept on the device (vr-prep-cache.js)
+import { SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentHasProcessedMask, segmentState, segmentEditState, segmentSourceSignature, segmentShadeRange, segmentShadeSpan, setSegmentShadeEnd, resetSegmentShadeRange, shadeDataRange, applyShadeAutoHistograms, onShadeAutoChange } from './segments.js?v=20261225-build917'; import { segmentById, childRenderEntries, onChildRenderChange, setChildLook } from './segments.js?v=20261225-build917'; import { setShadeAutoPageHeld } from './segments.js?v=20261225-build917';
+import { sceneState, analysisRegions, activeSeries } from './state.js?v=20261225-build917';
+import { datasetFingerprint, unpackProject } from './project-file.js?v=20261225-build917';
+import { PAIR_UNIFORMS, pairUniforms, pairShapeShown, pairOffsetX, pairBoxHas, pairSectionOwnerIn, planeNearerPartner, grabTargetOf, pairGrabPlan, PLANE_PARK_W, pairShownMask, pairHeldMask, pairSlotShown, createAtlasIndex, atlasPrimary } from './vr-pair-view.js?v=20261225-build917'; // stage 2 of the sample pairs: the partner volume drawn beside the primary (the rules; the GPU side is the `pair` block of startVrView)
+import { PART_GLSL, PART_OWN, partBoxHas, partScrollKeeps, partSectionHolderOf, partSectionStartOf, partSectionPark, PART_OUT_M, PART_ANIM_MS, partUniforms, partSame, regionSlotMask, patchRegionLutMany, patchChildLutMany, anyHiddenIn, partBoundsOf, partBoundsAllOf, partSpreadDist, PART_ALL_X, PART_ALL_W, partProxyBox, partRayRange, partKeepVoxelOf, hideIndexPlane, partOwnRegionLut, partOwnChildLut, partHideOnlyRegionLut, partHideOnlyChildLut, PART_TEXT, PART_BTN_X, PART_RESTORE_W, runPartField, partFieldPlain, partFieldBoxOf, PART_FIELD, partFieldCodesAsync, createPartSetRunner, partPoolWorkersOf, partOccOf, partBodyHidOf, partFieldNeedsOwn, partFieldMap, partAirOf, markCutRegionLut, markCutChildLut, partBakeBoxOf, partBakeSlots, partBakeCrop, partBakeRewrite, partBakeRewriteMoved, partBakeStep, bakeRegionLut, bakeChildLut, bakeRegionAnyHidden, bakeChildAnyHidden } from './vr-part-view.js?v=20261225-build917'; // an earlier change: regions / child segments taken out of the body (the rules; the GPU side is the `part` block of startVrView)
+import { partnerInputs, unitsPerMmOfSeries, resultRepresentativeVoxel } from './vr-pair-data.js?v=20261225-build917';
+import { findSamplePartners, loadSamplePartnerFiles, loadSamplePartnerProject, loadSamplePairs } from './data-load.js?v=20261225-build917';
+import { samplePartners } from './sample-sets.js?v=20261225-build917';
+import { analysisRunsContain } from './run-length.js?v=20261225-build917';
+import { createPairStore, isPairId } from './vr-pair-store.js?v=20261225-build917'; // stage 3: the partner's own points / distances
+import { loadPartnerName, practiceSeriesName } from './sample-registry.js?v=20261225-build917'; // the sample pair row of the menu (stage 3): which partner the open dataset has (sample-pairs.json) and its name (the partner's sample.json)
+import { parseFiles, groupSeries } from './dicom.js?v=20261225-build917';
+import { HAND_PICK_TOL, sectionRayHit, recordVrPoint, resolveTriggerTarget, volumeGripAllowed, pressDragSection, createTriggerPress, dragShouldStart, DRAG_RECORD, sectionFollowStart, sectionFollowStep, sectionWristTurn, snapPlaneCenterIntoBox, rayLocalPlaneX, squareBandContains, squareContains, createHoverPulse, qMul, qInv, qRot, qAngleDeg, clampPlaneCenter, HAPTIC, normalizePointMode, surfaceVoxelFromHit, voxelToLocal, voxelSize, createStickGate, deleteSelected, createUndoStack, applyUndo, pointIsHidden } from './vr-point.js?v=20261225-build917';
+import { createVrPointMarkers, createSurfaceCursor } from './vr-point-markers.js?v=20261225-build917';
+import { createAnchorDots, dotBehindCard, ANCHOR_DOT_DIAMETER_M, LEG_WIDTH_M, LEG_MIN_ANGLE } from './vr-anchor-dots.js?v=20261225-build917'; // the dot at the foot of a pinned label's leader
+import { createLabelBatch } from './vr-label-batch.js?v=20261225-build917'; // the name cards and their legs drawn in a few calls
+import { buildClsData } from './point-cls.js?v=20261225-build917';
+import { createHiddenClsManager } from './hidden-cls-state.js?v=20261225-build917';
+import { onDatasetChange } from './dataset-reset.js?v=20261225-build917';
+import { shadeRangeStep, shadeValueAt, shadePosOf, createShadeAutoScheduler } from './cap-shade.js?v=20261225-build917'; // the per-segment shading range (slider positions <-> data values);: the scheduler of the auto range
+import { STEP_PRESS, stepClamp, createStepHold } from './value-step.js?v=20261225-build917'; // ＋ / − of the data-value sliders: 10 per press, hold repeats and speeds up to 100
+import { formatCtValue } from './utils.js?v=20261225-build917';
+import { createHoldTracker, createHoldRing, HOLD_RING_RADIUS, HOLD_RING_MIN_DIST } from './vr-hold-ring.js?v=20261225-build917';
+import { WHEEL_ITEMS, DEFAULT_WHEEL, normalizeWheelItems, migrateWheelSectionFlip, setWheelItem, moveWheelItem, clearWheelItem, createRingMenu, createWheelStick, createButtonPress } from './vr-ring.js?v=20261225-build917';
+import { getComments, getMarkersShown, onCommentsChange, commentMatchesSeries, commentTarget, removeComment, restoreComment, updateCommentPosition, updateCommentText, updateCommentColor } from './comments.js?v=20261225-build917';
+import { POINT_PALETTE, pointColor, normalizeColor } from './point-colors.js?v=20261225-build917';
+import { combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261225-build917';
+export { WebGlVolumeRenderer, webglVolumeEnabled } from './webgl-volume.js?v=20261225-build917'; // the page's WebGL volume (no WebGPU) is handed to app.js through this module's existing lazy load
+import { BRICK as PREP_BRICK, thinHuData, computeBricksOf, halveData, buildEditMaskOf, buildChildIndexOf, packIndexRg, createVolumePrep } from './vr-volume-prep.js?v=20261225-build917'; // the heavy pure steps of the preparation (bricks, the 256 copy, classification, distance field) run in a worker
+import { createSwapGuard, runDataSwap, createUploadQueue, createSettleGate, createFrameGapMonitor, swapPlan, SWAP_STAGES, SETTLE_TIMEOUT_MS, LOAD_TIMEOUT_MS, CACHE_READ_TIMEOUT_MS, VR_STORE_FLUSH_MS, saveShouldWait, withTimeout } from './vr-data-switch.js?v=20261225-build917'; // switching the data inside a running session
+import { classifiedAt, marchClassificationHitInfo } from './vr-pick.js?v=20261225-build917';
+import { VR_TARGET_SIDE, volumeMeta, editDescsOf, regionItemsOf, childItemsOf, classifyStateOf, shownMask as shownMaskOf, shownRegions as shownRegionsOf, shownChildren as shownChildrenOf } from './vr-prep-inputs.js?v=20261225-build917'; // stage 1 of the sample pairs: what the preparation reads is ONE object (inp); the page's own is pageInputs below
+import { createSkipBuild, createSkipState, skipGrid, skipUsable } from './vr-skip-occupancy.js?v=20261225-build917'; // the creep-skip occupancy bits of the combined texture (VR max-zoom cost)
+import { createFarBuild, createFarOverlay, createFarAligned } from './vr-far-map.js?v=20261225-build917';
+import { createCutMap, createKidCells } from './vr-cut-map.js?v=20261225-build917';
+import { createSliceMap, sliceFrame, sliceSize, sliceRect, SLICE_MAP_MAX } from './vr-slice-map.js?v=20261225-build917';
+import { MASK_PX, BLOCK_CELLS, QUADS_FROM, maskFitsAt, createDrawnJob, samePlanes, createBlockList, blockMap, maskFits, maskPad, maskVertex, maskQuad, maskFragment } from './vr-tissue-mask.js?v=20261225-build917';
+import { segCutBakeCovers, createSegCutField, segCutFieldKey, segCutNeedsRequest, segCutAcceptAnswer, segCutSafeChannels, segCutDrawPhase, segCutMultiFits } from './vr-segcut-field.js?v=20261225-build917'; // PROTOTYPE (selective section): the cut side's field, built in a worker
+import { createComboRebuild } from './vr-combo-rebuild.js?v=20261225-build917';
+import { hideBitsOn, hideBitsSame, hideBitsAny } from './vr-hide-field.js?v=20261225-build917'; // the distance field of the visible content while a result / child is hidden //: the combined texture rebuilt off the frame when the shown segments change
+import { setBusySlot, reportBusyProgress } from './progress-modal.js?v=20261225-build917';
+import { tr } from './i18n.js?v=20261225-build917';
+import { regionCustomName, regionChipTitle } from './region-name.js?v=20261225-build917'; // the shared region name rule (name, else ID <atlas id>)
 // ONE name rule for a result in every list (the 3D chip, the VR tree rows, the VR 解析 tab, the かんたん menu): "<number>. <name | ID <atlasId> | the segment names joined with +>" (region-name.js regionChipTitle)
 const vrChipTitle=r=>{const g=analysisRegions.find(x=>x.id===r.rid);return g?regionChipTitle(g,tr):r.rid+'. '+r.segmentKeys.map(k=>tr(k)||k).join('+')};
-import { wrapMenuText, stackMenuRows } from './vr-menu-text.js?v=20261223-build916';
-import { activeEventLevel, levelForSample, chooseEventLevel, levelSwitchItems, sampleHasLevel, levelSwitchTargets, canSwitchData, EVENT_LEVELS, datasetForSample, datasetLabel, eventModeOn, missionLines, simpleMenuSegments, triggerModeRow, labelTargets, triggerMode, TRIGGER_AT_START, resetPress, resetArmed, RESET_ARM_MS, simpleMenuLayout, SIMPLE_MENU, sliceOpacityValue, sliceDrawState, sliderHitTest, sliderGrabOffset, sliderValueAt, KNOB_GRAB_PX } from './event-mode.js?v=20261223-build916'; // 体験会モード - the chosen level's mission on the help board, the かんたん menu
-import { VIEW_TOGGLE_ID, VIEW_TOGGLE_BUTTON, SECTION_DELETE_ID, createViewToggle, createDoublePress, ringIdsFor } from './vr-view-toggle.js?v=20261223-build916';
-import { vrSpacingNote, vrVolumeText } from './vr-spacing-note.js?v=20261223-build916';
-import { NORM_LONG, physicalExtentsMm, longestMm, realMagnification, realHolderScale, startHolderScale, tutorialHolderScale, smallForTutorial, TUT_VOLUME_FWD, TUT_VOLUME_DOWN, magnificationText, createScaleTag, clampScale, pinchScale, scaleLimits, oversizeNote, planeFrameLocalScale, planeTagLocalScale, scaleLineText, scalePosOf, posToScale, scaleStep, viewTabScaleLayout } from './vr-real-scale.js?v=20261223-build916';
-import { createAutoQuality, createCutWatch, AUTO_WINDOW, autoTop, autoBottom, AUTO_TOPS, AUTO_BOTTOMS, STEP_LEVELS, STEP_CHOICES, stepChoiceScale, marchStep } from './vr-auto-quality.js?v=20261223-build916';
-import { createVrHuLine } from './vr-hu-line.js?v=20261223-build916';
-import { huMenuTexts, voxelFromHits } from './vr-hu-line-core.js?v=20261223-build916';
-import { setHuLineDeferred } from './hu-line-model.js?v=20261223-build916';
-import { createVrMeasure, LABEL_LIT_SCALE } from './vr-measure.js?v=20261223-build916';
-import { resetUserState } from './event-fresh.js?v=20261223-build916'; // 最初から in the tutorial (practice data only, see tutorial-ui.js resetTutorialAll)
-import { tutorialModeOn, createTutorialVr, createSlideViewer, panelTabs, TAB_H, PAGE_H, layoutLevelSlide, levelBoardH, menuAnnotation, menuTargetRect } from './tutorial-vr.js?v=20261223-build916'; // チュートリアル on the help board (only made when tutorialMode is on);: the read-only guide, the level slide, the menu pointer
-import { levelSlide, createSlideImages } from './tutorial-slides.js?v=20261223-build916'; // the 体験会 level slides (ev board: the slide's picture)
-import { vrInitialScaleOf } from './sample-registry.js?v=20261223-build916';
-import { TUT_SAMPLE } from './tutorial-data.js?v=20261223-build916'; // the live tutorial runs on its practice data only
-import { emit, scaleChanged, poseMoved } from './tutorial-signal.js?v=20261223-build916'; // tutorial: one-line signals at the action sites (no-op without a listener)
-import { horizAngleDeg } from './tutorial-orient.js?v=20261223-build916'; // the tutorial's entry guidance (look right / left): head turn toward a board
-import { createControllerHints, createEdgeArrow, createBoardArrow, boardSide, edgeArrowShown } from './tutorial-3d.js?v=20261223-build916'; // the tutorial's 3D guides (controller button, edge arrow, arrow over the menu)
-import { MAX_SECTION_PLANES, canAddDedicatedSection, sharedSectionInterval, nextPlaneColor, frameDepthTest, ARROW_LEN, ARROW_FLASH_MS, arrowFade, arrowShown, tagBehindTissue, sectionPage, pageOfPlane, SECTION_ROWS_PER_PAGE, FLING_UNDO_MS, FLING_DEBUG_MS, createVelocityTracker, flingDecision, frameOutOfView, outOfViewNow, createOutOfViewTracker, outOfViewRelease, flingDebugLines, capVelocity, flyStep, makeSectionSnapshot, restorePlan, createSectionUndo, undoButtonPlace } from './vr-section-frame.js?v=20261223-build916';
-import { createUndoButton } from './vr-undo-button.js?v=20261223-build916';
-import { createFlingDebugTag } from './vr-fling-debug.js?v=20261223-build916';
-import { EMPTY_PINCH, isHand, wristScrollGain, wristScrollSign, wristScrollKeep, NEAR_KINDS, boxDist, centeredBoxDist, squareOutlineDist, pickNearGrab, HAND_RAY_MODES, normalizeHandRay } from './vr-hand.js?v=20261223-build916'; // hand tracking (Quest 3): pure helpers
-import { createHandInput, HAND_LABEL_MOVE_M } from './vr-hand-view.js?v=20261223-build916'; // the hand's ray, wrist menu, fingertips
-import { LABEL_HIDE_DEFAULT, normalizeLabelHide, gpuOcclusionActive, depthVoxelSize, boardVisible, GHOST_ALPHA, EMBEDDED_ALPHA, occludedPass, pinMaterialState } from './vr-depth.js?v=20261223-build916';
-import { highlightColor, highlightIndex, createHighlightTracker, anyLit } from './region-highlight.js?v=20261223-build916';
-import { pinLine, pinPlaceLimited, pinPulledIntoTissue, pinDue, pinJudge, createScaleSettle, createLabelThinner, setLeaderIfMoved, createFaceCache, clippedAt, rayCovered, CARD_W0, CARD_H0, cardLayout, cardHalfW, cardHalfH } from './vr-label-occlusion.js?v=20261223-build916';
-import { brickOccupancy, writeBrickOccupancy } from './vr-brick-occupancy.js?v=20261223-build916';
-import { createProbeGate } from './measure-label.js?v=20261223-build916';
-import { recoverCachedClassSupport, tagClassSupportTexture, ctShadedSupport, supportProjectionOk, intersectSupportScissor } from './vr-ct-scissor.js?v=20261223-build916';
-import { sliceIndex, sliceRange, boxFromRange, createSegScan, segScanStart, segScanStep, segsSubset, segsFromUniforms, contentKeyChanged, KEY_LEN, createContentBox } from './vr-content-box.js?v=20261223-build916'; // the proxy box = the box of what can be drawn
-import { regionVisible, setRegionVisible, onRegionVisibleChange, regionHidden, setRegionHidden, onRegionHiddenChange, regionLutAlpha, regionLutHiddenSlots, hiddenRegionVoxelOf, anyHiddenVoxel } from './region-visibility.js?v=20261223-build916';
-import { buildSegmentTree, pageTreeLines, ellipsize } from './segment-tree.js?v=20261223-build916';
-import { setRegionLabel, setRegionLabelOffset, withOffset, surfaceAnchor, voxelFromLocalVr, clampVoxel, labelLocal, offsetForLocal, vrVoxelStep, rectEdgePoint, leaderVisible, labelSegmentsShown, glowRid, keepLengthFactor, scaledStep, normalizeLabelOverlap, thinActive, LABEL_OVERLAP_MODES } from './analysis-label.js?v=20261223-build916';
-import { childLabelItem, childLabelItems, childLabelItemById, hasChildLabels, childLabelTitle, childVolumeMm3, childKeyAtHit, hitLabelRids, labelToggle, pairShifts } from './child-labels.js?v=20261223-build916'; // a child segment's name label (hover card, pinned card) is the analysis label's, kept on the child
-import { childByKey } from './child-segments.js?v=20261223-build916';
-import { hiddenShapeCount, showAllHiddenShapes } from './segments.js?v=20261223-build916'; // stage 3: 「すべて表示（隠 N）」 of the かんたん menu
-import { ringState, regionRingItems, partRingItems, regionRingName, applyRingItem, ringTargetOf } from './region-ring.js?v=20261223-build916'; // stage 3: the long-press ring of a region / a child
-import { createVrSelfCheck, selfCheckTexts } from './vr-self-check.js?v=20261223-build916'; // 詳細 > 自己診断 (automated frame-time scenarios)
-import { createScaleGuard, createFlapGuard, variantFallback } from './vr-flicker-guard.js?v=20261223-build916'; // flicker safety guard
-import { eyeMetrics, volumeScissors, foveaRect, outsideFovea, ringFovea, foveaWorth, qualityText, FOVEA_K, addVolumeEye, boxCoversView, pairComposites } from './vr-render-scale.js?v=20261223-build916'; // data-resolution render scale + offscreen foveation
-import { getMeasureStart, startMeasure, cancelMeasure, pickMeasureEnd, onMeasureStartChange, removeMeasurement, restoreMeasurements, measurementsOfPoint, seriesSpacing } from './measurements.js?v=20261223-build916';
-import { APP_BUILD } from './version.js?v=20261223-build916';
-import { wc, ww } from './ui-shell.js?v=20261223-build916';
-import { VOLUME_FWD, VOLUME_DOWN, MENU_OFFSET, HELP_OFFSET, HU_PANEL_OFFSET, EV_OFFSET, EV_WIDTH, EV_RES, MENU_WIDTH, MENU_CANVAS, HELP_WIDTH, HELP_RES, HIST_OFFSET, HIST_WIDTH, FOLLOW_ANGLE, FOLLOW_DIST } from './vr-layout.js?v=20261223-build916';
-import { onHistogramChange, getHistogramRange, getHistogramLog, setHistogramLog, setHistogramRange } from './histogram-ui.js?v=20261223-build916';
-import { createVrLabelHistogram, UNLABELED_COLOR, labelSlot, labelRegion } from './vr-label-histogram.js?v=20261223-build916';
-import { rangeRes } from './vr-histogram-layout.js?v=20261223-build916';
-import { dataAxis } from './segments.js?v=20261223-build916'; // the histogram axis of the data (histogram.js axisFor + the series' value step)
-import { getHuMode, setHuMode, HU_MODE_FILTERED, HU_MODE_RAW } from './effective-hu.js?v=20261223-build916';
-import { createVrHistogramPanel } from './vr-histogram-panel.js?v=20261223-build916';
-import { createPartLog, partLogFileName, PART_LOG_KEY } from './vr-part-log.js?v=20261223-build916'; // the part-cut diagnostic log (kept in memory during the session, offered as a text file after it)
-import { createXrTiming } from './vr-xr-timing.js?v=20261223-build916';
-import { lightingGLSL, lightingVertexGLSL, materialVec, MATERIALS, materialKey } from './lighting.js?v=20261223-build916'; // one lighting model for the desktop volume, this VR / AR volume and the 3D-view meshes
+import { wrapMenuText, stackMenuRows } from './vr-menu-text.js?v=20261225-build917';
+import { activeEventLevel, levelForSample, chooseEventLevel, levelSwitchItems, sampleHasLevel, levelSwitchTargets, canSwitchData, EVENT_LEVELS, datasetForSample, datasetLabel, eventModeOn, missionLines, simpleMenuSegments, triggerModeRow, labelTargets, triggerMode, TRIGGER_AT_START, resetPress, resetArmed, RESET_ARM_MS, simpleMenuLayout, SIMPLE_MENU, sliceOpacityValue, sliceDrawState, sliderHitTest, sliderGrabOffset, sliderValueAt, KNOB_GRAB_PX } from './event-mode.js?v=20261225-build917'; // 体験会モード - the chosen level's mission on the help board, the かんたん menu
+import { VIEW_TOGGLE_ID, VIEW_TOGGLE_BUTTON, SECTION_DELETE_ID, createViewToggle, createDoublePress, ringIdsFor } from './vr-view-toggle.js?v=20261225-build917';
+import { vrSpacingNote, vrVolumeText } from './vr-spacing-note.js?v=20261225-build917';
+import { NORM_LONG, physicalExtentsMm, longestMm, realMagnification, realHolderScale, startHolderScale, tutorialHolderScale, smallForTutorial, TUT_VOLUME_FWD, TUT_VOLUME_DOWN, magnificationText, createScaleTag, clampScale, pinchScale, scaleLimits, oversizeNote, planeFrameLocalScale, planeTagLocalScale, scaleLineText, scalePosOf, posToScale, scaleStep, viewTabScaleLayout } from './vr-real-scale.js?v=20261225-build917';
+import { createAutoQuality, createCutWatch, AUTO_WINDOW, autoTop, autoBottom, AUTO_TOPS, AUTO_BOTTOMS, STEP_LEVELS, STEP_CHOICES, stepChoiceScale, marchStep } from './vr-auto-quality.js?v=20261225-build917';
+import { createVrHuLine } from './vr-hu-line.js?v=20261225-build917';
+import { huMenuTexts, voxelFromHits } from './vr-hu-line-core.js?v=20261225-build917';
+import { setHuLineDeferred } from './hu-line-model.js?v=20261225-build917';
+import { createVrMeasure, LABEL_LIT_SCALE } from './vr-measure.js?v=20261225-build917';
+import { resetUserState } from './event-fresh.js?v=20261225-build917'; // 最初から in the tutorial (practice data only, see tutorial-ui.js resetTutorialAll)
+import { tutorialModeOn, createTutorialVr, createSlideViewer, panelTabs, TAB_H, PAGE_H, layoutLevelSlide, levelBoardH, menuAnnotation, menuTargetRect } from './tutorial-vr.js?v=20261225-build917'; // チュートリアル on the help board (only made when tutorialMode is on);: the read-only guide, the level slide, the menu pointer
+import { levelSlide, createSlideImages } from './tutorial-slides.js?v=20261225-build917'; // the 体験会 level slides (ev board: the slide's picture)
+import { vrInitialScaleOf } from './sample-registry.js?v=20261225-build917';
+import { TUT_SAMPLE } from './tutorial-data.js?v=20261225-build917'; // the live tutorial runs on its practice data only
+import { emit, scaleChanged, poseMoved } from './tutorial-signal.js?v=20261225-build917'; // tutorial: one-line signals at the action sites (no-op without a listener)
+import { horizAngleDeg } from './tutorial-orient.js?v=20261225-build917'; // the tutorial's entry guidance (look right / left): head turn toward a board
+import { createControllerHints, createEdgeArrow, createBoardArrow, boardSide, edgeArrowShown } from './tutorial-3d.js?v=20261225-build917'; // the tutorial's 3D guides (controller button, edge arrow, arrow over the menu)
+import { MAX_SECTION_PLANES, canAddDedicatedSection, nextPlaneColor, frameDepthTest, ARROW_LEN, ARROW_FLASH_MS, arrowFade, arrowShown, tagBehindTissue, sectionPage, pageOfPlane, SECTION_ROWS_PER_PAGE, FLING_UNDO_MS, FLING_DEBUG_MS, createVelocityTracker, flingDecision, frameOutOfView, outOfViewNow, createOutOfViewTracker, outOfViewRelease, flingDebugLines, capVelocity, flyStep, makeSectionSnapshot, restorePlan, createSectionUndo, undoButtonPlace } from './vr-section-frame.js?v=20261225-build917';
+import { createUndoButton } from './vr-undo-button.js?v=20261225-build917';
+import { createFlingDebugTag } from './vr-fling-debug.js?v=20261225-build917';
+import { EMPTY_PINCH, isHand, wristScrollGain, wristScrollSign, wristScrollKeep, NEAR_KINDS, boxDist, centeredBoxDist, squareOutlineDist, pickNearGrab, HAND_RAY_MODES, normalizeHandRay } from './vr-hand.js?v=20261225-build917'; // hand tracking (Quest 3): pure helpers
+import { createHandInput, HAND_LABEL_MOVE_M } from './vr-hand-view.js?v=20261225-build917'; // the hand's ray, wrist menu, fingertips
+import { LABEL_HIDE_DEFAULT, normalizeLabelHide, gpuOcclusionActive, depthVoxelSize, boardVisible, GHOST_ALPHA, EMBEDDED_ALPHA, occludedPass, pinMaterialState } from './vr-depth.js?v=20261225-build917';
+import { highlightColor, highlightIndex, createHighlightTracker, anyLit } from './region-highlight.js?v=20261225-build917';
+import { pinLine, pinPlaceLimited, pinPulledIntoTissue, pinDue, pinJudge, createScaleSettle, createLabelThinner, setLeaderIfMoved, createFaceCache, clippedAt, rayCovered, CARD_W0, CARD_H0, cardLayout, cardHalfW, cardHalfH } from './vr-label-occlusion.js?v=20261225-build917';
+import { brickOccupancy, writeBrickOccupancy } from './vr-brick-occupancy.js?v=20261225-build917';
+import { createProbeGate } from './measure-label.js?v=20261225-build917';
+import { recoverCachedClassSupport, tagClassSupportTexture, ctShadedSupport, supportProjectionOk, intersectSupportScissor } from './vr-ct-scissor.js?v=20261225-build917';
+import { sliceIndex, sliceRange, boxFromRange, createSegScan, segScanStart, segScanStep, segsSubset, segsFromUniforms, contentKeyChanged, KEY_LEN, createContentBox } from './vr-content-box.js?v=20261225-build917'; // the proxy box = the box of what can be drawn
+import { regionVisible, setRegionVisible, onRegionVisibleChange, regionHidden, setRegionHidden, onRegionHiddenChange, regionLutAlpha, regionLutHiddenSlots, hiddenRegionVoxelOf, anyHiddenVoxel } from './region-visibility.js?v=20261225-build917';
+import { buildSegmentTree, pageTreeLines, ellipsize } from './segment-tree.js?v=20261225-build917';
+import { setRegionLabel, setRegionLabelOffset, withOffset, surfaceAnchor, voxelFromLocalVr, clampVoxel, labelLocal, offsetForLocal, vrVoxelStep, rectEdgePoint, leaderVisible, labelSegmentsShown, glowRid, keepLengthFactor, scaledStep, normalizeLabelOverlap, thinActive, LABEL_OVERLAP_MODES } from './analysis-label.js?v=20261225-build917';
+import { childLabelItem, childLabelItems, childLabelItemById, hasChildLabels, childLabelTitle, childVolumeMm3, childKeyAtHit, hitLabelRids, labelToggle, pairShifts } from './child-labels.js?v=20261225-build917'; // a child segment's name label (hover card, pinned card) is the analysis label's, kept on the child
+import { childByKey } from './child-segments.js?v=20261225-build917';
+import { hiddenShapeCount, showAllHiddenShapes } from './segments.js?v=20261225-build917'; // stage 3: 「すべて表示（隠 N）」 of the かんたん menu
+import { ringState, regionRingItems, partRingItems, regionRingName, applyRingItem, ringTargetOf } from './region-ring.js?v=20261225-build917'; // stage 3: the long-press ring of a region / a child
+import { createVrSelfCheck, selfCheckTexts } from './vr-self-check.js?v=20261225-build917'; // 詳細 > 自己診断 (automated frame-time scenarios)
+import { createScaleGuard, createFlapGuard, variantFallback } from './vr-flicker-guard.js?v=20261225-build917'; // flicker safety guard
+import { eyeMetrics, volumeScissors, foveaRect, outsideFovea, ringFovea, foveaWorth, qualityText, FOVEA_K, addVolumeEye, boxCoversView, pairComposites } from './vr-render-scale.js?v=20261225-build917'; // data-resolution render scale + offscreen foveation
+import { getMeasureStart, startMeasure, cancelMeasure, pickMeasureEnd, onMeasureStartChange, removeMeasurement, restoreMeasurements, measurementsOfPoint, seriesSpacing } from './measurements.js?v=20261225-build917';
+import { APP_BUILD } from './version.js?v=20261225-build917';
+import { wc, ww } from './ui-shell.js?v=20261225-build917';
+import { VOLUME_FWD, VOLUME_DOWN, MENU_OFFSET, HELP_OFFSET, HU_PANEL_OFFSET, EV_OFFSET, EV_WIDTH, EV_RES, MENU_WIDTH, MENU_CANVAS, HELP_WIDTH, HELP_RES, HIST_OFFSET, HIST_WIDTH, FOLLOW_ANGLE, FOLLOW_DIST } from './vr-layout.js?v=20261225-build917';
+import { onHistogramChange, getHistogramRange, getHistogramLog, setHistogramLog, setHistogramRange } from './histogram-ui.js?v=20261225-build917';
+import { createVrLabelHistogram, UNLABELED_COLOR, labelSlot, labelRegion } from './vr-label-histogram.js?v=20261225-build917';
+import { rangeRes } from './vr-histogram-layout.js?v=20261225-build917';
+import { dataAxis } from './segments.js?v=20261225-build917'; // the histogram axis of the data (histogram.js axisFor + the series' value step)
+import { getHuMode, setHuMode, HU_MODE_FILTERED, HU_MODE_RAW } from './effective-hu.js?v=20261225-build917';
+import { createVrHistogramPanel } from './vr-histogram-panel.js?v=20261225-build917';
+import { createPartLog, partLogFileName, PART_LOG_KEY } from './vr-part-log.js?v=20261225-build917'; // the part-cut diagnostic log (kept in memory during the session, offered as a text file after it)
+import { createXrTiming } from './vr-xr-timing.js?v=20261225-build917';
+import { lightingGLSL, lightingVertexGLSL, materialVec, MATERIALS, materialKey } from './lighting.js?v=20261225-build917'; // one lighting model for the desktop volume, this VR / AR volume and the 3D-view meshes
 
 const BG=new THREE.Color(0.035,0.045,0.05);
 const BRICK=PREP_BRICK;
@@ -235,6 +237,7 @@ uniform int segKidsAll;
 // tools/vr-step-count.mjs --section): the jump distance of a sample where that slot is cut (the other targets' tissue counts as present there: their samples are rejected one by one)
 uniform sampler3D segCutField;
 uniform sampler3D farCut;uniform sampler3D farBody; // the small distance maps of segCutField and of clsTex (vr-far-map.js)
+uniform float cutMapOn; // 1 = farBody is the map of what these sections leave (vr-cut-map.js; the sections stand still): VRL_RUN_MARCH reads it on both sides of them, 0 = the map of the whole body
 #if defined(VRL_SEGCUT_MULTI)&&defined(VRL_SEGCUT_LIMIT)&&!defined(VRL_SHARED_INTERVAL)
 // VRL_FIELD_SLOTS (the fixed-size program for planes on several presets, with or without child segments): segCutField then holds one field per slot in its channels (the slot of segCutMask in channel r, then the other slots with a plane of their own): each is
 // the distance field of every shown slot but that one (and of that slot's own kept child voxels), the jump distance of a sample where that slot is cut. segCutMap * (the texel) = the per-slot fields (a column per channel, a one at the row of its slot), segCutHas[s] = 1 where slot s has
@@ -272,6 +275,13 @@ uniform float sliceAir; // HU at or below which the slice is transparent
 // interpolated value), 0 = exact (6 bisections)
 uniform int refine;
 uniform sampler3D sliceVol;
+#ifdef VRL_SLICE_MAP
+// here sliceVol is the pictures of the CT image on the sections (vr-slice-map.js; drawn while the sections stand still), a layer a section: mapSlice
+uniform vec4 sliceMapU[SECTION_PLANES];uniform vec4 sliceMapV[SECTION_PLANES];uniform float sliceMapL; // a point of section k -> its place in layer k; 1 / the layers
+#endif
+#ifdef VRL_SLICE_MAKE
+uniform vec3 sliceMakeO;uniform vec3 sliceMakeA;uniform vec3 sliceMakeB;uniform int sliceMakeK;in vec2 vMake;
+#endif
 in vec3 vPos;
 in vec3 vOrigin;
 in vec3 vLightOff;
@@ -385,7 +395,7 @@ vec3 regionColorC(vec3 p,vec3 base,int s){return regionColor(p,childBase(p,base,
 // candidate hit by childLook), so every read below (alpha, the lighting's material, the cut face) sees the child's own values; the uniforms themselves are read through uSegA / uSegM
 // VRL_ONE_LOOK: the colour is made once, after the march, for one slot at a time (a slice, the cut face, then the hit), and childLook runs before each of them. So the look is
 // one opacity and one material (lkZ / lkM), not per-fragment copies of all four slots written at a run-time index: those stay in registers through the whole march. Quest 3, mouse head, soft tissue and bone cut, 30 cm: 11.9 -> 9.8 ms
-#if (defined(VRL_SEGCUT)&&defined(VRL_SEGCUT_LIMIT)&&defined(VRL_OPAQUE)&&defined(VRL_NO_GENERAL)&&!defined(VRL_VISIBLE_CUTS)&&!defined(VRL_NO_EVENTS)&&!defined(VRL_NO_SLICE_LATE)&&!defined(VRL_SHARED_INTERVAL)&&!defined(VRL_PART))||(defined(VRL_CLSBOX)&&defined(VRL_NO_EVENTS)&&defined(VRL_OPAQUE)&&defined(VRL_NO_GENERAL)&&!defined(VRL_SEGCUT)&&!defined(VRL_PART))
+#if (defined(VRL_SEGCUT)&&defined(VRL_SEGCUT_LIMIT)&&defined(VRL_OPAQUE)&&defined(VRL_NO_GENERAL)&&!defined(VRL_VISIBLE_CUTS)&&!defined(VRL_NO_EVENTS)&&!defined(VRL_NO_SLICE_LATE)&&!defined(VRL_SHARED_INTERVAL)&&!defined(VRL_PART))||((defined(VRL_CLSBOX)||!defined(VRL_NO_EVENTS))&&defined(VRL_OPAQUE)&&defined(VRL_NO_GENERAL)&&!defined(VRL_SEGCUT)&&!defined(VRL_PART))
 #define VRL_ONE_LOOK
 VRL_MP float lkZ=1.0;vec4 lkM=vec4(0.0);
 #define LOOK_Z(i) lkZ
@@ -885,6 +895,10 @@ vec4 segSliceColor(float ts,vec3 o,vec3 dir,float dl,float ct[SECTION_PLANES]){
 #if defined(VRL_SEGCUT)&&defined(VRL_SEGCUT_LIMIT)&&defined(VRL_OPAQUE)&&defined(VRL_NO_GENERAL)&&!defined(VRL_VISIBLE_CUTS)&&!defined(VRL_NO_EVENTS)&&!defined(VRL_NO_SLICE_LATE)
 #define VRL_SLICE_LATE
 #endif
+// the ordinary sections' opaque programs too (no dedicated plane), with VRL_HIT_LATE below: which slices lie in front of the hit is asked once after the march, not in every step
+#if !defined(VRL_SEGCUT)&&defined(VRL_OPAQUE)&&defined(VRL_NO_GENERAL)&&!defined(VRL_NO_EVENTS)&&!defined(VRL_PART)
+#define VRL_SLICE_LATE
+#endif
 // VRL_HIT_LATE: these programs draw opaque segments only (every hit and every cut face has alpha 1 and ends the ray), so nothing a hit decides is needed inside the march: the loops only find WHERE the ray
 // ends (hitIdx, or capHit with t = the crossing) and the colour, the depth, the child's look and the search bracket are made once after them. What is carried from step to step costs registers in every step
 // of every ray (the GPU then keeps fewer rays in flight). The accumulation is 0 until the ray ends and the passed slices are sliceT[0 .. nextSlice): neither is recorded. Same samples, same tests, same order.
@@ -896,7 +910,7 @@ vec4 segSliceColor(float ts,vec3 o,vec3 dir,float dl,float ct[SECTION_PLANES]){
 // the class sample alone. The creep-skip tables are not read (testing them cost more than the reads they saved). Same samples, same tests, same order as the loops below.
 // Quest 3, mouse head with soft tissue and bone cut, 30 cm, the head seen from four sides: 12.7-18.9 -> 9.4-10.0 ms a frame (with VRL_ONE_LOOK).
 // Not with four planes on several presets (a field per slot, read through segCutMap): those keep the loops below.
-#if !defined(VRL_FIELD_SLOTS)||defined(VRL_FCH)
+#if defined(VRL_SEGCUT)&&(!defined(VRL_FIELD_SLOTS)||defined(VRL_FCH))
 #define VRL_RUN_MARCH
 #endif
 #endif
@@ -907,14 +921,39 @@ vec4 segSliceColor(float ts,vec3 o,vec3 dir,float dl,float ct[SECTION_PLANES]){
 #define VRL_HIT_LATE
 #define VRL_PLAIN_MARCH
 #endif
+#ifndef VRL_NO_EVENTS
+// slot s at tc is drawn there (not hidden): the hits' own test (passH in the loops), also in the body with parts cut out
+bool shownHere(vec3 tc,int s){
+#ifdef VRL_HIDE
+ return !hideAt(tc,s);
+#else
+ return true;
+#endif
+}
+// some shown tissue at t (ordinary sections: no dedicated plane cuts it)
+bool shownAt(float t,vec3 o,vec3 dir){vec3 tc=texCoord(o+dir*t);int s=segmentIndexAt(tc);return s>=0&&shownHere(tc,s);}
+#ifndef VRL_HIT_LATE
+// the point at ta (just in front of a slice, past the last sample) is in shown tissue the ray is not in yet: the surface lies in front of the slice, which waits until that tissue is composited (opaque: it is never seen)
+bool sliceBehind(float ta,int inIdx,vec3 o,vec3 dir){
+ vec3 p=o+dir*ta;vec3 tc=texCoord(p);int si=segmentIndexAt(tc);
+ if(si<0||si==inIdx)return false;
+#ifdef VRL_SEGCUT
+ if(segCutAt(si,ta,tc,p))return false;
+#endif
+ return shownHere(tc,si);
+}
+#define SLICE_BEHIND(ts) ((ts)-0.01*step>previousT&&sliceBehind((ts)-0.01*step,lastIndex,o,dir))
+#endif
+#endif
 #ifdef VRL_SEGCUT
 #ifdef VRL_HIT_LATE
 // segSliceShown for the slices looked at after the march, from the uniforms alone. The crossings and the kept intervals of the ray (crossT, sgS .. sgKE) are needed for the last time in the march: read here too, they stayed
 // in the registers through every step of it. Quest 3, mouse head, two dedicated sections, 30 cm, the large cut face: 10.9 -> 10.1 ms a frame. Even one bit a slice kept through the march for this test (is it an ordinary plane's?) made it 12.5 ms.
 // p = the point of the slice (tc = its texture coordinate), ci = the slot there. An ordinary plane is known by the point lying on it (the rounding of p, tests/unit/vr-slice-late.test.js)
-bool lateShown(vec3 p,vec3 tc,int ci,float ts,vec3 o,vec3 dir,float dl){
- for(int i=0;i<SECTION_PLANES;i++){if(i>=planeCount)break;if(segPlane[i]==0&&abs(dot(cutPlanes[i].xyz,p)-cutPlanes[i].w)<=1e-6*(1.0+ts))return true;}
- if(ci<0)return false;
+// tb = the sample before the hit the ray ended at (1e30: none). A slice past it with shown tissue just in front of it (the slot there, not cut before the crossing) lies behind the surface: not shown
+bool lateShown(vec3 p,vec3 tc,int ci,float ts,float tb,vec3 o,vec3 dir,float dl){
+ bool whole=false;for(int i=0;i<SECTION_PLANES;i++){if(i>=planeCount)break;if(segPlane[i]==0&&abs(dot(cutPlanes[i].xyz,p)-cutPlanes[i].w)<=1e-6*(1.0+ts))whole=true;}
+ if(ci<0)return whole;
  float t1=ts-dl,t2=ts+dl,a0=-1e30,b0=1e30,ka=-1e30,kb=1e30;bool m=false,kp=false;
  for(int i=0;i<SECTION_PLANES;i++){
   if(i>=planeCount)break;int g=segPlane[i];if(g!=ci+1&&g<16)continue;
@@ -928,17 +967,18 @@ bool lateShown(vec3 p,vec3 tc,int ci,float ts,vec3 o,vec3 dir,float dl){
  if((c1&&kids)||k1||(c2&&kids)||k2){int j=segKidAt(tc);
   if(j>=1){if(c1&&kids)c1=false;if(!c1&&k1)c1=segKidCut(j,o+dir*t1);if(c2&&kids)c2=false;if(!c2&&k2)c2=segKidCut(j,o+dir*t2);}} // segCutAt of each side
 #endif
- return c1!=c2;
+ if(!c1&&ts-dl>tb&&shownHere(tc,ci))return false;
+ return whole||c1!=c2;
 }
 #endif
 #endif
-#if defined(VRL_SLICE_LATE)&&defined(VRL_CHILDREN)&&!defined(VRL_PART)&&!defined(VRL_REGIONS)
+#if defined(VRL_SLICE_LATE)&&defined(VRL_SEGCUT)&&defined(VRL_CHILDREN)&&!defined(VRL_PART)&&!defined(VRL_REGIONS)
 #define VRL_SLICE_LATE_FAST
 // segSliceColor outside segment-only mode, written out: the slot at the crossing and the child hide index are read once for the test and the tint (the GPU then misses its
 // instruction cache less: with two dedicated planes 23 -> 19.5 ms). The same answer as segSliceShown + sliceColorC (no VRL_PART / VRL_REGIONS: CHILD_REG_VIS is the slot itself)
-vec4 lateSlice(float ts,vec3 o,vec3 dir,float dl){
+vec4 lateSlice(float ts,float tb,vec3 o,vec3 dir,float dl){
  vec3 p=o+dir*ts;vec3 tc=texCoord(p);int ci=segmentIndexAt(tc);
- if(!lateShown(p,tc,ci,ts,o,dir,dl))return vec4(0.0);
+ if(!lateShown(p,tc,ci,ts,tb,o,dir,dl))return vec4(0.0);
  float hu=sliceHU(p),a=smoothstep(sliceAir,sliceAir+10.0,hu);
  // segment-only mode here too (sliceColorC's branch; its childLook only touches segAC / segMC, the hit's slot is kept around the composite)
  if(sliceSegOnly>0.5){int si=(ctShade>0.5||sliceTint>0.0)?childVis(p,ci):-1;if(si<0)return vec4(0.0);vec4 sr=vec4(regionColor(p,segC[si].rgb,si)*ctLumAt(p,hu,si),ctShade>0.5?SEG_ALPHA:sliceTint);sr.rgb=sliceLook(p,sr.rgb,si,dir,o);return sr;}
@@ -949,14 +989,37 @@ vec4 lateSlice(float ts,vec3 o,vec3 dir,float dl){
 }
 #endif
 #ifdef VRL_SLICE_LATE_FAST
-#define LATE_COLOR(ts) lateSlice(ts,o,dir,0.01*step)
+#define LATE_COLOR(ts) lateSlice(ts,previousT,o,dir,0.01*step)
 #elif defined(VRL_HIT_LATE)&&defined(VRL_SEGCUT)
-#define LATE_COLOR(ts) (lateShown(o+dir*(ts),texCoord(o+dir*(ts)),segmentIndexAt(texCoord(o+dir*(ts))),ts,o,dir,0.01*step)?sliceColor(o+dir*(ts),dir,o):vec4(0.0))
+#define LATE_COLOR(ts) (lateShown(o+dir*(ts),texCoord(o+dir*(ts)),segmentIndexAt(texCoord(o+dir*(ts))),ts,previousT,o,dir,0.01*step)?sliceColor(o+dir*(ts),dir,o):vec4(0.0))
+#elif defined(VRL_HIT_LATE)&&!defined(VRL_NO_EVENTS)
+#define LATE_COLOR(ts) ((ts)-0.01*step>previousT&&shownAt((ts)-0.01*step,o,dir)?vec4(0.0):sliceColor(o+dir*(ts),dir,o))
 #elif defined(VRL_HIT_LATE)
 #define LATE_COLOR(ts) sliceColor(o+dir*(ts),dir,o)
 #else
 #define LATE_COLOR(ts) segSliceColor(ts,o,dir,0.01*step,crossT)
 #endif
+#ifdef VRL_SLICE_MAP
+// the slice read from the picture of the section the slice lies on (the nearest one: no index is kept through the march). The picture holds what does not depend on the eye: the colour, and whether the section cuts the tissue there.
+// What does: a slice past the last sample before the hit (tb) whose near side is the kept one lies behind the surface (lateShown). Used only while every section has a target and nothing is hidden
+vec4 mapSlice(float ts,float tb,vec3 o,vec3 dir,float dl){
+ vec3 p=o+dir*ts;int k=0;float bd=1e30;
+ for(int i=0;i<SECTION_PLANES;i++){if(i>=planeCount)break;float d=abs(dot(cutPlanes[i].xyz,p)-cutPlanes[i].w);if(d<bd){bd=d;k=i;}}
+ if(ts-dl>tb&&dot(cutPlanes[k].xyz,dir)<0.0)return vec4(0.0);
+ return textureLod(sliceVol,vec3(dot(sliceMapU[k],vec4(p,1.0)),dot(sliceMapV[k],vec4(p,1.0)),(float(k)+0.5)*sliceMapL),0.0);
+}
+#endif
+#ifdef VRL_SLICE_MAKE
+// one picture (vr-slice-map.js): the slice's own code on a ray that meets the section sliceMakeK at a right angle
+void main(){
+ gInv=0.5/halfExt;
+#ifdef VRL_CHILDREN
+ initSegCopies();
+#endif
+ vec3 at=sliceMakeO+sliceMakeA*vMake.x+sliceMakeB*vMake.y,dir=cutPlanes[sliceMakeK].xyz;float len=length(halfExt),previousT=1e30,step=max(stepSize,1e-5);vec3 o=at-dir*len;
+ VRL_MP vec4 c=LATE_COLOR(len);outColor=vec4(c.rgb*c.a,c.a);
+}
+#else
 void main(){
  gl_FragDepth=gl_FragCoord.z;
 #ifdef VRL_SEGCUT
@@ -993,7 +1056,7 @@ void main(){
  #endif
 #endif
 #if defined(MASK_CH)&&defined(LIM_LAST)
- // nothing to hit behind the last block of this pixel. Not with the eye in the box: the blocks inside tissue are not drawn. Nor in the other programs with three and four planes: they look at one crossing a step, and the last cut faces came after this end
+ // nothing to hit behind the last block of this pixel. Not with the eye in the box: the blocks inside tissue are not drawn. Nor in the other programs with three and four planes: they looked at one crossing a step when this was measured, and the last cut faces came after this end
  if(limOn==2&&any(greaterThan(abs(o),halfExt))){float L=length(halfExt),ml=dot(texelFetch(limLast,ivec2(gl_FragCoord.xy*maskK),0),MASK_CH);endT=min(endT,max(length(o)-L,0.0)+2.0*L*((ml-0.1)/0.9+0.00262)+2.0*step);}
 #endif
  if(limOn==1){float dw=texelFetch(limTex,ivec2(gl_FragCoord.xy),0).r;if(dw<1.0){float vz=-projectionMatrix[3][2]/(dw*2.0-1.0+projectionMatrix[2][2]);float zd=dot(vec3(modelViewMatrix[0][2],modelViewMatrix[1][2],modelViewMatrix[2][2]),dir);if(abs(zd)>1e-8){float lt=(vz-(modelViewMatrix*vec4(o,1.0)).z)/zd;if(lt>=0.0)endT=min(endT,lt+2.0*step+depthBias(dir));}}} // the window depth of the parts -> view z -> this ray's t; the margin: the depth bias the hit's depth carries and two steps
@@ -1173,6 +1236,10 @@ void main(){
   for(int i=1;i<SECTION_PLANES;i++){if(i>=nSlice)break;float k=sliceT[i];int j=i-1;while(j>=0&&sliceT[j]>k){sliceT[j+1]=sliceT[j];j--;}sliceT[j+1]=k;}
 #ifdef VRL_SEGCUT
   {int m=0;for(int i=0;i<SECTION_PLANES;i++){if(i>=nSlice)break;if(m==0||sliceT[i]!=sliceT[m-1]){sliceT[m]=sliceT[i];m++;}}nSlice=m;} // PROTOTYPE: planes at the same crossing show one slice (as one ordinary section)
+#elif defined(VRL_HIT_LATE)
+  // nothing is seen behind a CT image drawn opaque (the slider at 100 %, tissue in the image): the ray ends one step past the first one (the sample there still tells whether the surface lies in front of it, shownAt).
+  // The march ended there too (ACC_STOP). Quest 3, mouse head, a section in one of four parts cut out, 100 %: 10.1 -> 9.4 ms a frame
+  if(sliceOpacity>ACC_STOP&&sliceSegOnly<0.5)for(int i=0;i<SECTION_PLANES;i++){if(i>=nSlice)break;if(sliceOpacity*smoothstep(sliceAir,sliceAir+10.0,sliceHU(o+dir*sliceT[i]))>ACC_STOP){endT=min(endT,sliceT[i]+step);nSlice=i+1;break;}}
 #endif
 #endif
  }
@@ -1241,7 +1308,8 @@ void main(){
   // rays with a slice or a cut face use a second copy of the march with those events (the same code in one
   // loop made SwiftShader's compiled loop twice as slow for every ray, so the two stay separate)
 #ifdef VRL_RUN_MARCH
-  float jA=255.0*jkA,jB=1.8*jkA,jMin=0.9*jkA,iStep=1.0/step; // a field byte b allows a jump of (b * 255 - 1.8) * jkA, taken from b * 255 = 2.7 on
+  //
+  float jA=255.0*jkA,jB=1.8*jkA+1e9*cutMapOn,jMin=0.9*jkA,iStep=1.0/step; // a field byte b allows a jump of (b * 255 - 1.8) * jkA, taken from b * 255 = 2.7 on
   for(int run=0;run<32;run++){ // a run ends at each crossing: 3 planes give at most 3 cut faces and 6 ends of kept intervals
    if(capT<0.0&&sgNT>=0.0){if(capOn!=0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;}sgNT=-1.0;} // the next dedicated plane's crossing becomes the cap
    float tE=capT>=0.0?capT:1e30; // where this run ends
@@ -1272,7 +1340,7 @@ void main(){
 #ifdef VRL_FCH
    // per channel j of segCutField: the kept interval of the slot it serves (column j of segCutMap: a one at that slot's row) and whether that slot has a field. A channel past FCH is not read: its slot is read as one without a field
    vec4 fS4=vec4(dot(segCutMap[0],sgS),dot(segCutMap[1],sgS),dot(segCutMap[2],sgS),dot(segCutMap[3],sgS)),fE4=vec4(dot(segCutMap[0],sgE),dot(segCutMap[1],sgE),dot(segCutMap[2],sgE),dot(segCutMap[3],sgE)),fH4=vec4(dot(segCutMap[0],segCutHas),dot(segCutMap[1],segCutHas),dot(segCutMap[2],segCutHas),dot(segCutMap[3],segCutHas));
-   FCH fS=FCH(fS4),fE=FCH(fE4),fH=FCH(fH4);bool fAll=dot(segCutAll,vec4(1.0))>0.5;
+   FCH fS=FCH(fS4),fE=FCH(fE4),fH=FCH(fH4);fH*=1.0-cutMapOn;bool fAll=cutMapOn<0.5&&dot(segCutAll,vec4(1.0))>0.5; // with cutMapOn no field is read, no run is on the cut side
    FCH scCb=min(FCH(lessThan(FCH(t),fS))+FCH(greaterThan(FCH(t),fE)),FCH(1.0))*fH,runJ=FCH(-1e30);
    bool cutRun=FCH_SUM(scCb)>0.5;float runJA=fAll&&FCH_SUM(scCb)>FCH_SUM(fH)-0.5?1e30:-1e30; // the all-cut channel only where every slot with a field is cut
    for(int c=0;c<SECTION_PLANES;c++)if(fH[c]>0.5){
@@ -1280,8 +1348,8 @@ void main(){
     if(fS[c]>t){tE=min(tE,fS[c]);runJA=min(runJA,fS[c]);}
     if(fE[c]>=t)tE=min(tE,max(fE[c],t+0.5*step));}
 #else
-   bool cutRun=segCutMask!=0&&(t<cutS||t>cutE);float runJ=cutS>t?cutS:1e30;
-   if(segCutMask!=0){if(cutS>t)tE=min(tE,cutS);if(cutE>=t)tE=min(tE,max(cutE,t+0.5*step));}
+   bool sideF=segCutMask!=0&&cutMapOn<0.5,cutRun=sideF&&(t<cutS||t>cutE);float runJ=cutS>t?cutS:1e30; // with cutMapOn no field is read, no run is on the cut side
+   if(sideF){if(cutS>t)tE=min(tE,cutS);if(cutE>=t)tE=min(tE,max(cutE,t+0.5*step));}
 #endif
    tE=min(tE,uintBitsToFloat(floatBitsToUint(endT)+1u)); // the sample at endT is still taken
    if(cutRun){
@@ -1410,8 +1478,6 @@ void main(){
    if(hitIdx>=0||(t>endT&&!(capT>=0.0&&capT<=endT)))break;
   }
   if(capHit>=0)iters++;
-  // the slices the ray passed (composited below): all of them where nothing was hit
-  {float tl=capHit>=0?min(t,capT)+step:hitIdx>=0?t+step:1e30;for(int i=0;i<SECTION_PLANES;i++){if(!HAS_SLICE||SLICE_HEAD>tl)break;nextSlice++;}}
   if(capHit>=0)t=capT;
 #else
 #ifdef VRL_PLAIN_MARCH
@@ -1733,17 +1799,19 @@ void main(){
 #ifndef VRL_NO_EVENTS
   }else{
   for(int iter=0;iter<4096;iter++){
-#ifdef VRL_HIT_LATE
-   if(t>endT)break;
+#ifdef VRL_SEGCUT
+   if(capT<0.0&&sgNT>=0.0){if(capOn!=0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;}sgNT=-1.0;} // PROTOTYPE: the next dedicated plane's crossing becomes the cap
+   if(t>endT&&capT<0.0)break; // a jump past a crossing and the end of the ray at once: its cut face is still looked at (as VRL_RUN_MARCH)
 #else
-   if(t>endT||acc.a>ACC_STOP)break;
+   if(t>endT)break;
+#endif
+#ifndef VRL_HIT_LATE
+   if(acc.a>ACC_STOP)break;
 #endif
    iters++;
-   // slices and the cut face as in the general loop (same order: slices up to t + step, then the cap, then the sample)
-#ifdef VRL_HIT_LATE
-   while(HAS_SLICE&&SLICE_HEAD<=t+step)nextSlice++; // composited after the loop
-#else
-   while(HAS_SLICE&&SLICE_HEAD<=t+step){
+   // slices and the cut face as in the general loop (same order: the slices in front of the cap and of the sample, then the cap, then the sample). VRL_HIT_LATE: the slices are counted after the loop
+#ifndef VRL_HIT_LATE
+   while(HAS_SLICE&&SLICE_HEAD<=(capT>=0.0?min(t,capT):t)&&!SLICE_BEHIND(SLICE_HEAD)){
     float sliceAt=TAKE_SLICE;
 #ifdef VRL_SLICE_LATE
     if(lateN<SECTION_PLANES){lateT[lateN]=sliceAt;lateAcc[lateN]=acc;lateN++;} // composited after the loop
@@ -1758,7 +1826,6 @@ void main(){
    }
 #endif
 #ifdef VRL_SEGCUT
-   if(capT<0.0&&sgNT>=0.0){if(capOn!=0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;}sgNT=-1.0;} // PROTOTYPE: the next dedicated plane's crossing becomes the cap
    if(capT>=0.0&&t<capT){}else // a dedicated plane's cut face lies ahead: drawn when the march reaches it (a jump past it draws it at capT)
 #endif
    if(capT>=0.0){
@@ -1821,6 +1888,10 @@ void main(){
      VRL_MP float contribution=(1.0-acc.a)*clamp(segA[ci].z,0.03,1.0);acc=vec4(acc.rgb+lit*contribution,acc.a+contribution);depthMark(capAt,contribution);
      lastIndex=ci;previousT=t;t+=step;continue;
     }
+#endif
+#ifdef VRL_SEGCUT
+    // no face here: again from the top, for the next plane's crossing when this step went past it too (up to then the tissue behind that face was read first: a wrong colour or a hole), and for the slices between this crossing and t
+    continue;
 #endif
    }
 #ifdef VRL_SEGCUT
@@ -2049,6 +2120,9 @@ void main(){
 #endif
 #ifdef VRL_SLICE_LATE
 #ifdef VRL_HIT_LATE
+  // the slices the ray passed: up to the cut face or the hit it ended at, all of them where nothing was hit. A slice between the sample before the hit (previousT) and the hit may still lie behind the surface (lateShown, shownAt)
+  {float tl=capHit>=0||hitIdx>=0?t:1e30;for(int i=0;i<SECTION_PLANES;i++){if(!HAS_SLICE||SLICE_HEAD>tl)break;nextSlice++;}}
+  if(hitIdx<0)previousT=1e30; // a second variable for it (previousT is read again for the hit below) cost Quest 3 a third of the frame: mouse head, soft tissue and bone cut, 30 cm, four parts cut out: 10.3 -> 13.5-16.5 ms, 72 -> 54 fps
   if(capHit>=0){ // the cut face: as in the loop of the other programs
    int ci=capHit;vec3 cp=o+dir*t;
 #ifdef VRL_CHILDREN
@@ -2067,14 +2141,16 @@ void main(){
   // the slices the march passed, in depth order (VRL_SLICE_LATE): what lies behind each was accumulated without it
   if(lateN>0){
    VRL_MP vec4 r=LATE_ACC(0),from=LATE_ACC(0);VRL_MP float through=1.0;
-#ifdef VRL_SLICE_LATE_FAST
+#ifdef VRL_SLICE_MAP
+   for(int i=0;i<lateN;i++){VRL_MP vec4 sc=mapSlice(lateT[i],previousT,o,dir,0.01*step);if(sc.a>0.0){r+=through*(LATE_ACC(i)-from);from=LATE_ACC(i);VRL_MP float c=(1.0-r.a)*sliceOpacity;r+=sc*c;through*=1.0-sliceOpacity*sc.a;}}
+#elif defined(VRL_SLICE_LATE_FAST)
    // one loop in both modes (lateSlice has the segment-only colour); no segSliceColor copy beside it. With that second copy (and the per-fragment slot selectors) a dedicated
    // section on the mouse head took 15 ms a frame on Quest 3, 9.2 ms without both. A slice of alpha 0 adds nothing: skipping it is the composite of the other loop.
    {
 #ifndef VRL_ONE_LOOK
    vec4 keepA=vec4(0.0),keepM=vec4(0.0);if(hitIdx>=0){keepA=segAC[hitIdx];keepM=segMC[hitIdx];}
 #endif
-   for(int i=0;i<lateN;i++){VRL_MP vec4 sc=lateSlice(lateT[i],o,dir,0.01*step);if(sc.a>0.0){r+=through*(LATE_ACC(i)-from);from=LATE_ACC(i);VRL_MP float sk=sliceOpacity*sc.a;VRL_MP float c=(1.0-r.a)*sk;r=vec4(r.rgb+sc.rgb*c,r.a+c);through*=1.0-sk;}}
+   for(int i=0;i<lateN;i++){VRL_MP vec4 sc=lateSlice(lateT[i],previousT,o,dir,0.01*step);if(sc.a>0.0){r+=through*(LATE_ACC(i)-from);from=LATE_ACC(i);VRL_MP float sk=sliceOpacity*sc.a;VRL_MP float c=(1.0-r.a)*sk;r=vec4(r.rgb+sc.rgb*c,r.a+c);through*=1.0-sk;}}
 #ifndef VRL_ONE_LOOK
    if(hitIdx>=0){segAC[hitIdx]=keepA;segMC[hitIdx]=keepM;}
 #endif
@@ -2194,8 +2270,8 @@ void main(){
  for(int iter=0;iter<4096;iter++){
   if(t>endT||acc.a>ACC_STOP)break;
   iters++;
-  while(HAS_SLICE&&SLICE_HEAD<=t+step){
-   // a slice lies before the next sample: composite it in depth order
+  while(HAS_SLICE&&SLICE_HEAD<=(capT>=0.0?min(t,capT):t)&&!SLICE_BEHIND(SLICE_HEAD)){
+   // a slice lies before this sample: composite it in depth order
    float sliceAt=TAKE_SLICE;
 #if defined(VRL_SEGCUT)&&!defined(VRL_NO_EVENTS)
    VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);
@@ -2351,12 +2427,10 @@ void main(){
 #else
  }
 #endif
-#ifndef VRL_RUN_MARCH // there every slice is already composited, or lies behind an opaque hit
+#ifndef VRL_HIT_LATE // there every slice is already composited, or lies behind an opaque hit
  while(HAS_SLICE&&acc.a<=ACC_STOP){
   float sliceAt=TAKE_SLICE;
-#ifdef VRL_HIT_LATE
-  VRL_MP vec4 sc=LATE_COLOR(sliceAt);
-#elif defined(VRL_SEGCUT)&&!defined(VRL_NO_EVENTS)
+#if defined(VRL_SEGCUT)&&!defined(VRL_NO_EVENTS)
   VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);
 #else
   VRL_MP vec4 sc=sliceColor(o+dir*sliceAt,dir,o);
@@ -2375,7 +2449,9 @@ void main(){
  // premultiplied, blended over the VR background (raw colour like the
  // WebGPU canvas: no colour-space conversion)
  outColor=acc;
-}`;
+}
+#endif
+`;
 
 // brick min/max in HU; one voxel of overlap so trilinear samples at a
 // brick edge are covered. Four floats per brick (RGBA32F texture): min, max,
@@ -2861,10 +2937,18 @@ const shouldPrecompileSets=(r,settings)=>settings?.precompileSets!==false&&!para
 // links 3 more programs before the session (6 with four segments), and a set a data switch brings is compiled with its hide-free copy in compileSet, before it is shown (no state without it)
 const hideFreeBase=(k,u)=>makeVolumeBase({...definesOfKey(k),VRL_NOHIDE:''},u),NH_KEYS=['full','combined','noEvents'],NH_KEYS4=NH_KEYS.map(k=>k+'4');
 // multi: the fixed-size program of planes on several presets whose cut-side field has a channel per slot (VRL_SEGCUT_MULTI: VRL_FIELD_SLOTS in the shader); only with limit > 1 and no shared interval
-const segCutProgramKey=(set,nh,limit,shared,multi=false)=>set+(nh?'N':'')+(limit||'')+(shared?'S':'')+(multi?'M':'');
-const segCutMaterials=(set,nh,limit,u,plane,shared,multi=false)=>{
- const uniforms=limit?{...u,segPlane:plane}:u;
- const vars=materialVariants(makeVolumeBase({...definesOfKey(set),...(nh?{VRL_NOHIDE:''}:{}),VRL_SEGCUT:'',...(limit?{VRL_SEGCUT_LIMIT:limit}:{}),...(shared?{VRL_SHARED_INTERVAL:''}:{}),...(multi?{VRL_SEGCUT_MULTI:''}:{})},uniforms));
+// map: the program that reads the CT image of its sections from the pictures drawn once they stand still (VRL_SLICE_MAP); one of its own, so that the program drawn while they move keeps its text and its speed
+// (both ways in one program, Quest 3, mouse head, two sections: 14.4 ms a frame without the pictures and 12.6 with them, against 11.9 before)
+const segCutProgramKey=(set,nh,limit,shared,multi=false,map=false)=>set+(nh?'N':'')+(limit||'')+(shared?'S':'')+(multi?'M':'')+(map?'P':'');
+// the program that makes the pictures: the text and the defines of the dedicated-section program of four sections (hide-free), its own main (VRL_SLICE_MAKE)
+const sliceMakeVertex='out vec3 vPos;out vec3 vOrigin;out vec3 vLightOff;out vec2 vMake;void main(){vPos=vec3(0.0);vOrigin=vec3(0.0);vLightOff=vec3(0.0);vMake=position.xy*0.5+0.5;gl_Position=vec4(position.xy,0.0,1.0);}';
+const sliceMakeKey=(set,vk)=>set+'|'+vk+'|make';
+const sliceMakeMaterial=(set,nh,vk,u)=>{const v=materialVariants(makeVolumeBase({...definesOfKey(set),...(nh?{VRL_NOHIDE:''}:{}),VRL_SEGCUT:'',VRL_SEGCUT_LIMIT:4,VRL_SLICE_MAKE:''},u))[vk];if(!v)return null;
+ return new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:sliceMakeVertex,fragmentShader:v.fragmentShader,defines:v.defines,depthTest:false,depthWrite:false,blending:THREE.NoBlending,toneMapped:false,
+  uniforms:{...u,segPlane:{value:new Int32Array(4).fill(16)},sliceMakeO:{value:new THREE.Vector3()},sliceMakeA:{value:new THREE.Vector3()},sliceMakeB:{value:new THREE.Vector3()},sliceMakeK:{value:0}}})};
+const segCutMaterials=(set,nh,limit,u,plane,shared,multi=false,map=false)=>{
+ const uniforms=limit?{...u,segPlane:plane,...(map?{sliceVol:u.sliceMapTex||{value:null}}:{})}:u;
+ const vars=materialVariants(makeVolumeBase({...definesOfKey(set),...(nh?{VRL_NOHIDE:''}:{}),VRL_SEGCUT:'',...(limit?{VRL_SEGCUT_LIMIT:limit}:{}),...(shared?{VRL_SHARED_INTERVAL:''}:{}),...(multi?{VRL_SEGCUT_MULTI:''}:{}),...(map?{VRL_SLICE_MAP:''}:{})},uniforms));
  return {vars,rays:rayVariantsOf(vars)};
 };
 // compiles the direct materials, the
@@ -3073,22 +3157,23 @@ export async function prepareVrGpu(P,mode='vr',settings=loadSettings()){
     // On devices that link synchronously, prepare the initial combined section programs before starting XR.
     // Keep both target layouts ready on synchronous devices to avoid a link during a cut.
     const vk=four?'combined4':'combined',nh=assets.nh?.keys.includes(vk)??false,warmSec={keys:new Set(),cache:renderer.properties};
-    // A set with child segments never uses the shared-interval programs (segCutAt there does not keep a slot's children); the per-slot field channels it uses as a set without them (its fields take each slot's kept children).
+    // The shared-interval programs are not chosen any more.
     // the hidden-capable copies (hides) too, of the general program and of one / two sections: a part taken out hides its target in the body until its cut is baked, and linking there made the sections cut everything for
     // that time. Three or four sections: the general one draws until theirs is linked (scSelectOne)
     const tSec=performance.now();
-    for(const hides of nh?[false,true]:[false])for(const limit of hides?[0,1,2]:[0,1,2,3,4])for(const [shared,multi] of limit>1?(own.includes('C')?[[false,false],[false,true]]:[[true,false],[false,false],[false,true]]):[[false,false]]){ // the last: the per-slot field channels (planes on several presets)
-     const nhx=nh&&!hides,{vars,rays}=segCutMaterials(own,nhx,limit,u,{value:new Int32Array(limit)},shared,multi);
+    for(const hides of nh?[false,true]:[false])for(const limit of hides?[0,1,2]:[0,1,2,3,4])for(const [shared,multi,map] of [[false,false],...(limit>1?[[false,true]]:[]),...(nh&&!hides&&limit?[[false,false,true],...(limit>1?[[false,true,true]]:[])]:[])]){ // multi: the per-slot field channels (planes on several presets); map: the pictures of the CT image
+     const nhx=nh&&!hides,{vars,rays}=segCutMaterials(own,nhx,limit,u,{value:new Int32Array(limit)},shared,multi,map);
      const kept=[vars[vk],rays[vk]];
      try{
       const receipt=await compileLinkedSectionPair(renderer,kept[0],kept[1],alive);
       if(!receipt)throw Error('section programs unavailable');
       assets.warmMore.push(...receipt.mats);
       if(warmSec.cache!==receipt.cache){warmSec.keys.clear();warmSec.cache=receipt.cache}
-      warmSec.keys.add(segCutProgramKey(own,nhx,limit,shared,multi)+'|'+vk);if(hides)times.sectionHides=performance.now()-tSec;else times.section=performance.now()-tSec;
+      warmSec.keys.add(segCutProgramKey(own,nhx,limit,shared,multi,map)+'|'+vk);if(hides)times.sectionHides=performance.now()-tSec;else times.section=performance.now()-tSec;
      }catch(e){kept.forEach(m=>m.dispose());if(alive())console.warn('[VR] section program warmup:',e)}
      ensureOwner();
     }
+    if(nh){const m=sliceMakeMaterial(own,true,vk,u);if(m)try{assets.warmMore.push(...await compileVariantPrograms(renderer,[m],[m],[],alive));warmSec.keys.add(sliceMakeKey(own,vk))}catch(e){m.dispose();if(alive())console.warn('[VR] slice picture program warmup:',e)}ensureOwner();times.section=performance.now()-tSec} // the program that draws the pictures
     assets.segCutWarm=warmSec;
    }
    assets.compiledAll=true;
@@ -3841,7 +3926,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  let refreshEdits=()=>{},disposeEdits=()=>{},useData=()=>{},disposeExtra=()=>{},refreshCombo=()=>{},comboTick=()=>{},comboShaderMask=()=>15,comboTs=[],refreshContentBox=()=>{},cbStat={ms:0,frames:0,bricks:0,sliceMs:0,segBricks:0,sliceBricks:0},comboT=null,comboMask=-1,cls4On=false,variants=null,rayVariants=null,mesh=null,material=null,volPick=null,regionList=[],volTex=null,brickTex=null,compMaterial=null,rayMesh=null,lowTarget=null,periTarget=null,limTarget=null,limPeri=null;const limBox=new THREE.Box2(),limVis=[];const volScene=new THREE.Scene();volScene.matrixWorldAutoUpdate=false;let baseStep=0.002,baseScale=0.165/3.3, /* longest side 16.5 cm (was 30 cm): the smallest two-hand size is much lighter; cost follows the pixels covered (size²) */info='';
  let hideTick=()=>{},hideSourcesChanged=()=>{}; // the visible-content field follows the hidden results / children (set up with the combo code below)
  let maskBody=null; // the block list of the map the body reads now (farTick), or null
- let skipTick=()=>{},farFree=()=>{}; // the creep-skip bits follow the combined texture (set up with the combo code below)
+ let skipTick=()=>{},farFree=()=>{},cutMapTick=()=>false,scGoneList=()=>[]; // the creep-skip bits follow the combined texture (set up with the combo code below)
  // selective section (spec: a section with a target segment): a section whose pl.target is set cuts that segment only (the ring's 「この領域の断面を追加」 / the 表示 tab's 断面を追加). segCutTick / segCutSet are set up
  // with the combo code below (the field of vr-segcut-field.js, built by the combo worker; the VRL_SEGCUT programs); segCut.active = the VRL_SEGCUT program draws them this frame, status = what the 断面 tab says
  const segCut={active:false,limit:0,shared:false,multi:false,status:''};let segCutTick=()=>{},segCutSet=()=>null,segCutDispose=()=>{},segCutHoldsBake=()=>false,scDiag=()=>'';
@@ -6914,6 +6999,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
  const cleanup=()=>{bootUnwatch();boot=null;renderer.domElement.removeEventListener('webglcontextlost',onRenderContextLost);try{ltObs?.disconnect()}catch{}document.removeEventListener('visibilitychange',partCutVis);try{session.removeEventListener('visibilitychange',partCutVis)}catch{}stopPair();pairHost=null;try{tutVr?.dispose()}catch(e){console.warn('[tutorial] dispose',e)}for(const g of [glowHelp,glowMenu]){try{g.geometry.dispose();g.material.dispose()}catch{}}try{ctlHints.dispose();edgeArrow.dispose();boardArrow.dispose()}catch(e){console.warn('[tutorial] 3D guides dispose',e)}
   partDispose();renderer.setAnimationLoop(null);if(probeReq){const q=probeReq;probeReq=null;q.res(null)}selfCheck.dispose(); // a pending self-check probe resolves (no frame will serve it) //: unwinds a running scenario, shows the result panel on the page
   segCutDispose(); // PROTOTYPE (selective section): its field
+  farFree(); // the small distance maps, and the worker of vr-cut-map.js
   vrCacheNotify=null;vrSaveGate.frame.live=false;vrSaveGate.frame.fast=0;vrSaveGate.frame.slow=0;vrHold(false);swapGuard.cancel();abortVrPrepare();uploadQueue.clear();frameGaps.stop();for(const t of swapMade)t.dispose();swapMade.length=0;loadBoard.dispose();sliceToast.dispose();probeTarget.dispose();tissueMask.dispose();volTex?.dispose();brickTex?.dispose();comboT?.combo?.dispose();comboTs.forEach(t=>{t.rb.dispose();t.rb=null});comboTs.length=0;disposeExtra();disposeEdits();for(const st of msets.values()){Object.values(st.variants).forEach(m=>m.dispose());Object.values(st.rays).forEach(m=>m.dispose())}gpuWarm.forEach(m=>m.dispose());compMaterial?.dispose();lowTarget?.dispose();periTarget?.dispose();limTarget?.dispose();limPeri?.dispose();mesh?.geometry.dispose();scaleTag.dispose();menu.dispose();help.dispose();ev?.dispose();unsubHist();unsubLabelHist();labelHist.dispose();hist.dispose();shadeAuto.reset();shadeHist.dispose();unsubShade();unsubRegionVis();unsubRegionHid();unsubLook();unsubShadeKids();clearTimeout(childSyncTimer);regionLut.dispose();childLutTex?.dispose();badge.userData.dispose();
   background.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});planes.forEach(disposePlane);flying.forEach(f=>disposePlane(f.pl));flying.length=0;secUndo.clear();undoBtn.dispose();flingDbg?.dispose();unsubComments();huLine.dispose();setHuLineDeferred(false);vpMarkers.dispose();anchorDots.dispose();labelBatch.dispose();vpMeasure.dispose();cancelMeasure();surfCursors.forEach(x=>x.dispose());wheel.dispose();pointWheel.dispose();ringGeo.dispose();ring.material.dispose();
   // the session's WebGL context is ended now, not left to the garbage collector: headless, it was still alive (not lost) after the session ended and
@@ -7009,28 +7095,43 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   // while parts are baked out the map of those bytes is made from it and the baked box (a bake is dropped by the same changes: bodyBakeFrame). Until a map is there the one-voxel zero map is bound: every step reads the full texture, as before
   let farOwn=null;
   const farDrop=()=>{const f=farOwn;farOwn=null;f?.tex?.dispose()};
+  // the small distance map of what the dedicated sections leave (vr-cut-map.js), made on its own worker once they stand still and read in place of the body's (u.farBody, cutMapOn) until one of them moves. cutBody: the cells of the bytes the
+  // body reads now (farTick), or null; cutCells: made once for each of them, with the cells of the child segments (1.5 ms a frame)
+  let cutBody=null,cutMap=null,cutTex=null,cutOf=null,cutKids=null;
+  const cutCells=(q,m,b,step)=>{const kg=P?.child?.rg||null,D=comboT.dims;if(q.keptCells?.kg!==kg)q.keptCells=null;if(q.keptCells)return q.keptCells.body;let job=null; // (q: farOwn or a bake; a bake's own b.cut is something else)
+   if(kg){const cd=P.child.dims;if(cd[0]!==D[0]||cd[1]!==D[1]||cd[2]!==D[2])return null;
+    const gone=b?scGoneList(b):null;if(gone?.length)job=q.kidJob?.kg===kg?q.kidJob:(q.kidJob=Object.assign(createKidCells({rg:kg,vox:D,gone}),{kg}));else job=cutKids?.kg===kg?cutKids:(cutKids=Object.assign(createKidCells({rg:kg,vox:D}),{kg})); // (the cells of all children: kept for the next shown set)
+    if(!job.done&&!(step&&job.tick(1.5)))return null}
+   q.kidJob=null;q.keptCells={kg,body:{own:m.own,ring:m.flags,kid:job?.data||null,dims:m.dims,vox:D.slice()}};return q.keptCells.body};
+  const cutMapFree=()=>{cutMap?.dispose();cutMap=null;cutTex?.dispose();cutTex=null;cutOf=null;cutBody=null;cutKids=null};
+  // after the section uniforms of the frame are written (segCutTick): sp = segPlane, vis / kids = the slots drawn / those whose child segments the sections keep. true: this frame reads the map
+  cutMapTick=(u,sp,vis,kids)=>{
+   const m=cutBody?(cutMap||(cutMap=createCutMap())).frame(cutBody,u.halfExt.value,u.cutPlanes.value,sp,u.planeCount.value|0,P.cls.chan,vis,kids):cutMap?.frame(null)||null;
+   if(!m)return false;
+   if(cutOf!==m){cutOf=m;const im=cutTex?.image;if(im&&im.width===m.dims[0]&&im.height===m.dims[1]&&im.depth===m.dims[2]){im.data=m.data;cutTex.needsUpdate=true}else{cutTex?.dispose();cutTex=makeFarTexture(m)}partLogEv('cutMap','ready '+m.ms+'ms')}
+   u.farBody.value=cutTex;u.cutMapOn.value=1;return true};
   // the blocks (BLOCK_CELLS cells a side) of the body's map with tissue, for the mask (vr-tissue-mask.js); listed 1.5 ms a frame. b.farCells: the finished map of a baked cut, needed until its list is made
-  const blocksTick=(own,data,dims,flags,show)=>{const j=own.blockJob||(own.blockJob=createBlockList({data,dims,size:BLOCK_CELLS,flags,chan:Array.from(P.cls.chan),show})); // show: the slots in those bytes (a hidden segment has no blocks)
-   if(!own.blockAll){if(j.tick(1.5)){const map=blockMap(dims.map(v=>v/BLOCK_CELLS),vrHalfExt);own.blockAll={cells:j.cells,count:j.count,map,job:createDrawnJob(j.cells,map)}}return}
+  const blocksTick=(own,data,dims,flags,show)=>{const j=own.blockJob||(own.blockJob=createBlockList({data,dims,size:BLOCK_CELLS,flags,chan:Array.from(P.cls.chan),show})); // show: the slots in those bytes (a hidden segment has no blocks). The blocks' places: from the voxels
+   if(!own.blockAll){if(j.tick(1.5)){const map=blockMap(comboT.dims.map(v=>v/(2*BLOCK_CELLS)),vrHalfExt);own.blockAll={cells:j.cells,count:j.count,map,job:createDrawnJob(j.cells,map)}}return}
    if(own.blockAll.job.tick(1.5)){const{cells,count,map,job}=own.blockAll;own.blocks={cells,count,map,drawn:job.cells};own.blockJob=own.blockAll=null;own.farCells=null}}; // drawn: the boxes of the whole volume
-  farFree=()=>{farDrop();maskBody=null;if(material?.uniforms.farBody)material.uniforms.farBody.value=farDummy()};
+  farFree=()=>{farDrop();cutMapFree();maskBody=null;const u=material?.uniforms||unifs;if(u?.farBody){u.farBody.value=farDummy();u.cutMapOn.value=0}};
   const farTick=step=>{
    const u=material?.uniforms;if(!u?.farBody)return;
-   maskBody=null;const t=comboT,bk=partBakeTex(),b=bk?.b,ok=!!(t?.combo&&!t.rb?.busy&&t.comboMask>=0&&u.distInCls.value>0&&u.useCls.value>0&&(!four||t.cls4?.image?.data));let x=null;
+   maskBody=null;cutBody=null;const t=comboT,bk=partBakeTex(),b=bk?.b,ok=!!(t?.combo&&!t.rb?.busy&&t.comboMask>=0&&u.distInCls.value>0&&u.useCls.value>0&&(!four||t.cls4?.image?.data));let x=null;
    if(farOwn&&(!ok||farOwn.t!==t||farOwn.mask!==t.comboMask))farDrop();
    if(ok&&(farOwn||segCut.active)){
     if(!farOwn)farOwn={t,mask:t.comboMask,job:null,tex:null};
     if(!farOwn.job&&step)farOwn.job=createFarBuild({data:t.combo.image.data,cls4:four?t.cls4.image.data:null,dims:t.dims});
     const f=farOwn;
-    if(f.job&&!f.tex&&step&&f.job.tick(1.5))f.tex=makeFarTexture(f.job);
+    if(f.job&&!f.tex&&step&&f.job.tick(1.5)){const a=f.look||(f.look=createFarAligned({data:f.job.data,dims:f.job.dims,vox:t.dims}));if(a.tick(1.5)){f.tex=makeFarTexture(a);f.look=null}} // as the shader looks it up (grids of odd size)
     else if(f.tex&&!f.blocks&&step)blocksTick(f,f.job.data,f.job.dims,f.job.flags,f.mask);
-    if(f.tex&&u.clsTex.value===t.combo){x=f.tex;maskBody=f.blocks||null}
+    if(f.tex&&u.clsTex.value===t.combo){x=f.tex;maskBody=f.blocks||null;cutBody=f.blocks?cutCells(f,f.job,null,step):null}
     else if(f.tex&&b&&u.clsTex.value===bk.tex&&b.src===t.combo&&b.mask===f.mask&&b.keep?.rgba){
-     if(!b.farTex&&step){b.farJob=b.farJob||createFarOverlay({base:f.job.data,flags:f.job.flags,data:t.combo.image.data,cls4:four?t.cls4.image.data:null,dims:t.dims,box:b.box,rgba:b.keep.rgba,c4:b.keep.c4||null});if(b.farJob.tick(1.5)){b.farTex=makeFarTexture(b.farJob);b.farCells=b.farJob;b.farJob=null}}
+     if(!b.farTex&&step){b.farJob=b.farJob||createFarOverlay({base:f.job.data,flags:f.job.flags,own:f.job.own,data:t.combo.image.data,cls4:four?t.cls4.image.data:null,dims:t.dims,box:b.box,rgba:b.keep.rgba,c4:b.keep.c4||null});if(b.farJob.tick(1.5)){const j=b.farJob,a=b.farLook||(b.farLook=createFarAligned({data:j.data,dims:j.dims,vox:t.dims}));if(a.tick(1.5)){b.farTex=makeFarTexture(a);b.farCells=j;b.cutOf={own:j.own,flags:j.flags,dims:j.dims};b.farJob=b.farLook=null}}}
      else if(b.farTex&&!b.blocks&&step&&b.farCells)blocksTick(b,b.farCells.data,b.farCells.dims,b.farCells.flags,f.mask); // the classes left after the cut
-     x=b.farTex||null;maskBody=b.blocks||null;}
+     x=b.farTex||null;maskBody=b.blocks||null;cutBody=b.blocks&&b.cutOf?cutCells(b,b.cutOf,b,step):null;}
    }
-   u.farBody.value=x||farDummy();
+   u.farBody.value=x||farDummy();u.cutMapOn.value=0; // the map of what the sections leave: segCutTick, after this in the frame
   };
   // a change of the shown set no longer rebuilds and re-sends the whole texture inside one frame (0.2-0.4 s + 64 MB at
   // 256³): vr-combo-rebuild.js computes the new alpha off the frame (worker) and comboTick uploads it a few z slices per frame (uploadCombo).
@@ -7272,19 +7373,65 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    texBake:null,hold:null,plain:null,bakeSeq:0,baseBake:0}; // texBake = the bake of the body the texture in use was made for (null: the whole body); hold = a finished one whose bake is not bound yet; plain = the whole body's, kept while a baked body's is in use (a part put back: read again at once)
   // texBase / texLayout: what the bound field texture was built for: the shown set (the key without its slots) and the slot of each channel (layout[0] = the slot of segCutMask: the programs without field channels read channel r only);
   // texAll / texDgen: the slots whose voxels are its seeds (the other slots it was built for + layout[0]; channel j's seeds are texAll but layout[j]) and the data it was built from (scS.dgen)
-  const scUni=u=>{if(!u.farBody){u.farBody={value:farDummy()};u.farCut={value:farDummy()}}if(!u.segCutMask){u.segPlane={value:new Array(MAX_SECTION_PLANES).fill(0)};u.segKidsAll={value:0};u.segCutMask={value:0};u.segCutKids={value:0};u.segCutGone={value:new Array(8).fill(0)};u.segCutField={value:dummyEdit};u.segCutSkip={value:0};u.segCutSkipTex={value:skipDummy()};u.segCutHas={value:new THREE.Vector4()};u.segCutAll={value:new THREE.Vector4()};u.segCutMap={value:new THREE.Matrix4().set(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)}}};
+  const scUni=u=>{if(!u.farBody){u.farBody={value:farDummy()};u.farCut={value:farDummy()};u.cutMapOn={value:0}}if(!u.sliceMapOn){u.sliceMapOn={value:0};u.sliceMapTex={value:null};u.sliceMapL={value:1};for(const k of ['sliceMapU','sliceMapV'])u[k]={value:[0,1,2,3].map(()=>new THREE.Vector4())}}if(!u.segCutMask){u.segPlane={value:new Array(MAX_SECTION_PLANES).fill(0)};u.segKidsAll={value:0};u.segCutMask={value:0};u.segCutKids={value:0};u.segCutGone={value:new Array(8).fill(0)};u.segCutField={value:dummyEdit};u.segCutSkip={value:0};u.segCutSkipTex={value:skipDummy()};u.segCutHas={value:new THREE.Vector4()};u.segCutAll={value:new THREE.Vector4()};u.segCutMap={value:new THREE.Matrix4().set(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)}}};
   const scFixedPlanes=[null,{value:new Int32Array(1)},{value:new Int32Array(2)},{value:new Int32Array(3)},{value:new Int32Array(4)}],scWarm=gpu?.segCutWarm?.cache===renderer.properties?gpu.segCutWarm.keys:new Set(),scPar=parallelCompile(renderer);
-  const scEnsure=(vk,compile=true,limit=0,multi=false,hides=false)=>{ // hides: the hidden-capable copy, whatever is hidden now
+  // the pictures of the CT image on the dedicated sections (vr-slice-map.js): a strip a frame once they stand still
+  let slMap=null,slTex=null,slMat=null,slKey='',slMesh=null,slBad=false,slReady=false,slNew=false,slIdle=0,slMax=0,slSig=null;const slCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1),slScene=new THREE.Scene(),slF=[];
+  const sliceMapFree=()=>{slMap?.drop();slTex?.dispose();slTex=null;slMat?.dispose();slMat=null;slKey='';slReady=false;slIdle=0;if(unifs?.sliceMapOn){unifs.sliceMapOn.value=0;unifs.sliceMapTex.value=null}};
+  // a frame that cannot use them (no section with a target either): after about five seconds the memory goes back (2048 x 2048, two sections: 32 MiB)
+  const sliceMapRest=()=>{if(!slMap)return;slMap.frame(null);if(unifs?.sliceMapOn)unifs.sliceMapOn.value=0;if(slTex&&++slIdle>360){slTex.dispose();slTex=null;slIdle=0;if(unifs?.sliceMapTex)unifs.sliceMapTex.value=null}};
+  // the program that draws the pictures: the page has linked it (scWarm), or the browser links it off the main thread; never inside a frame. -> true once it can draw
+  const sliceMakeReady=(u,vk)=>{const key=sliceMakeKey(setKey,vk);if(slKey===key)return slReady;if(!scPar&&!scWarm.has(key))return false;slMat?.dispose();slReady=false;slKey=key;const m=slMat=sliceMakeMaterial(setKey,true,vk,u);if(!m)return false;if(scWarm.has(key))return slReady=true;
+   compileVariantPrograms(renderer,[m],[m],[],()=>!!running).then(()=>{if(running&&slMat===m)slReady=true},e=>{if(slMat===m)slBad=true;console.warn('[VR] slice picture program:',e)});return false};
+  const slUse={limit:0,multi:false}; // the program the pictures are drawn with (segCutSet)
+  const sliceMapTick=(u,sp,limit,multi,shared,kids)=>{
+   if(!u.sliceMapOn)return;u.sliceMapOn.value=0;
+   const n=u.planeCount.value|0,vk=variantKey();let use=!slBad&&limit>0&&limit<=4&&!shared&&n>0&&n<=limit&&u.sliceOpacity.value>0&&!u.sliceSegOnly.value&&!u.hideVMode.value&&!u.diag.value&&(vk==='combined'||vk==='combined4')&&!!full&&u.sliceVol.value===full.v&&!!hideFreeOf(msets.get(setKey),u,vk,true);
+   for(let i=0;use&&i<n;i++)if(!(sp[i]>=1&&sp[i]<=4))use=false; // an ordinary section or one of a child segment: as before
+   if(use&&!scEnsure(vk,scPar,limit,multi,false,true).compiled.has(vk))use=false; // (a device that links on the main thread has it from the page: scWarm)
+   for(let i=0;use&&i<n;i++)for(let j=0;j<i;j++){const a=u.cutPlanes.value[i],b=u.cutPlanes.value[j];if(a.x*b.x+a.y*b.y+a.z*b.z<-0.999999&&Math.abs(a.w+b.w)<1e-5)use=false} // two back to back on one plane: which of them a point lies on does not tell the side
+   if(use&&!sliceMakeReady(u,vk))use=false;
+   const map=slMap||(use?slMap=createSliceMap():null);if(!map)return;
+   if(!use){sliceMapRest();return}
+   slIdle=0;
+   const g=slSig||(slSig=new Float64Array(96));let i=0;const v4=v=>{g[i++]=v.x;g[i++]=v.y;g[i++]=v.z;g[i++]=v.w};
+   g[i++]=n;g[i++]=kids;for(let k=0;k<4;k++)if(k<n){v4(u.cutPlanes.value[k]);g[i++]=sp[k]}else for(let q=0;q<5;q++)g[i++]=0;
+   for(let k=0;k<4;k++){v4(u.segC.value[k]);const a=u.segA.value[k],r=u.ctShadeRange.value[k];g[i++]=a.w;g[i++]=r.x;g[i++]=r.y}
+   v4(u.clsChan.value);const he=u.halfExt.value,c=u.calib.value;g[i++]=he.x;g[i++]=he.y;g[i++]=he.z;g[i++]=c.x;g[i++]=c.y;g[i++]=c.z;
+   g[i++]=u.sliceTint.value;g[i++]=u.sliceWindow.value.x;g[i++]=u.sliceWindow.value.y;g[i++]=u.sliceAir.value;g[i++]=u.ctShade.value;g[i++]=u.ctShadeBright.value;g[i++]=u.ctShadeContrast.value;
+   for(let k=0;k<8;k++)g[i++]=u.segCutGone.value[k];
+   const T=[u.clsTex.value,u.cls4Tex.value,u.childTex.value,u.childLut.value,u.regionTex.value,u.regionLut.value,u.sliceVol.value];for(const x of T)g[i++]=x?.version||0;while(i<96)g[i++]=0;
+   if(map.frame(g,[...T,partBakeTex()?.b||null])&&slTex){u.sliceMapTex.value=slTex.texture;u.sliceMapOn.value=1;slUse.limit=limit;slUse.multi=multi;return}
+   try{
+    if(map.wants){
+     const H=[he.x,he.y,he.z],D=full.dims;slF.length=0;for(let k=0;k<n;k++){const q=u.cutPlanes.value[k];slF.push(sliceFrame([q.x,q.y,q.z],q.w,H,D))}
+     const need=sliceSize(slF,slMax||(slMax=Math.min(SLICE_MAP_MAX,renderer.getContext().getParameter(renderer.getContext().MAX_3D_TEXTURE_SIZE)))),size=slTex&&slTex.depth===n&&slTex.width>=need&&slTex.width-need<=512?slTex.width:need; // (a section turned a little keeps the texture)
+     if(!slTex||slTex.width!==size||slTex.depth!==n){slTex?.dispose();slNew=true;slTex=new THREE.WebGL3DRenderTarget(size,size,n,{depthBuffer:false,format:THREE.RGBAFormat,type:THREE.UnsignedByteType,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,generateMipmaps:false})}
+     for(let k=0;k<n;k++){const r=slF[k]=slF[k]?sliceRect(slF[k],size):null;u.sliceMapU.value[k].set(...(r?r.ru:[0,0,0,-1]));u.sliceMapV.value[k].set(...(r?r.rv:[0,0,0,-1]))} // (a section outside the box is never crossed)
+     u.sliceMapL.value=1/n;map.plan(n,size);partLogEv('sliceMap','start '+size+' x '+n);
+    }
+    const j=map.next();if(!j)return;const r=slF[j.k];if(!r)return;
+    if(!slMesh){slMesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),slMat);slMesh.frustumCulled=false;slScene.add(slMesh)}
+    slMesh.material=slMat;const m=slMat.uniforms;for(let k=0;k<4;k++)m.segPlane.value[k]=k<n?sp[k]:16; // (16: cuts nothing. The program has four sections; 0 would be an ordinary one, on whatever plane an entry taken away left there)
+    m.sliceMakeO.value.set(...r.o);m.sliceMakeA.value.set(...r.a);m.sliceMakeB.value.set(...r.b);m.sliceMakeK.value=j.k;
+    const pT=renderer.getRenderTarget(),pF=renderer.getActiveCubeFace(),pM=renderer.getActiveMipmapLevel(),pX=renderer.xr.enabled,pA=renderer.autoClear;
+    try{renderer.xr.enabled=false;renderer.autoClear=false;slTex.viewport.set(0,0,slTex.width,slTex.height);slTex.scissor.set(0,j.y,slTex.width,j.h);slTex.scissorTest=true;renderer.setRenderTarget(slTex,j.k);renderer.render(slScene,slCam);
+     if(slNew){slNew=false;const gl=renderer.getContext(),pr=renderer.properties.get(slMat).currentProgram?.program;if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE||!pr||!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error('cannot be drawn')}} // once a texture: else the CT image would be missing without a word
+    finally{renderer.autoClear=pA;renderer.xr.enabled=pX;renderer.setRenderTarget(pT,pF,pM)}
+    if(map.ready)partLogEv('sliceMap','ready');
+   }catch(e){slBad=true;sliceMapFree();console.error('[VR] slice pictures:',e)}
+  };
+  const scEnsure=(vk,compile=true,limit=0,multi=false,hides=false,map=false)=>{ // hides: the hidden-capable copy, whatever is hidden now
    const st=msets.get(setKey),nh=!hides&&!!hideFreeOf(st,material.uniforms,vk,true),shared=limit>1&&segCut.shared;multi=multi&&limit>1&&!shared;
    // the entry of (set, nh, limit, shared, multi) without making its key string every frame (scS.eIdx: per set in use, by a small index)
    if(scS.eSet!==setKey){scS.eSet=setKey;scS.eIdx.length=0}
-   const ix=(((limit*2+(shared?1:0))*2+(multi?1:0))*2+(nh?1:0));let e=scS.eIdx[ix];
+   const ix=((((limit*2+(shared?1:0))*2+(multi?1:0))*2+(nh?1:0))*2+(map?1:0));let e=scS.eIdx[ix];
    if(!e){
-    const k=segCutProgramKey(setKey,nh,limit,shared,multi);e=scS.sets.get(k);
+    const k=segCutProgramKey(setKey,nh,limit,shared,multi,map);e=scS.sets.get(k);
     if(!e){
      scUni(unifs);
      // Three.js trims the vector array to the GLSL declaration, but uploads integer arrays as supplied.
-     e={...segCutMaterials(setKey,nh,limit,unifs,scFixedPlanes[limit],shared,multi),limit,multi,shared,key:k,id:++scS.eSeq,compiled:new Set(),busy:'',failed:false};scS.sets.set(k,e);
+     e={...segCutMaterials(setKey,nh,limit,unifs,scFixedPlanes[limit],shared,multi,map),limit,multi,shared,key:k,id:++scS.eSeq,compiled:new Set(),busy:'',failed:false};scS.sets.set(k,e);
     }
     scS.eIdx[ix]=e;
    }
@@ -7319,13 +7466,13 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    return scEnsure(vk,compile);
   };
   // any: the screenshot may link its full-quality variant when it is first drawn.
-  segCutSet=(vk,any=false)=>{if(!segCut.active||!material)return null;const e=scSelect(vk,!any);return any||e.compiled.has(vk)?e:null};
+  segCutSet=(vk,any=false)=>{if(!segCut.active||!material)return null;if(!any&&unifs?.sliceMapOn?.value>0.5){const m=scEnsure(vk,false,slUse.limit,slUse.multi,false,true);if(m.compiled.has(vk))return m}const e=scSelect(vk,!any);return any||e.compiled.has(vk)?e:null};
   const disposeSegCutSkip=()=>{scS.skip?.texture?.dispose();scS.skip=null};
   // the field's builder (made once for the data: a change of the main slot keeps it and only asks again, the inputs it lacks are sent then)
   const segCutMgrReset=()=>{scS.mgr?.dispose();scS.mgr=null;scS.want='';scS.wantBase='';scS.wantSeq++};
   // everything (the data changed, or the session ends)
   // the bake of the body whose field is wanted now: the one being made as soon as its bytes are here (its field is then ready when it is bound), else the bound one; null = the whole body
-  const scNone=[],scGoneOf=b=>{if(!b)return scNone;if(!b.scGone){b.scGone=[];for(const q of parts)if(b.uids.has(q.uid)&&q.target.kind==='child'&&childList[q.target.index]?.key===q.target.key)b.scGone.push(q.target.index+1);b.scId=++scS.bakeSeq}return b.scGone};
+  const scNone=[],scGoneOf=b=>{if(!b)return scNone;if(!b.scGone){b.scGone=[];for(const q of parts)if(b.uids.has(q.uid)&&q.target.kind==='child'&&childList[q.target.index]?.key===q.target.key)b.scGone.push(q.target.index+1);b.scId=++scS.bakeSeq}return b.scGone};scGoneList=scGoneOf;
   const scBakeChans=b=>[0,1,2,3].filter(s=>((b.slots>>s)&1)&&P.cls.chan[s]>=0).map(s=>P.cls.chan[s]).filter(c=>c!==3||b.keep.c4); // the stored channels whose bytes the bake changed (asked once a request)
   const scBound=()=>{const r=partBakes();return r?.bakeBound?r.boundB:null}; // partBakes: the parts' state (partRes, made with the parts)
   const scWanted=()=>{const r=partBakes();if(!parts.length||!r)return null;const n=r.bake?.keep&&r.bake.bodyGen===r.bodyGen?r.bake:null,b=n||scBound();return b?.keep?.rgba?b:null};
@@ -7343,7 +7490,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
   };
   // the body's cut waits for its field (bodyBakeFrame) while sections are drawn with one: else the first seconds after a cut-out were drawn with the field of the whole body
   segCutHoldsBake=b=>!!(segCut.active&&scS.tex&&scS.mgr&&scS.mgr.bakeOk&&scS.mgr.state!=='error'&&b.keep?.rgba&&scS.hold?.bake!==b&&scS.texBake!==b);
-  segCutDispose=()=>{scPlainFree();scS.hold=null;scS.texBake=null;segCutMgrReset();scS.data=null;if(scS.upKey)uploadQueue.drop(x=>x===scS.upKey);scS.upTex?.dispose();scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.texBase='';scS.texLayout=[];scS.texAll=0;scS.texCut=false;scS.texDgen=-1;scS.texSeq++;scS.upKey='';disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};
+  segCutDispose=()=>{sliceMapFree();scPlainFree();scS.hold=null;scS.texBake=null;segCutMgrReset();scS.data=null;if(scS.upKey)uploadQueue.drop(x=>x===scS.upKey);scS.upTex?.dispose();scS.tex?.dispose();scS.upTex=null;scS.tex=null;scS.texKey='';scS.texBase='';scS.texLayout=[];scS.texAll=0;scS.texCut=false;scS.texDgen=-1;scS.texSeq++;scS.upKey='';disposeSegCutSkip();if(unifs?.segCutField){unifs.segCutField.value=dummyEdit;unifs.segCutSkip.value=0;unifs.segCutSkipTex.value=skipDummy()}};
   const scSlotOf=tg=>tg.kind==='preset'?scS.slotKeys.indexOf(tg.key):-1;
   // the status line of the 断面 tab (why: 0 drawn, 1 a part is out, 2 no distance field, 3 grid mismatch, 4 the programs failed, 5 the programs are being prepared; phase: 0 the field of this shown set, 1 an older field
   // that still covers it, 2 being prepared (prep: 0 built, 1 uploaded, 2 inputs being sent, fed %), 3 its build failed, -1 no field (no parent preset with a plane): 2 and 3 draw without it)
@@ -7362,7 +7509,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    const prevStatus=segCut.status;let drawLimit=0,drawMulti=false,drawShared=false,targetMask=0,visibleCuts=false,chanN=0,why=0,phase=-1,prep=0,fed=0,safeHas=0,bind=false,progId=0,multiCap=false;
    // the sections with a target this frame: their index = their uniform entry (the frame loop writes one per section, in order); a section whose clip is off cuts nothing (no planeCut bit), one held by the partner is parked in the body's uniforms (no bit)
    const ded=scS.ded;ded.length=0;for(let i=0,n=Math.min(u.planeCount.value|0,planes.length);i<n;i++)if(planes[i].target&&((u.planeCut.value>>i)&1))ded.push(i);
-   if(!ded.length){segCut.limit=0;segCut.multi=false;if(u.segCutMask){u.segCutMask.value=0;u.segPlane.value.fill(0);u.segKidsAll.value=0;u.segCutSkip.value=0;u.segCutSkipTex.value=skipDummy()}segCut.active=false;segCut.status=''}
+   if(!ded.length){segCut.limit=0;segCut.multi=false;if(u.segCutMask){u.segCutMask.value=0;u.segPlane.value.fill(0);u.segKidsAll.value=0;u.segCutSkip.value=0;u.segCutSkipTex.value=skipDummy()}segCut.active=false;segCut.status='';sliceMapRest()}
    else{
     scUni(u);
     const t=comboT,kids=P?.child?.rg||null;
@@ -7377,8 +7524,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
     // segments: they only bound the plane arrays / loops (the child handling, segCutAt / segKidCut / childLook, is the same code: tests/unit/vr-segcut-kids-limit.test.js compares the texts).: an ordinary
     // section among them too (segPlane 0; it was the general program, measured on Quest 3 at 60 - 120 ms a frame with the mouse head): the cap pre-test and the end of the ray past every cut slot leave it out.
     segCut.limit=count<=4&&ded.length>0?count:0;
-    // The shared-interval program ignores a slot's children (segCutAt): never with child segments.
-    segCut.shared=segCut.limit>1&&slot>=0&&!setKey.includes('C')&&sharedSectionInterval(planes,ded,count,slotKeys[slot]);
+    segCut.shared=false; // several planes on one preset are drawn by VRL_RUN_MARCH as every other set of dedicated planes. The program of one kept interval (VRL_SHARED_INTERVAL) looked at one crossing a step (a wrong colour or a hole where two lie within a step) and took 14-20 ms a frame against 7.4-7.9 (Quest 3, mouse abdomen, 30 cm, two to four planes on soft tissue)
     // Planes on several shown presets in a fixed-size program (no shared interval): each of those slots gets a field of its own, as channels of the one texture (segCutMultiBytes; with a child index each with its own P)
     // With a child index on a large grid (segCutMultiFits: the worker's memory) only the main slot gets a field (the one-field program, as before the per-slot field): the diagnostic log says multiCap=1
     const multiFit=!t||segCutMultiFits(!!kids,t.dims[0]*t.dims[1]*t.dims[2]),fields=scS.fields;fields.length=0;if(segCut.limit>1&&!segCut.shared&&multiFit){for(let k=0;k<fieldSlots.length&&k<4;k++)fields.push(fieldSlots[k])}else if(slot>=0)fields.push(slot);
@@ -7477,7 +7623,10 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
      if(bind&&skip?.texture&&skip.field===scS.tex&&u.clsTex.value===t.combo&&(settings.skipDiag|0)!==0&&(vis&~(skip.mask|(1<<slot)))===0){
       u.segCutSkip.value=1;u.segCutSkipTex.value=skip.texture;
      }
-    }
+     // the programs of VRL_RUN_MARCH (not four planes on several presets: a field per slot). Not while the march jumps through what is hidden (hideVMode): that map counts it as tissue
+     if(!(drawMulti&&drawLimit===4)&&!drawShared&&!u.hideVMode.value)cutMapTick(u,sp,vis,kidsM);
+     sliceMapTick(u,sp,drawLimit,drawMulti,drawShared,kidsM);
+    }else sliceMapRest();
     // the status line: made again only when what it says changes
     const ms=scS.lastMs>=0?Math.round(scS.lastMs/100):-1,ss=((((((ms+1)*6+why)*16+ded.length)*5+(phase+1))*3+prep)*11+fed/10)*2+(segCut.active?1:0);
     if(ss!==scS.statusSig||segCut.status===''){scS.statusSig=ss;segCut.status=scStatusText(why,ded.length,phase,prep,fed)}
