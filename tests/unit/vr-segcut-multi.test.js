@@ -141,10 +141,10 @@ const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf
 const count = (text, part) => text.split(part).length - 1;
 describe('vr-view.js: the per-slot field program and the ray end of the fixed-size programs', () => {
   it('the program key and the define: only limit > 1 without a shared interval gets the M program', () => {
-    expect(src).toContain("const segCutProgramKey=(set,nh,limit,shared,multi=false)=>set+(nh?'N':'')+(limit||'')+(shared?'S':'')+(multi?'M':'');");
+    expect(src).toContain("const segCutProgramKey=(set,nh,limit,shared,multi=false,map=false)=>set+(nh?'N':'')+(limit||'')+(shared?'S':'')+(multi?'M':'')+(map?'P':'');");
     expect(src).toContain("...(multi?{VRL_SEGCUT_MULTI:''}:{})");
     expect(src).toContain('multi=multi&&limit>1&&!shared;');
-    expect(src).toContain("for(const [shared,multi] of limit>1?(own.includes('C')?[[false,false],[false,true]]:[[true,false],[false,false],[false,true]]):[[false,false]])");
+    expect(src).toContain("for(const [shared,multi,map] of [[false,false],...(limit>1?[[false,true]]:[]),...(nh&&!hides&&limit?[[false,false,true],...(limit>1?[[false,true,true]]:[])]:[])])"); // and the copies that read the pictures of the CT image, for the hide-free programs only
   });
   it('the shader reads the field per slot only with VRL_FIELD_SLOTS (fixed size, not shared; with or without children); every other program keeps its lines', () => {
     expect(src).toContain('#if defined(VRL_SEGCUT_MULTI)&&defined(VRL_SEGCUT_LIMIT)&&!defined(VRL_SHARED_INTERVAL)\n');

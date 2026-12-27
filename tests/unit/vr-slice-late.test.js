@@ -10,6 +10,7 @@ const tpl = shaderTemplate(src);
 const program = (extra = [], limit = 2) => preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', ...(limit ? ['VRL_SEGCUT_LIMIT ' + limit, 'SECTION_PLANES ' + limit] : []), 'VRL_NOHIDE', ...extra]));
 const mainOf = t => t.slice(t.indexOf('void main(){'));
 const RECORD = 'if(lateN<SECTION_PLANES){lateT[lateN]=sliceAt;lateAcc[lateN]=acc;lateN++;}';
+const COUNT = '{float tl=capHit>=0||hitIdx>=0?t:1e30;for(int i=0;i<SECTION_PLANES;i++){if(!HAS_SLICE||SLICE_HEAD>tl)break;nextSlice++;}}', TAKE = 'while(HAS_SLICE&&SLICE_HEAD<=(capT>=0.0?min(t,capT):t)&&!SLICE_BEHIND(SLICE_HEAD)){';
 const IN_LOOP = 'VRL_MP vec4 sc=segSliceColor(sliceAt,o,dir,0.01*step,crossT);';
 
 describe('the slices of the dedicated-section programs are composited after the march', () => {
@@ -18,16 +19,19 @@ describe('the slices of the dedicated-section programs are composited after the 
       const m = mainOf(program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...(multi ? ['VRL_SEGCUT_MULTI'] : []), ...(part ? ['VRL_PART'] : [])], limit));
       const runs = !part && !(multi && limit === 4); // the march by runs (VRL_RUN_MARCH), not with a field per slot (four planes on several presets)
       expect(m.includes('for(int run=0;run<32;run++){')).toBe(runs);
-      // the body's programs (VRL_HIT_LATE) only step over the slices (sliceT[0 .. nextSlice)); a detached part's record the accumulation too
-      const record = part ? RECORD : runs ? '{float tl=capHit>=0?min(t,capT)+step:hitIdx>=0?t+step:1e30;for(int i=0;i<SECTION_PLANES;i++){if(!HAS_SLICE||SLICE_HEAD>tl)break;nextSlice++;}}' : 'while(HAS_SLICE&&SLICE_HEAD<=t+step)nextSlice++;';
+      // the body's programs (VRL_HIT_LATE) count the slices after the march, up to the cut face or the hit it ended at; a detached part's record the accumulation in it
+      const record = part ? RECORD : COUNT;
       expect(m).toContain(record); if (!part) expect(m).not.toContain(RECORD);
       const comp = m.indexOf('if(lateN>0){'), hit = m.indexOf('int idx=hitIdx;float lo=hitLo;');
       expect(comp).toBeGreaterThan(m.indexOf(record));
       expect(hit).toBeGreaterThan(comp);
       expect(m.slice(0, comp)).not.toMatch(/segSliceColor\(|lateSlice\(|segSliceShown\(/); // no slice test / colour in the march ...
       // ... and the slices past the end of the march are composited as before, after the hit (the true accumulation)
-      // (the march by runs steps over every slice of a ray that hits nothing, and what lies behind an opaque hit is not seen: nothing is left)
-      expect(m.slice(hit).includes('while(HAS_SLICE&&acc.a<=ACC_STOP){')).toBe(!runs);
+      // (VRL_HIT_LATE counts every slice of a ray that hits nothing, and what lies behind an opaque hit is not seen: nothing is left)
+      expect(m.slice(hit).includes('while(HAS_SLICE&&acc.a<=ACC_STOP){')).toBe(part);
+      if (!part) { // a ray without a hit gets previousT = 1e30 beside the count, before the composite reads it. No second variable for it: that one took a third of the frame on Quest 3 (72 -> 54 fps)
+        const at = m.indexOf('if(hitIdx<0)previousT=1e30;'), uses = [...m.matchAll(/LATE_COLOR\(|sc=lateSlice\(/g)].map(x => x.index); expect(at).toBeGreaterThan(m.indexOf(COUNT)); expect(m.split('previousT=1e30').length).toBe(2); expect(m).not.toMatch(/float \w+=hitIdx>=0\?previousT/); expect(uses.length).toBeGreaterThan(0); for (const u of uses) expect(u).toBeGreaterThan(at);
+      }
     }
   });
   it('VRL_HIT_LATE: the march only finds where the ray ends; the cut face, the depth, the look of the child and the search bracket come after it, the cut face before the slices, the hit after them', () => {
@@ -104,14 +108,14 @@ describe('the slices of the dedicated-section programs are composited after the 
   });
   it('ビルド 916：光線を進めた後の判定は、光線ごとの表（交点・残す区間）を読まない。uniform から計算し直す', () => {
     for (const extra of [[], ['VRL_REGIONS'], ['VRL_CLS4'], ['VRL_SEGCUT_MULTI']]) for (const limit of [1, 2, 4]) {
-      const t = program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...extra], limit), m = mainOf(t), fn = t.slice(t.indexOf('bool lateShown('), t.indexOf('return c1!=c2;', t.indexOf('bool lateShown('))), after = m.slice(m.indexOf('if(capHit>=0){'));
+      const t = program(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...extra], limit), m = mainOf(t), fn = t.slice(t.indexOf('bool lateShown('), t.indexOf('return whole||c1!=c2;', t.indexOf('bool lateShown('))), after = m.slice(m.indexOf('if(capHit>=0){'));
       // 下のテストが JS に書き写している式は、ここの文と同じもの（どれかを変えたら、下も変える）
-      for (const line of ['if(segPlane[i]==0&&abs(dot(cutPlanes[i].xyz,p)-cutPlanes[i].w)<=1e-6*(1.0+ts))return true;', 'if(ci<0)return false;', 'float t1=ts-dl,t2=ts+dl,a0=-1e30,b0=1e30,ka=-1e30,kb=1e30;bool m=false,kp=false;', 'int g=segPlane[i];if(g!=ci+1&&g<16)continue;',
+      for (const line of ['if(segPlane[i]==0&&abs(dot(cutPlanes[i].xyz,p)-cutPlanes[i].w)<=1e-6*(1.0+ts))whole=true;', 'if(ci<0)return whole;', 'float t1=ts-dl,t2=ts+dl,a0=-1e30,b0=1e30,ka=-1e30,kb=1e30;bool m=false,kp=false;', 'int g=segPlane[i];if(g!=ci+1&&g<16)continue;',
         'if(abs(slope)>1e-8){if(slope>0.0)a=-side/slope;else b=-side/slope;}else if(side<0.0)a=1e30;', 'if(g<16){m=true;a0=max(a0,a);b0=min(b0,b);}else{kp=true;ka=max(ka,a);kb=min(kb,b);}', 'bool c1=m&&(t1<a0||t1>b0),c2=m&&(t2<a0||t2>b0);', 'bool kids=((segCutKids>>ci)&1)==1,k1=kp&&(t1<ka||t1>kb),k2=kp&&(t2<ka||t2>kb);']) expect(fn).toContain(line);
       expect(fn).toContain('if((c1&&kids)||k1||(c2&&kids)||k2){int j=segKidAt(tc);'); expect(fn).toContain('if(j>=1){if(c1&&kids)c1=false;if(!c1&&k1)c1=segKidCut(j,o+dir*t1);if(c2&&kids)c2=false;if(!c2&&k2)c2=segKidCut(j,o+dir*t2);}}');
       expect(fn.length).toBeGreaterThan(900);
-      if (t.includes('#define LATE_COLOR(ts) lateSlice(')) expect(t.replace(/\n\s*/g, '')).toContain('vec3 p=o+dir*ts;vec3 tc=texCoord(p);int ci=segmentIndexAt(tc);if(!lateShown(p,tc,ci,ts,o,dir,dl))return vec4(0.0);'); expect(fn).not.toMatch(/\bsg[A-Z]\w*|crossT|\bct\[/);
-      const comp = after.slice(after.indexOf('if(lateN>0){'), after.indexOf('int idx=hitIdx;float lo=hitLo;')); expect(comp).toContain(extra[0] === 'VRL_REGIONS' ? 'sc=LATE_COLOR(lateT[i]);' : 'sc=lateSlice(lateT[i],o,dir,0.01*step);'); expect(t).toContain(extra[0] === 'VRL_REGIONS' ? '#define LATE_COLOR(ts) (lateShown(o+dir*(ts),texCoord(o+dir*(ts)),segmentIndexAt(texCoord(o+dir*(ts))),ts,o,dir,0.01*step)?sliceColor(' : '#define LATE_COLOR(ts) lateSlice(ts,o,dir,0.01*step)');
+      if (t.includes('#define LATE_COLOR(ts) lateSlice(')) expect(t.replace(/\n\s*/g, '')).toContain('vec3 p=o+dir*ts;vec3 tc=texCoord(p);int ci=segmentIndexAt(tc);if(!lateShown(p,tc,ci,ts,tb,o,dir,dl))return vec4(0.0);'); expect(fn.trimEnd().endsWith('if(!c1&&ts-dl>tb&&shownHere(tc,ci))return false;')).toBe(true); expect(fn).not.toMatch(/\bsg[A-Z]\w*|crossT|\bct\[/);
+      const comp = after.slice(after.indexOf('if(lateN>0){'), after.indexOf('int idx=hitIdx;float lo=hitLo;')); expect(comp).toContain(extra[0] === 'VRL_REGIONS' ? 'sc=LATE_COLOR(lateT[i]);' : 'sc=lateSlice(lateT[i],previousT,o,dir,0.01*step);'); expect(t).toContain(extra[0] === 'VRL_REGIONS' ? '#define LATE_COLOR(ts) (lateShown(o+dir*(ts),texCoord(o+dir*(ts)),segmentIndexAt(texCoord(o+dir*(ts))),ts,previousT,o,dir,0.01*step)?sliceColor(' : '#define LATE_COLOR(ts) lateSlice(ts,previousT,o,dir,0.01*step)');
       expect(after).not.toMatch(/\bsg[SEMK]\w*|crossT|segSliceColor\(/);
     }
   });
@@ -149,11 +153,54 @@ describe('the slices of the dedicated-section programs are composited after the 
       expect(now).toBe(old);
     }
   });
-  it('every other program composites its slices in the march, as before (not opaque, the general loop, no events, the shared interval, no dedicated planes, the general section program)', () => {
+  it('ビルド 917：切り口や表面より奥の CT 画像は重ねない。切り口そのものの CT 画像は残る（光線の上の計算を JS で書いたもの）', () => {
+    // シェーダーの決まり：光線が止まった所（t）までの CT 画像を数え、止まる前の点（prev）より先で、すぐ手前に見えている組織があるものは除く
+    for (const part of [[], ['VRL_PART']]) for (const v of [['VRL_NO_GENERAL', 'VRL_OPAQUE'], ['VRL_NO_GENERAL'], ['VRL_OPAQUE']]) for (const seg of [[], ['VRL_SEGCUT']]) {
+      const t = preprocess(tpl, new Set(['VRL_CHILDREN', ...part, ...v, ...seg])), m = mainOf(t); // 進みながら重ねるプログラム（部位、枚数の決まっていないもの、不透明でないもの）
+      if (!part.length && !seg.length && v.length === 2) { expect(m).toContain(COUNT); expect(m).not.toContain(TAKE); continue; } // 通常の断面の不透明なプログラムは、進んだ後に数える（次のテスト）
+      expect(m.split(TAKE).length - 1).toBe(v.includes('VRL_NO_GENERAL') ? 1 : 2); expect(t).not.toMatch(/SLICE_HEAD<=t\+step/);
+      expect(t).toContain('#define SLICE_BEHIND(ts) ((ts)-0.01*step>previousT&&sliceBehind((ts)-0.01*step,lastIndex,o,dir))');
+    }
+    let seed = 3; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648); let kept = 0, dropped = 0, face = 0;
+    for (let n = 0; n < 40000; n++) {
+      const step = 0.02, dl = 0.01 * step, a = 0.1 + rnd() * 0.6, b = a + 0.05 + rnd() * 0.3; // 組織は [a, b)
+      const planes = Array.from({ length: 1 + Math.floor(rnd() * 4) }, () => ({ at: rnd() < 0.5 ? a + (rnd() - 0.5) * 3 * step : rnd(), enter: rnd() < 0.5 })), s = Math.max(-1, ...planes.filter(p => p.enter).map(p => p.at)), e = Math.min(2, ...planes.filter(p => !p.enter).map(p => p.at));
+      const shown = x => x >= a && x < b && x >= s && x <= e, first = Math.max(a, s), ends = Math.min(b, e); if (ends - first < step) continue; // 1 歩より薄い組織は、光線の点が見つけないことがある（前と同じ）
+      let prev = 0, t = rnd() * step; const cap = s > a && s < b ? s : -1; while (t < 1.2 && !shown(t)) { prev = t; t += step; } if (t >= 1.2) continue;
+      for (const capOn of [true, false]) { // 切り口の色あり：切り口で止まる。なし：最初の組織の点で止まる
+        const hit = !(capOn && cap >= 0), end = hit ? t : cap;
+        for (const p of planes) {
+          const inTissue = p.at >= a && p.at < b, cut1 = !shown(p.at - dl), cut2 = !shown(p.at + dl); if (!inTissue || cut1 === cut2 || Math.abs(p.at - a) < 2 * dl || Math.abs(p.at - b) < 2 * dl) continue; // 組織の上の、片側だけが残る断面
+          const now = p.at <= end && !(hit && !cut1 && p.at - dl > prev), truth = p.at <= first; expect(now, JSON.stringify({ a, b, s, e, t, prev, at: p.at, capOn })).toBe(truth);
+          if (now) { kept++; if (p.at === s) face++; } else dropped++;
+        }
+      }
+    }
+    expect(kept).toBeGreaterThan(3000); expect(face).toBe(kept); expect(dropped).toBeGreaterThan(3000);
+  });
+  it('ビルド 917：通常の断面だけの不透明なプログラムも、CT 画像は光線が止まった後に重ねる。奥かどうかは、1 枚につき 1 回だけ調べる（毎歩のループには置かない）', () => {
+    for (const more of [[], ['VRL_CHILDREN'], ['VRL_REGIONS'], ['VRL_CHILDREN', 'VRL_REGIONS'], ['VRL_CLS4'], ['VRL_CLSBOX'], ['VRL_NOHIDE', 'VRL_CHILDREN']]) {
+      const t = preprocess(tpl, new Set(['VRL_NO_GENERAL', 'VRL_OPAQUE', ...more])), m = mainOf(t), end = m.indexOf(COUNT), comp = m.indexOf('if(lateN>0){');
+      expect(t).toContain('#define LATE_COLOR(ts) ((ts)-0.01*step>previousT&&shownAt((ts)-0.01*step,o,dir)?vec4(0.0):sliceColor(o+dir*(ts),dir,o))'); expect(t).toContain('bool shownAt(float t,vec3 o,vec3 dir){vec3 tc=texCoord(o+dir*t);int s=segmentIndexAt(tc);return s>=0&&shownHere(tc,s);}');
+      expect(end).toBeGreaterThan(0); expect(comp).toBeGreaterThan(end); expect(m.indexOf('if(hitIdx<0)previousT=1e30;')).toBeGreaterThan(end); expect(m.indexOf('LATE_COLOR(lateT[i])')).toBeGreaterThan(comp);
+      const stop = m.indexOf('if(sliceOpacity>ACC_STOP&&sliceSegOnly<0.5)for(int i=0;i<SECTION_PLANES;i++){if(i>=nSlice)break;if(sliceOpacity*smoothstep(sliceAir,sliceAir+10.0,sliceHU(o+dir*sliceT[i]))>ACC_STOP){endT=min(endT,sliceT[i]+step);nSlice=i+1;break;}}'); // 不透明な CT 画像の 1 歩先で止める：位置を並べた後、進む前
+      expect(stop).toBeGreaterThan(m.indexOf('sliceT[j+1]=k;')); expect(stop).toBeLessThan(m.indexOf('float previousT=t;'));
+      expect(m.slice(0, end)).not.toMatch(/sliceColor\(|LATE_COLOR\(|SLICE_BEHIND|shownAt\(/); expect(m).toContain('if(ci>=0){capHit=ci;t=capAt;break;}'); // 切り口で光線は終わる
+      expect(t.includes('#define LOOK_Z(i) lkZ')).toBe(more.includes('VRL_CHILDREN')); expect(t.includes('#define LOOK_Z(i) segA[i].z')).toBe(!more.includes('VRL_CHILDREN')); expect(preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_SEGCUT', 'VRL_SEGCUT_LIMIT 2', 'SECTION_PLANES 2', 'VRL_NO_GENERAL', 'VRL_OPAQUE']))).not.toContain('nSlice=i+1;break;'); expect(t).not.toContain('lateShown('); expect(t).not.toMatch(/\bsegPlane\b/); // 専用断面の表は読まない
+    }
+  });
+  it('ビルド 917：1 歩で切り口を 2 枚通り過ぎても、続けて調べる（切り口でないと分かったら、次の断面を先に見る。光線の終わりを過ぎていても同じ）', () => {
+    for (const d of [['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_SEGCUT_MULTI'], ['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_PART'], ['VRL_NO_GENERAL']]) for (const limit of [4, 0]) {
+      const m = mainOf(program(d, limit)), i = m.indexOf('if(capT<0.0&&sgNT>=0.0){if(capOn!=0&&sgNT<=endT){capT=sgNT;capPlane=sgNP;}sgNT=-1.0;}'), again = m.indexOf('continue;', m.indexOf('sgNT=pi>=0?ft:-1.0;')), end = m.indexOf('if(t>endT&&capT<0.0)break;'), take = m.indexOf(TAKE);
+      expect(i).toBeGreaterThan(0); expect(end).toBeGreaterThan(i); expect(m.indexOf('sgNT=pi>=0?ft:-1.0;')).toBeGreaterThan(end); expect(again).toBeGreaterThan(end); // 動きは vr-slice-march.test.js の計算で確かめる
+      const faceless = m.slice(m.indexOf('if(ci>=0){', m.indexOf('sgNT=pi>=0?ft:-1.0;')), m.indexOf('if(ci>=0){', m.indexOf('sgNT=pi>=0?ft:-1.0;')) + 900).replace(/\s+/g, ''); expect(faceless).toMatch(/(capHit=ci;t=capAt;break;\}|previousT=t;t\+=step;continue;\})continue;\}/); if (take >= 0) { expect(take).toBeGreaterThan(i); expect(again).toBeGreaterThan(take); }
+    }
+  });
+  it('every other program composites its slices in the march, as before (not opaque, the general loop, no events, the shared interval, the general section program;: no longer the opaque one without dedicated planes)', () => {
     expect(program(['VRL_NO_GENERAL'])).toContain(IN_LOOP); // segments not opaque: the hits in the loop read the accumulation ('later')
     expect(program(['VRL_OPAQUE'])).toContain(IN_LOOP); // the general loop
     for (const t of [program(['VRL_NO_GENERAL']), program(['VRL_OPAQUE']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_NO_EVENTS']), program(['VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_SHARED_INTERVAL']),
-      preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_NO_GENERAL', 'VRL_OPAQUE'])),
+      preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_NO_GENERAL'])), preprocess(tpl, new Set(['VRL_CHILDREN', 'VRL_NO_GENERAL', 'VRL_OPAQUE', 'VRL_PART'])),
       program(['VRL_NO_GENERAL', 'VRL_OPAQUE'], 0)]) { // the general section program (10 planes): its ten recorded slices measured 690 ms a frame on Quest 3
 
       expect(t).not.toContain('lateN');
