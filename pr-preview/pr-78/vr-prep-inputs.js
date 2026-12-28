@@ -60,7 +60,7 @@ export function volumeMeta(inp, maxDim) {
 export function editDescsOf(inp) {
   const v = inp.volume; if (!v) return null;
   const descs = inp.editDescs, out = [];
-  const kidRuns = new Map(); for (const c of shownChildren(inp)) { const d = v.slices, cur = kidRuns.get(c.parentKey); kidRuns.set(c.parentKey, cur ? unionRunArrays(cur, c.runs, d) : c.runs); }
+  const kidRuns = new Map(); for (const c of shownChildren(inp)) { if (inp.order.indexOf(c.parentKey) < 0 || !descs[c.parentKey]?.runs) continue; const d = v.slices, cur = kidRuns.get(c.parentKey); kidRuns.set(c.parentKey, cur ? unionRunArrays(cur, c.runs, d) : c.runs); }
   inp.order.forEach((key, si) => { const desc = descs[key]; if (!desc?.runs) return; const kr = kidRuns.get(key); let runs = desc.runs; if (kr) runs = desc.mode === 'keep' ? unionRunArrays(runs, kr, v.slices) : subtractRunArrays(runs, kr, v.slices); out.push({ si, mode: desc.mode, maskOnly: !!desc.maskOnly, runs }); });
   return { descs: out, sourceDims: [v.columns, v.rows, v.slices] };
 }
