@@ -255,6 +255,8 @@ describe('the かんたんメニュー pointer (menuAnnotation)', () => {
   it('nothing to light: no target, no widget, nothing hidden for show', () => {
     expect(menuAnnotation(ws(), null)).toBeNull(); expect(menuAnnotation(ws(), 'nope')).toBeNull(); expect(menuAnnotation([], 'slider')).toBeNull(); expect(menuAnnotation(null, 'seg-hide')).toBeNull();
     expect(menuAnnotation(ws().filter(x => x.id !== 'seg:fat:show'), 'seg-show')).toBeNull();
+    const rest = ws().map(x => x.id.startsWith('seg:fat:') ? { ...x, disabled: true } : x); // no GPU slot: its buttons rest, so it is never the one to press
+    expect(menuAnnotation(rest, 'seg-show')).toBeNull(); expect(menuTargetRect(rest, 'seg-show')).toBeNull(); expect(menuTargetRect(rest, 'seg-hide').key).toBe('bone');
   });
 });
 

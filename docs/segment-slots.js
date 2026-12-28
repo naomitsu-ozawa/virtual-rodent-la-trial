@@ -5,7 +5,9 @@
 //
 // Rule: slot i holds order[i] (bone, soft, fat, lung) exactly as before, so a project that never enables the extra
 // preset gets the same slots (and the same shader input) as ever. An ENABLED preset beyond the first GPU_SEGMENT_SLOTS of the
-// order (contrast) takes the slot of the first preset of the base that is not enabled. The result always has GPU_SEGMENT_SLOTS
+// order (contrast) takes the slot of the first preset of the base that is not IN USE (not active); with every one in use, the slot
+// of the LAST one that is not enabled (air before fat before soft tissue). 体験会モード lists every active preset and shows a hidden one
+// inside the session, where the slots are fixed: the preset that lost its slot cannot be shown there. The result always has GPU_SEGMENT_SLOTS
 // keys, so callers keep passing "the order" to the renderer / the data builders (they read slot i = key i).
 // Future 5-at-once (N <= 8): raise GPU_SEGMENT_SLOTS together with the shaders / textures; nothing else here changes.
 export const GPU_SEGMENT_SLOTS = 4;
@@ -17,7 +19,8 @@ export function gpuSlotOrder(order, state, slots = GPU_SEGMENT_SLOTS) {
   const out = order.slice(0, slots);
   for (const extra of order.slice(slots)) {
     if (!isOn(state, extra)) continue;
-    const free = out.findIndex(k => !isOn(state, k));
+    let free = out.findIndex(k => !isOn(state, k) && !state?.[k]?.active);
+    if (free < 0) free = out.findLastIndex(k => !isOn(state, k));
     if (free >= 0) out[free] = extra; // no free slot: the refusal in canEnableSegment makes this unreachable; the extra stays unshown
   }
   return out;

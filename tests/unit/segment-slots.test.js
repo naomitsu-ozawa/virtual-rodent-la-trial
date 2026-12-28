@@ -19,9 +19,23 @@ describe('gpuSlotOrder (pure)', () => {
     expect(gpuSlotOrder(ORDER, st('bone', 'soft', 'contrast'))).toEqual(['bone', 'soft', 'contrast', 'lung']);
     expect(gpuSlotOrder(ORDER, st('bone', 'soft', 'fat', 'contrast'))).toEqual(['bone', 'soft', 'fat', 'contrast']);
   });
-  it('a preset that is active but switched off does not count as enabled', () => {
+  it('a preset that is active but switched off keeps its slot while another one is not in use (体験会モード shows it inside VR / AR)', () => {
     const s = st('bone', 'contrast'); s.soft.active = true; // card shown, checkbox off
-    expect(gpuSlotOrder(ORDER, s)).toEqual(['bone', 'contrast', 'fat', 'lung']);
+    expect(gpuSlotOrder(ORDER, s)).toEqual(['bone', 'soft', 'contrast', 'lung']);
+  });
+  it('with all five in use the last hidden one gives up its slot: air, then fat, then soft tissue', () => {
+    const all = (...on) => { const s = st(...on); for (const k of ORDER) s[k].active = true; return s; };
+    expect(gpuSlotOrder(ORDER, all('bone', 'contrast'))).toEqual(['bone', 'soft', 'fat', 'contrast']);
+    expect(gpuSlotOrder(ORDER, all('contrast'))).toEqual(['bone', 'soft', 'fat', 'contrast']);
+    expect(gpuSlotOrder(ORDER, all('bone', 'lung', 'contrast'))).toEqual(['bone', 'soft', 'contrast', 'lung']);
+    expect(gpuSlotOrder(ORDER, all('bone', 'fat', 'lung', 'contrast'))).toEqual(['bone', 'contrast', 'fat', 'lung']);
+  });
+  it('an enabled preset never loses its slot, whatever is in use, while a slot is free', () => {
+    for (let a = 0; a < 32; a++) for (let e = 0; e < 32; e++) {
+      const s = Object.fromEntries(ORDER.map((k, i) => [k, { active: !!(a >> i & 1), enabled: !!(e >> i & 1) }])), on = ORDER.filter(k => s[k].active && s[k].enabled), r = gpuSlotOrder(ORDER, s);
+      expect(new Set(r).size).toBe(4); if (on.length <= 4) for (const k of on) expect(r).toContain(k);
+      if (ORDER.filter(k => s[k].active).length <= 4 && s.contrast.enabled) for (const k of ORDER) if (s[k].active) expect(r).toContain(k); // four or fewer in use: every one can be shown
+    }
   });
   it('always returns exactly the slot count, and never changes a state or the order passed in', () => {
     const s = st('contrast', 'bone'), o = [...ORDER];
@@ -87,6 +101,22 @@ describe('app state with the fifth preset', () => {
     S.applyExclusiveRanges();
     expect(S.segmentState.contrast.min).toBe(300);
     expect(S.segmentState.bone.exclusive.empty).toBe(true); // wholly inside contrast: bone has nothing left by range alone
+  });
+  it('adding a preset that moves contrast to another slot hands the GPU edits over again, whatever was shown and in use before', async () => {
+    const ST = await importApp('state'), O = S.SEGMENT_PRESET_ORDER, orders = [];
+    ST.setSceneState({ medicalVolume: { setEditRuns: (d, order) => orders.push(order.join()) } }); ST.setThreeRenderMode('volume');
+    ST.setVolume({ columns: 1, rows: 1, slices: 1, data: new Int16Array(1), spacing: [1, 1, 1] });
+    let moved = 0;
+    try {
+      for (let a = 0; a < 32; a++) for (let e = 0; e < 32; e++) for (const key of O) {
+        if ((e & ~a) || (a >> O.indexOf(key) & 1)) continue; // shown implies in use; the added one is not in use yet
+        O.forEach((k, i) => { S.segmentState[k].active = !!(a >> i & 1); S.segmentState[k].enabled = !!(e >> i & 1); });
+        if (O.filter(k => S.segmentState[k].enabled).length > 4) continue;
+        const before = S.gpuSegmentSignature(); orders.length = 0; UI.addSegmentPreset(key); const after = S.gpuSegmentSignature();
+        if (after !== before) { moved++; expect(orders.at(-1), before + ' + ' + key).toBe(after); }
+      }
+      expect(moved).toBeGreaterThan(50);
+    } finally { ST.setThreeRenderMode('surface'); ST.setSceneState(null); ST.setVolume(null); }
   });
   it('refuseSegmentEnable: the fifth enable is refused with a message, nothing changes', () => {
     for (const k of ['bone', 'soft', 'fat', 'lung']) S.segmentState[k].active = S.segmentState[k].enabled = true;
