@@ -2908,13 +2908,13 @@ let slotPin=null; // set only inside the synchronous build of the page's own 3D 
 // The segment in use without a slot (five in use: at most one): its channels are prepared beside the page once the data is (a one-slot job in a worker), so that showing it inside the session only exchanges channels
 // (vr-slot-exchange.js). P.slotSpare = {key, promise -> {cls, dist, edit, active, maskOnly, occFull, occHalf, thin}}. A job that was ended or failed is made again when it is needed.
 let spareJob=null;
-const spareStop=()=>{const j=spareJob;spareJob=null;try{j?.prep.dispose()}catch{}};
+const spareStop=()=>{const j=spareJob;spareJob=null;if(j?.P.slotSpare===j)j.P.slotSpare=null;try{j?.prep.dispose()}catch{}};
 const slotSpareOf=(P,order=P?.slots||pageSlots())=>{
  const key=eventModeOn()?SEGMENT_PRESET_ORDER.find(k=>segmentState[k]?.active&&order.indexOf(k)<0):null;
  if(!key||P?.cls?.C!==4||P.dist?.C!==4)return null;
  if(P.slotSpare?.key===key)return P.slotSpare;
  spareStop();
- const job={key,prep:createVolumePrep(),promise:null},own=()=>{if(job.prep.disposed)throw new Error('cancelled')},same=()=>{own();if(vrDataKey()!==P.key)throw new Error('cancelled')}; // same: the settings read next are the ones P was made with
+ const job={key,P,prep:createVolumePrep(),promise:null},own=()=>{if(job.prep.disposed)throw new Error('cancelled')},same=()=>{own();if(vrDataKey()!==P.key)throw new Error('cancelled')}; // same: the settings read next are the ones P was made with
  P.slotSpare=job;spareJob=job;
  job.promise=(async()=>{
   const small=P.half||P.vd,dims=small.dims,from=small.data;if(!from)throw new Error('no grid');
@@ -3162,7 +3162,7 @@ export async function prepareVrGpu(P,mode='vr',settings=loadSettings()){
    if(P.combo&&comboWroteAlpha.has(P.combo.data))P.combo=null; // a session wrote another set of shown segments into these bytes (its mask here is still the first one): made again below
    const pc=P.combo&&P.combo.mask===mask&&P.combo.dims.join()===t.dims.join()?P.combo:null; // prepareVrData already built these bytes in the worker (for the same mask and grid)
    const data=pc?pc.data:combineClassificationDistance(P.cls,P.dist,mask,null,{four});if(data){t.combo=makeComboTexture(data,t.dims);t.comboMask=mask;tagClassSupportTexture(t.combo,P,t.dims,4);
-   if(four){t.cls4=makeCls4Texture(pc&&P.cls4?P.cls4:fourthChannelBytes(P.cls),t.dims);tagClassSupportTexture(t.cls4,P,t.dims,1)}}}
+   if(four){t.cls4=makeCls4Texture(reopenCls4Bytes(P,t.dims),t.dims);tagClassSupportTexture(t.cls4,P,t.dims,1)}}}
   if(P.combo&&!(t.combo&&P.combo.mask===t.comboMask&&P.combo.dims.join()===t.dims.join()))P.combo=null;if(P.cls4&&!(t.cls4&&P.combo))P.cls4=null; // the worker's combined bytes that this preparation did not use are not kept (they are tens of MB)
   assets.edit=makeEditTexture(P);assets.region=makeRegionTexture(P);assets.child=makeChildTexture(P);
   for(const x of [full.v,full.b,half?.v,half?.b,t.combo,t.cls4,assets.edit,assets.region,assets.child].filter(Boolean))renderer.initTexture(x);
@@ -7365,7 +7365,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    partBakeDrop();segCutDispose();farFree();shadeHist.cancel();
    comboTs.forEach(t=>{t.rb?.dispose();t.rb=null});comboTs.length=0;comboT=null;comboMask=-1;
    const gone=new Set(),drop=t=>{if(t){t.dispose();gone.add(t)}};
-   for(const t of [full,half]){if(!t)continue;for(const k of ['cls','dist','combo','vThin',...(tx.cls4?['cls4']:[])]){drop(t[k]);t[k]=null}t.skip?.dispose();t.skip=null;t.comboSrc=null;t.comboMask=-1}
+   for(const t of [full,half]){if(!t)continue;for(const k of ['cls','dist','combo','vThin',...(tx.cls4?['cls4']:[])]){drop(t[k]);t[k]=null}t.skip?.dispose();t.skip=null;t.comboSrc=null;t.comboMask=-1;t.comboWriteStarted=t.comboSaveMarked=false}
    drop(full.b);full.b=tx.bF;brickTex=full.b;if(half&&tx.bH){drop(half.b);half.b=tx.bH}else tx.bH?.dispose();
    drop(editTex);editTex=tx.edit;editActive=Pn.edit.active;
    for(let i=swapMade.length-1;i>=0;i--)if(gone.has(swapMade[i]))swapMade.splice(i,1);
@@ -7376,7 +7376,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    scS.slotKeys=null;scS.orderBits=-1;
    const u=unifs;u.useSkip.value=0;u.skipTex.value=skipDummy();u.clsTex.value=dummyEdit;u.cls4Tex.value=dummyEdit;u.distTex.value=dummyEdit;u.distInCls.value=0;
    histP=P;shadeMM.fill(NaN);cbDirty=true;
-   useData(settings.data|0);hideSourcesChanged();if(hist.isOpen)histForce();
+   useData(settings.data|0);hideSourcesChanged();histRegCache=null;if(hist.isOpen)histForce();else{histFor=null;labelHist.reset()} // a closed board does not hold the old arrays
    // a part's masks are slot bits: only a part whose own segment got or lost its slot goes back
    for(const q of [...parts]){const e=(q.target.kind==='region'?regionList:childList)[q.target.index];if((e?.segMask|0)!==(q.mask|0))partBackPress(q.uid)}
   };

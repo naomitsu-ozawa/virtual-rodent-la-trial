@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { createSlotExchange, createChannelCopy, exchangeOccupancy, exchangeBit, relistSlots } from '../../docs/vr-slot-exchange.js';
 import { prepRun, prepWorkerSource } from '../../docs/vr-volume-prep.js';
@@ -56,5 +57,17 @@ describe('vr-slot-exchange', () => {
     const q = relistSlots(r, e => m[e.rid]);
     expect(q.list.map(e => e.segMask)).toEqual([0, 2, 8]); expect(q.segs).toEqual([8, 2]); expect(q.rg).toBe(1); expect(r.segs).toEqual([1, 2]); expect(r.list[0].segMask).toBe(1);
     expect(relistSlots(null, () => 1)).toBe(null); expect(relistSlots({ list: [{ key: 'k', segMask: 1 }] }, () => undefined)).toEqual({ list: [{ key: 'k', segMask: 0 }] });
+  });
+});
+
+describe('the exchange inside the session (vr-view.js bindSlots)', () => {
+  const src = readFileSync(new URL('../../docs/vr-view.js', import.meta.url), 'utf8'), a = src.indexOf('const bindSlots='), bind = src.slice(a, src.indexOf('const q of [...parts]', a));
+  it('the marks of the replaced combined texture are cleared: the new bytes are recorded when a rebuild writes them, so the next start does not reuse them', () => {
+    expect(a).toBeGreaterThan(0);
+    expect(bind).toContain('t.comboWriteStarted=t.comboSaveMarked=false');
+    expect(bind.indexOf('t.comboWriteStarted=')).toBeLessThan(bind.indexOf('t.combo=tx.combo'));
+  });
+  it('a closed histogram board does not keep the arrays of the old slots', () => {
+    expect(bind).toContain('histRegCache=null;if(hist.isOpen)histForce();else{histFor=null;labelHist.reset()}');
   });
 });
