@@ -1,19 +1,19 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { beginSharedMpr3DPreview } from './mpr3d-overlay.js?v=20261225-build917';
-import { gpuStepTimes, gpuFilterRuntime, gpuCounts } from './gpu-compute.js?v=20261225-build917';
-import { gpuVolumeRefresh, updateVolumeFilterBadge, set3DBusy } from './three-status.js?v=20261225-build917';
-import { sourceVolume, volume, sceneState, currentLanguage, threeRenderMode, ipadGpuTargetSide, childSegments } from './state.js?v=20261225-build917';
-import { SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentEditState, segmentState, segmentHasProcessedMask, segmentAddsVoxels } from './segments.js?v=20261225-build917';
-import { request3DRender } from './scene3d.js?v=20261225-build917';
-import { footer, volumeCacheClearBtn } from './ui-shell.js?v=20261225-build917';
-import { subtractRunArrays, intersectRunArrays, unionRunArrays } from './run-length.js?v=20261225-build917';
-import { tr } from './i18n.js?v=20261225-build917';
-import { fmt, isTabletRuntime } from './utils.js?v=20261225-build917';
-import { setPlaneCacheProvider } from './plane-cache.js?v=20261225-build917';
-import { openVolumeCache, cacheKey, textureCacheHandle, pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261225-build917';
-import { datasetFingerprint } from './project-file.js?v=20261225-build917';
-import { getFilteredSourceAxialBlock, currentFilterSignature, volumeBlockDepth, volumeBlockBudget } from './source-filters.js?v=20261225-build917';
+import { beginSharedMpr3DPreview } from './mpr3d-overlay.js?v=20261228-build918';
+import { gpuStepTimes, gpuFilterRuntime, gpuCounts } from './gpu-compute.js?v=20261228-build918';
+import { gpuVolumeRefresh, updateVolumeFilterBadge, set3DBusy } from './three-status.js?v=20261228-build918';
+import { sourceVolume, volume, sceneState, currentLanguage, threeRenderMode, ipadGpuTargetSide, childSegments } from './state.js?v=20261228-build918';
+import { SEGMENT_PRESET_ORDER, gpuSegmentOrder, segmentEditState, segmentState, segmentHasProcessedMask, segmentAddsVoxels } from './segments.js?v=20261228-build918';
+import { request3DRender } from './scene3d.js?v=20261228-build918';
+import { footer, volumeCacheClearBtn } from './ui-shell.js?v=20261228-build918';
+import { subtractRunArrays, intersectRunArrays, unionRunArrays } from './run-length.js?v=20261228-build918';
+import { tr } from './i18n.js?v=20261228-build918';
+import { fmt, isTabletRuntime } from './utils.js?v=20261228-build918';
+import { setPlaneCacheProvider } from './plane-cache.js?v=20261228-build918';
+import { openVolumeCache, cacheKey, textureCacheHandle, pruneOtherFilterSettings } from './gpu-volume-cache.js?v=20261228-build918';
+import { datasetFingerprint } from './project-file.js?v=20261228-build918';
+import { getFilteredSourceAxialBlock, currentFilterSignature, volumeBlockDepth, volumeBlockBudget } from './source-filters.js?v=20261228-build918';
 export const gpuVolumeApplied={seriesId:null,signature:''};
 export function gpuVolumeDataSignature(){
  const id=(sourceVolume||volume)?.series?.id??null,applied=gpuVolumeApplied.seriesId===id?gpuVolumeApplied.signature:'';
@@ -179,11 +179,15 @@ function noteSegment3D(key,text,error){
 // the page builds a preset WITHOUT its children's voxels (segments.js segmentSourcesOf: the mesh, 2D, histogram, measurement and STL see the parent without them), but the volume shader decides a child
 // at run time from its own index texture (medical-volume.js setChildSegments: a hidden child is marched through, a shown one has its own colour) and needs the child's voxels INSIDE the parent's mask. So, for the volume only, the
 // children's masks are put back: a keep mask gets them added, an exclude mask loses them (the same as vr-view.js editDescsOf does for VR). Without child segments this returns the descriptors as they are.
+// the union of a parent's children is kept while their masks are the same arrays: one change of a child hands the edits over several times (once per segment rebuilt)
+const childUnions=new Map();
+function childUnionOf(key,lists,d){const c=childUnions.get(key);if(c&&c.d===d&&c.lists.length===lists.length&&c.lists.every((x,i)=>x===lists[i]))return c.runs;const runs=lists.reduce((a,b)=>a?unionRunArrays(a,b,d):b,null);childUnions.set(key,{lists,d,runs});return runs}
 function withChildRuns(descs,v){
+ if(!childSegments.length)childUnions.clear();
  if(!childSegments.length)return descs;
  const kids=new Map();
- for(const c of childSegments){if(!c.runsBySlice)continue;const cur=kids.get(c.parentKey);kids.set(c.parentKey,cur?unionRunArrays(cur,c.runsBySlice,v.slices):c.runsBySlice)}
- for(const [key,kr] of kids){const d=descs[key];if(!d?.runs)continue;descs[key]={...d,runs:d.mode==='keep'?unionRunArrays(d.runs,kr,v.slices):subtractRunArrays(d.runs,kr,v.slices)}}
+ for(const c of childSegments){if(!c.runsBySlice||!descs[c.parentKey]?.runs)continue;const l=kids.get(c.parentKey);if(l)l.push(c.runsBySlice);else kids.set(c.parentKey,[c.runsBySlice])}
+ for(const [key,lists] of kids){const d=descs[key],kr=childUnionOf(key,lists,v.slices);descs[key]={...d,runs:d.mode==='keep'?unionRunArrays(d.runs,kr,v.slices):subtractRunArrays(d.runs,kr,v.slices)}}
  return descs;
 }
 export function syncGpuVolumeEdits(v=sourceVolume||volume){

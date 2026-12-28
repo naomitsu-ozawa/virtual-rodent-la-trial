@@ -12,11 +12,12 @@
 //                     distance field, the combined texture's bytes for the shown mask, brick occupancy of the mask-only segments)
 // The worker is a Blob made from this site's own functions (the same way as vr-combo-rebuild.js); the data goes in and comes back by
 // transfer (no second copy of a 512 MB array is ever held). Without a Worker (tests) the same job runs on the calling thread.
-import { buildClsData } from './point-cls.js?v=20261225-build917';
-import { partFieldOf } from './vr-part-view.js?v=20261225-build917';
-import { euclideanDistanceBytes, morph3, combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261225-build917';
-import { brickOccupancy, cellRange } from './vr-brick-occupancy.js?v=20261225-build917';
-import { gpuRunsForTexture, gpuRunRowMapToSlice, gpuLowerBound, gpuUpperBound, gpuDilateRuns, gpuOwnerOrder, gpuOwnerSlices } from './gpu-runs.js?v=20261225-build917';
+import { buildClsData } from './point-cls.js?v=20261228-build918';
+import { partFieldOf } from './vr-part-view.js?v=20261228-build918';
+import { euclideanDistanceBytes, morph3, combineClassificationDistance, fourthChannelBytes } from './distance-field.js?v=20261228-build918';
+import { brickOccupancy, cellRange } from './vr-brick-occupancy.js?v=20261228-build918';
+import { createSlotExchange } from './vr-slot-exchange.js?v=20261228-build918';
+import { gpuRunsForTexture, gpuRunRowMapToSlice, gpuLowerBound, gpuUpperBound, gpuDilateRuns, gpuOwnerOrder, gpuOwnerSlices } from './gpu-runs.js?v=20261228-build918';
 
 export const BRICK = 8;
 
@@ -556,12 +557,15 @@ export function prepRun(m, post) {
       const tr = [m.src, ...(m.body ? [m.body] : [])], bufs = [cls?.data, dist?.data, combo, cls4, occFull, occHalf, em.data, region.data, region.rg, child?.rg];
       for (const a of bufs) if (a && !tr.includes(a.buffer)) tr.push(a.buffer);
       post({ t: 'cls', id: m.id, cls, dist, combo, cls4, occFull, occHalf, src: m.src, ...(m.body ? { body: m.body } : {}), thin: thinInfo.thin, edit: { data: em.data, active: em.activeMask, maskOnly: em.maskOnly }, region, ...(child ? { child } : {}), warnings, maskMemo: maskMemoOut }, tr);
+    } else if (m.t === 'slot') { // one slot given to another segment (vr-slot-exchange.js): m.base / m.spare are copies of the page's arrays, written in place and handed back
+      const ex = createSlotExchange({ base: m.base, slot: m.slot, spare: m.spare, mask: m.mask, inPlace: true }), o = ex.out; ex.step(m.base.cls.data.length);
+      post({ t: 'slot', id: m.id, out: o, old: ex.old }, [o.cls.data, o.dist.data, o.edit, o.combo, o.cls4, ex.old.cls, ex.old.dist, ex.old.edit].filter(Boolean).map(a => a.buffer));
     } else post({ t: 'error', id: m.id, message: 'unknown job ' + m.t }, []);
   } catch (e) { post({ t: 'error', id: m.id, message: String((e && e.message) || e) }, []); }
 }
 
 const SEGMENT_ORDER_SRC = "const SEGMENT_ORDER=['bone','soft','fat','lung'];const INF=0x3fffffff;";
-export const prepWorkerSource = () => [SEGMENT_ORDER_SRC, computeBricksOf, halveData, halveRangeOf, computeBricksRangeOf, coverRunsOnGrid, thinKeepOf, thinKeepLostOf, thinMarksInit, thinMarksAdd, buildClsData, morph3, euclideanDistanceBytes, combineClassificationDistance, fourthChannelBytes, cellRange, brickOccupancy, gpuRunRowMapToSlice, gpuLowerBound, gpuUpperBound, gpuDilateRuns, gpuRunsForTexture, gpuOwnerOrder, gpuOwnerSlices, buildEditMaskOf, forceThinMask, applyThinCls, partFieldOf, smoothEditMaskOf, smoothEditMaskMemoOf, hideIndexOf, buildRegionIndexOf, rgIndexBytes, packIndexRg, buildChildIndexOf, finishChildIndex, buildDistanceBytesSync, prepRun]
+export const prepWorkerSource = () => [SEGMENT_ORDER_SRC, computeBricksOf, halveData, halveRangeOf, computeBricksRangeOf, coverRunsOnGrid, thinKeepOf, thinKeepLostOf, thinMarksInit, thinMarksAdd, buildClsData, morph3, euclideanDistanceBytes, combineClassificationDistance, fourthChannelBytes, cellRange, brickOccupancy, createSlotExchange, gpuRunRowMapToSlice, gpuLowerBound, gpuUpperBound, gpuDilateRuns, gpuRunsForTexture, gpuOwnerOrder, gpuOwnerSlices, buildEditMaskOf, forceThinMask, applyThinCls, partFieldOf, smoothEditMaskOf, smoothEditMaskMemoOf, hideIndexOf, buildRegionIndexOf, rgIndexBytes, packIndexRg, buildChildIndexOf, finishChildIndex, buildDistanceBytesSync, prepRun]
   .map(f => typeof f === 'string' ? f : f.toString()).join('\n') + '\nself.onmessage=e=>prepRun(e.data,(msg,tr)=>self.postMessage(msg,tr));';
 const blobWorker = () => {
   if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) return null;
@@ -604,6 +608,7 @@ export function createVolumePrep({ makeWorker = blobWorker } = {}) {
   return {
     volume: job => run({ ...job, t: 'volume' }, [job.data, ...(job.rangeLo ? [job.rangeLo, job.rangeHi] : [])]),
     cls: (job, progress) => run({ ...job, t: 'cls' }, [job.src, ...(job.body ? [job.body] : []), ...(job.thinMarks ? [job.thinMarks] : [])], progress),
+    slot: job => run({ ...job, t: 'slot' }, [job.base.cls.data, job.base.dist.data, job.base.edit, job.spare.cls, job.spare.dist, job.spare.edit].filter(Boolean).map(a => a.buffer)),
     get stats() { return { ...stats }; },
     get disposed() { return dead; },
     dispose() { dead = true; for (const p of pending.values()) p.reject(new Error('disposed')); pending.clear(); try { wk?.terminate(); } catch { /* none */ } wk = null; },

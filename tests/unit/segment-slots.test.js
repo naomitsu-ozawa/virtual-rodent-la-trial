@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { installDomStub, importApp } from '../helpers/dom-stub.js';
-import { gpuSlotOrder, canEnableSegment, enabledSegmentCount, slotSignature, GPU_SEGMENT_SLOTS } from '../../docs/segment-slots.js';
+import { gpuSlotOrder, canEnableSegment, enabledSegmentCount, slotSignature, GPU_SEGMENT_SLOTS, slotsWith } from '../../docs/segment-slots.js';
 
 // five presets (bone, soft, fat, lung, contrast), at most four enabled at once; the GPU views have four slots
 const ORDER = ['bone', 'soft', 'fat', 'lung', 'contrast'];
@@ -102,5 +102,33 @@ describe('app state with the fifth preset', () => {
   it('the refusal message exists in Japanese and English', () => {
     expect(I18N.ja.segmentLimit).toMatch(/4/); expect(I18N.en.segmentLimit).toMatch(/4/);
     expect(I18N.ja.contrast).toBe('造影領域'); expect(I18N.en.contrast).toBe('Contrast');
+  });
+});
+
+describe('slotsWith: a segment without a slot is shown inside the session', () => {
+  const ORDER5 = ['bone', 'soft', 'fat', 'lung', 'contrast'];
+  const all = on => Object.fromEntries(ORDER5.map(k => [k, { active: true, enabled: on.includes(k) }]));
+  it('every one of five segments can be shown from every state with a hidden slot, and only one slot changes', () => {
+    const state = all(['bone', 'contrast']), start = gpuSlotOrder(ORDER5, state);
+    expect(start).toEqual(['bone', 'contrast', 'fat', 'lung']); // as ever: air and fat need no wait
+    for (let bits = 0; bits < 32; bits++) {
+      const shown = new Set(ORDER5.filter((k, i) => bits >> i & 1));
+      let order = start;
+      for (const key of shown) {
+        const next = slotsWith(order, key, k => shown.has(k), state);
+        if (shown.size > 4) { if (!order.includes(key)) expect(next).toBe(null); continue; }
+        expect(next).not.toBe(null);
+        expect(next.filter((k, i) => k !== order[i]).length).toBeLessThanOrEqual(1);
+        expect(new Set(next).size).toBe(4);
+        order = next;
+      }
+      if (shown.size <= 4) for (const k of shown) expect(order).toContain(k);
+    }
+  });
+  it('a segment that has a slot changes nothing; one that is not in use gives way first', () => {
+    const order = ['bone', 'soft', 'fat', 'lung'], state = all([]);
+    expect(slotsWith(order, 'fat', () => false, state)).toBe(order);
+    state.soft.active = false;
+    expect(slotsWith(order, 'contrast', k => k === 'bone', state)).toEqual(['bone', 'contrast', 'fat', 'lung']);
   });
 });

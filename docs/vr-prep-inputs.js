@@ -14,9 +14,9 @@
 //   regions      : [{ id, color, segmentKeys, runsBySlice, voxels, mm3 }] the analysis results
 //   unitsPerMm   : scene units per mm; omitted = 3.3 / the volume's longest side (every volume on its own scale, as before). A partner passes the PRIMARY volume's value (real size ratio kept).
 //   initModes    : () => void, called once before the segment state is read (the page: initialVrModes); omitted = nothing
-import { volumeTexturePlan } from './medical-volume.js?v=20261225-build917';
-import { marchStep } from './vr-auto-quality.js?v=20261225-build917';
-import { unionRunArrays, subtractRunArrays } from './run-length.js?v=20261225-build917';
+import { volumeTexturePlan } from './medical-volume.js?v=20261228-build918';
+import { marchStep } from './vr-auto-quality.js?v=20261228-build918';
+import { unionRunArrays, subtractRunArrays } from './run-length.js?v=20261228-build918';
 
 export const VR_TARGET_SIDE = 512; // the in-plane size the VR grid is reduced to (was a const of vr-view.js)
 export const VR_LONGEST_UNITS = 3.3; // the longest side of a volume in scene units when it is on its own scale
@@ -60,7 +60,7 @@ export function volumeMeta(inp, maxDim) {
 export function editDescsOf(inp) {
   const v = inp.volume; if (!v) return null;
   const descs = inp.editDescs, out = [];
-  const kidRuns = new Map(); for (const c of shownChildren(inp)) { const d = v.slices, cur = kidRuns.get(c.parentKey); kidRuns.set(c.parentKey, cur ? unionRunArrays(cur, c.runs, d) : c.runs); }
+  const kidRuns = new Map(); for (const c of shownChildren(inp)) { if (inp.order.indexOf(c.parentKey) < 0 || !descs[c.parentKey]?.runs) continue; const d = v.slices, cur = kidRuns.get(c.parentKey); kidRuns.set(c.parentKey, cur ? unionRunArrays(cur, c.runs, d) : c.runs); }
   inp.order.forEach((key, si) => { const desc = descs[key]; if (!desc?.runs) return; const kr = kidRuns.get(key); let runs = desc.runs; if (kr) runs = desc.mode === 'keep' ? unionRunArrays(runs, kr, v.slices) : subtractRunArrays(runs, kr, v.slices); out.push({ si, mode: desc.mode, maskOnly: !!desc.maskOnly, runs }); });
   return { descs: out, sourceDims: [v.columns, v.rows, v.slices] };
 }

@@ -1,25 +1,25 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { segmentState, segmentNeedsGlobalMask, sourceMprMemoryView, sourceMemoryUsable, getProcessedSegmentMask, segmentEditState, segmentSourcesOf, segmentSourceSignature, segmentHasManualEditsUpstream, segmentEditGen, segmentKeyOf, segmentAddsVoxels } from './segments.js?v=20261225-build917';
-import { activeId, filterRebuildRevision, current3DVolume, volume, currentLanguage, childSegments } from './state.js?v=20261225-build917';
-import { sourceFilterRuntime, sourceFilterSignature, sourceFilterStages, sourceFilterHalo, readSourceRegion, runSourceFilterWorker, fitSourceTile, getCachedSourceSlice } from './source-filters.js?v=20261225-build917';
-import { gpuOpenRuns, gpuCounts, gpuStepTimes, gpuRunInfo, addGpuStepTime, ensureGpuFilterDevice, gpuValidationScope, setGpuComputeBackend, runGpuSourceFilters, gpuFilterRuntime, gpuStagesSupported, beginGpuBufferRetention, endGpuBufferRetention } from './gpu-compute.js?v=20261225-build917';
-import { isNativeDicomTransferSyntax } from './dicom.js?v=20261225-build917';
-import { extractSourceThresholdRuns } from './medical-volume.js?v=20261225-build917';
-import { valuesToSegmentBits } from './mask-ops.js?v=20261225-build917';
-import { state } from './ui-shell.js?v=20261225-build917';
+import { segmentState, segmentNeedsGlobalMask, sourceMprMemoryView, sourceMemoryUsable, getProcessedSegmentMask, segmentEditState, segmentSourcesOf, segmentSourceSignature, segmentHasManualEditsUpstream, segmentEditGen, segmentKeyOf, segmentAddsVoxels, childLimitedTo } from './segments.js?v=20261228-build918';
+import { activeId, filterRebuildRevision, current3DVolume, volume, currentLanguage, childSegments } from './state.js?v=20261228-build918';
+import { sourceFilterRuntime, sourceFilterSignature, sourceFilterStages, sourceFilterHalo, readSourceRegion, runSourceFilterWorker, fitSourceTile, getCachedSourceSlice } from './source-filters.js?v=20261228-build918';
+import { gpuOpenRuns, gpuCounts, gpuStepTimes, gpuRunInfo, addGpuStepTime, ensureGpuFilterDevice, gpuValidationScope, setGpuComputeBackend, runGpuSourceFilters, gpuFilterRuntime, gpuStagesSupported, beginGpuBufferRetention, endGpuBufferRetention } from './gpu-compute.js?v=20261228-build918';
+import { isNativeDicomTransferSyntax } from './dicom.js?v=20261228-build918';
+import { extractSourceThresholdRuns } from './medical-volume.js?v=20261228-build918';
+import { valuesToSegmentBits } from './mask-ops.js?v=20261228-build918';
+import { state } from './ui-shell.js?v=20261228-build918';
 import dicomParser from './vendor/dicom-parser@1.8.21/index.js';
-import { storedLayout, readStored } from './stored-bits.js?v=20261225-build917';
-import { analysisRunsVoxelCount, unionRunArrays, maskToAnalysisRuns, postprocessSourceRuns, thinSuppressSourceRuns, intersectRunArrays, subtractRunArrays } from './run-length.js?v=20261225-build917';
-import { frameYield } from './utils.js?v=20261225-build917';
-import { BODY_MIN_HU } from './thin-suppress.js?v=20261225-build917';
-import { setProcessingBusy } from './busy.js?v=20261225-build917';
-import { reportBusyProgress } from './progress-modal.js?v=20261225-build917';
-import { segmentRunsCacheKey, segmentRunsCacheInfo, loadCachedSegmentRuns, storeCachedSegmentRuns } from './run-cache.js?v=20261225-build917';
-import { loadStatAdd } from './load-stats.js?v=20261225-build917';
-import { hashHex } from './vr-prep-cache.js?v=20261225-build917'; // a content hash for the key (the upstream manual edits) //: cache hits of a load, for the VR switch report
-import { isChildKey } from './segment-look.js?v=20261225-build917';
-import { childByKey } from './child-segments.js?v=20261225-build917';
+import { storedLayout, readStored } from './stored-bits.js?v=20261228-build918';
+import { analysisRunsVoxelCount, unionRunArrays, maskToAnalysisRuns, postprocessSourceRuns, thinSuppressSourceRuns, intersectRunArrays, subtractRunArrays } from './run-length.js?v=20261228-build918';
+import { frameYield } from './utils.js?v=20261228-build918';
+import { BODY_MIN_HU } from './thin-suppress.js?v=20261228-build918';
+import { setProcessingBusy } from './busy.js?v=20261228-build918';
+import { reportBusyProgress } from './progress-modal.js?v=20261228-build918';
+import { segmentRunsCacheKey, segmentRunsCacheInfo, loadCachedSegmentRuns, storeCachedSegmentRuns } from './run-cache.js?v=20261228-build918';
+import { loadStatAdd } from './load-stats.js?v=20261228-build918';
+import { hashHex } from './vr-prep-cache.js?v=20261228-build918'; // a content hash for the key (the upstream manual edits) //: cache hits of a load, for the VR switch report
+import { isChildKey } from './segment-look.js?v=20261228-build918';
+import { childByKey } from './child-segments.js?v=20261228-build918';
 export async function processSourceRegionMasks(series,target,stages,key,revision,segments){
  const halo=sourceFilterHalo(stages),x0=Math.max(0,target.x-halo),y0=Math.max(0,target.y-halo),z0=Math.max(0,target.z-halo),x1=Math.min(series.columns,target.x+target.width+halo),y1=Math.min(series.rows,target.y+target.height+halo),z1=Math.min(series.slices.length,target.z+target.depth+halo);
  const box={x:x0,y:y0,z:z0,width:x1-x0,height:y1-y0,depth:z1-z0},data=await readSourceRegion(series,box,revision,true);
@@ -116,6 +116,8 @@ export async function sourceSegmentRunBlockGpu(v,key,seg,zStart,depth,analysisRe
 export function segmentBaseSignature(key,v){
  const s=segmentState[key];return [activeId,key,s.min,s.max,s.opening,s.closing,s.minComponent,s.holeFill,s.surfaceMm,s.thicknessMm,filterRebuildRevision,sourceFilterRuntime.revision,v?.columns,v?.rows,v?.slices,segmentSourceSignature(key)].join('|');
 }
+// the stored base voxels are the ones of the settings as they are now (nothing to compute without data)
+export function segmentBaseIsCurrent(key,v=current3DVolume||volume){const st=segmentEditState[key];return !v||!segmentState[key]||(!!st.baseRuns&&st.baseSignature===segmentBaseSignature(key,v))}
 export function thresholdRunsFromMemory(v,seg,key=segmentKeyOf(seg)){
  const w=v.columns,h=v.rows,d=v.slices,out=new Array(d),plane=w*h;
  // with voxel takers above the runs are the mask minus their final voxels
@@ -126,6 +128,20 @@ export function thresholdRunsFromMemory(v,seg,key=segmentKeyOf(seg)){
 // excludeRuns: the final voxels of the voxel takers above (run arrays); the segment's own range is not cut by
 // them, so they are subtracted here, after the air-boundary exclusion (a per-voxel test) and before the shape-dependent
 // processing, and once more after Closing / hole filling, which can add voxels the higher segment holds.
+const rawRunsSignature=(v,key,seg)=>[activeId,filterRebuildRevision,sourceFilterRuntime.revision,key,seg.min,seg.max,v.columns,v.rows,v.slices].join('|');
+// what a child segment takes from the segment `key` (segments.js childLimitedTo): its voxels, limited to its parent's range where that matters. The parent's range is read once for all the segments below it.
+const rangeRunsPending=new Map();
+async function childRunsTakenFrom(v,key,childKey){
+ const runs=childByKey(childKey)?.runsBySlice,p=runs?childLimitedTo(key,childKey):null;if(!p)return runs;
+ const sig=rawRunsSignature(v,p,segmentState[p]),memo=rawRunsMemo.get(p);
+ if(memo?.signature===sig)return intersectRunArrays(runs,memo.runs,v.slices);
+ let job=rangeRunsPending.get(sig);
+ if(!job){
+  job=thresholdSourceRuns(v,p,{min:segmentState[p].min,max:segmentState[p].max},null,()=>rawRunsSignature(v,p,segmentState[p])===sig).then(sets=>{rawRunsMemo.set(p,{signature:sig,runs:sets[0]});return sets[0]}).finally(()=>rangeRunsPending.delete(sig));
+  rangeRunsPending.set(sig,job);
+ }
+ return intersectRunArrays(runs,await job,v.slices);
+}
 export async function sourceRunsForSegment(v,key,seg,onProgress=null,alive=()=>true,excludeRuns=null){
  if((segmentNeedsGlobalMask(seg)||(key&&segmentSourcesOf(key).length))&&sourceMemoryUsable(v)){
   const memoryView=sourceMprMemoryView(v);
@@ -176,7 +192,7 @@ export async function sourceRunsForSegment(v,key,seg,onProgress=null,alive=()=>t
    return processed;
   }
  }
- const rawSig=[activeId,filterRebuildRevision,revision,key,seg.min,seg.max,w,h,d].join('|'),memo=rawRunsMemo.get(key);
+ const rawSig=rawRunsSignature(v,key,seg),memo=rawRunsMemo.get(key);
  let out=memo?.signature===rawSig?memo.runs:null;
  if(out)onProgress?.(d,d,'threshold');
  else{
@@ -361,7 +377,7 @@ export async function ensureSegmentBaseRuns(key,v=current3DVolume||volume,onProg
     const alive=()=>segmentBaseSignature(key,v)===sig;
     let excludeRuns=null;
     if(needExclude){
-     for(const u of sources){const f=isChildKey(u)?childByKey(u)?.runsBySlice:await getFinalSegmentRuns(u,v);if(!f)continue;excludeRuns=excludeRuns?unionRunArrays(excludeRuns,f,v.slices):f}
+     for(const u of sources){if(!alive())throw new Error('__SUPERSEDED__');const f=isChildKey(u)?await childRunsTakenFrom(v,key,u):await getFinalSegmentRuns(u,v);if(!f)continue;excludeRuns=excludeRuns?unionRunArrays(excludeRuns,f,v.slices):f}
      if(!alive())throw new Error('__SUPERSEDED__');
     }
     runs=v.sourceBacked?await sourceRunsForSegment(v,key,seg,report,alive,excludeRuns):thresholdRunsFromMemory(v,seg,key);

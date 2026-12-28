@@ -40,3 +40,13 @@ export function canEnableSegment(order, state, key, slots = GPU_SEGMENT_SLOTS) {
 export function slotSignature(order, state, slots = GPU_SEGMENT_SLOTS) {
   return gpuSlotOrder(order, state, slots).join(',');
 }
+
+// 体験会モード lists every active preset and shows a hidden one inside the session, but five can be active and there are four slots. The slots with `key` in them: it takes the place of ONE preset that is not
+// shown in the session (one that is not in use first, else the last hidden one), every other slot stays where it is (the masks made of slot bits stay valid). null = all of them are shown: nothing can give way.
+export function slotsWith(order, key, shown, state) {
+  if (order.includes(key)) return order;
+  let i = order.findIndex(k => !shown(k) && !state?.[k]?.active);
+  if (i < 0) i = order.findLastIndex(k => !shown(k));
+  if (i < 0) return null;
+  const out = order.slice(); out[i] = key; return out;
+}
