@@ -1,21 +1,21 @@
 // Extracted verbatim from app.js by tools/extract-module.mjs.
 // Depends only on the imports below; never imports from app.js (no cycles).
-import { volume, activeSeries, incNextSegmentMaskVolumeId, childSegments, analysisRegions } from './state.js?v=20261225-build917';
-import { isChildKey, childSegNormalizeName, childSegColorCss } from './segment-look.js?v=20261225-build917';
-import { childByKey, childKeysOf, childDisplayName, onChildSegChange, emitChildSegChange, setChildRuns } from './child-segments.js?v=20261225-build917';
-import { tr } from './i18n.js?v=20261225-build917';
-import { HU_AXIS, axisFor, valueStepOf } from './histogram.js?v=20261225-build917';
-import { hexRgb } from './utils.js?v=20261225-build917';
-import { settings } from './app-settings.js?v=20261225-build917';
-import { buildThresholdMask, morphMask, fillMaskHoles, removeSmallMaskComponents } from './mask-ops.js?v=20261225-build917';
-import { thinSuppressActive, suppressThinMask } from './thin-suppress.js?v=20261225-build917';
-import { effectiveRanges } from './segment-exclusive.js?v=20261225-build917';
-import { regionHidden, setRegionHidden } from './region-visibility.js?v=20261225-build917';
-import { maskFromAnalysisRuns, intersectRunArrays, subtractRunArrays } from './run-length.js?v=20261225-build917';
-import { sourceFilterStages } from './source-filters.js?v=20261225-build917';
-import { gpuSlotOrder, slotSignature } from './segment-slots.js?v=20261225-build917';
-import { segmentPresetDefaults } from './dataset-reset.js?v=20261225-build917';
-import { dataRangeOf, shadeRangeOf, moveShadeEnd, autoShadeRange, shadeSpanOf, createShadeAutoScheduler } from './cap-shade.js?v=20261225-build917';
+import { volume, activeSeries, incNextSegmentMaskVolumeId, childSegments, analysisRegions } from './state.js?v=20261228-build918';
+import { isChildKey, childSegNormalizeName, childSegColorCss } from './segment-look.js?v=20261228-build918';
+import { childByKey, childKeysOf, childDisplayName, onChildSegChange, emitChildSegChange, setChildRuns } from './child-segments.js?v=20261228-build918';
+import { tr } from './i18n.js?v=20261228-build918';
+import { HU_AXIS, axisFor, valueStepOf } from './histogram.js?v=20261228-build918';
+import { hexRgb } from './utils.js?v=20261228-build918';
+import { settings } from './app-settings.js?v=20261228-build918';
+import { buildThresholdMask, morphMask, fillMaskHoles, removeSmallMaskComponents } from './mask-ops.js?v=20261228-build918';
+import { thinSuppressActive, suppressThinMask } from './thin-suppress.js?v=20261228-build918';
+import { effectiveRanges } from './segment-exclusive.js?v=20261228-build918';
+import { regionHidden, setRegionHidden } from './region-visibility.js?v=20261228-build918';
+import { maskFromAnalysisRuns, intersectRunArrays, subtractRunArrays } from './run-length.js?v=20261228-build918';
+import { sourceFilterStages } from './source-filters.js?v=20261228-build918';
+import { gpuSlotOrder, slotSignature } from './segment-slots.js?v=20261228-build918';
+import { segmentPresetDefaults } from './dataset-reset.js?v=20261228-build918';
+import { dataRangeOf, shadeRangeOf, moveShadeEnd, autoShadeRange, shadeSpanOf, createShadeAutoScheduler } from './cap-shade.js?v=20261228-build918';
 // 'contrast' (造影領域) is the fifth preset; at most GPU_SEGMENT_SLOTS (4) are enabled at once (segment-slots.js)
 export const SEGMENT_PRESET_ORDER=['bone','soft','fat','lung','contrast'];
 export const segmentEditState=Object.fromEntries(SEGMENT_PRESET_ORDER.map(key=>[key,{baseRuns:null,baseSignature:'',keepRuns:null,excludeRuns:null,cutRuns:null,finalRuns:null,revision:0,undo:[],redo:[],surfaceGroup:null,rawCutSurface:false}]));
@@ -173,7 +173,7 @@ export function gpuSegmentSignature(){return slotSignature(SEGMENT_PRESET_ORDER,
 // non-overlapping segments (segment-exclusive.js). order = the segment cards top → bottom (priority);
 // mode 'priority' (new data) or 'off' (projects saved before 438). seg.userMin / userMax = the sliders; seg.min / max =
 // the range in use. pending = keys whose range in use changed since the last commit (invalidated on slider release).
-export const segmentExclusive={order:['contrast','bone','fat','soft','lung'],mode:'priority',pending:new Set(),invalidate:null,invalidateParent:null}; // invalidateParent(key): a preset's child segments changed, its voxels with them (app.js: the analysis results are NOT cleared)
+export const segmentExclusive={order:['contrast','bone','fat','soft','lung'],mode:'priority',pending:new Set(),invalidate:null,invalidateParent:null}; // invalidateParent(...keys): the child segments of these presets changed, its voxels with them (app.js: the analysis results are NOT cleared)
 // a segment with
 // post-processing or manual edits is a voxel taker (its final voxels are subtracted from the lower segments voxel by
 // voxel, seg.exclusive.sources lists them for the segment below); a plain one still takes its range (segment-exclusive.js).
@@ -199,12 +199,26 @@ export function segmentIsVoxelTaker(key){const s=segmentState[key];return !!s&&(
 // the 2D painting) and hiding a child makes its voxels invisible. Without child segments (the usual data) this is the line it always was.
 // The parent is ALWAYS built without its children (the mesh view, 2D, histogram, measurement and STL see it so, in every render mode). The GPU volume view needs the children's voxels inside the parent's mask (it draws a child
 // from its own index texture): gpu-volume-data.js withChildRuns puts them back in the volume's edit descriptors only (VR: vr-view.js editDescsOf does the same).
-export function segmentSourcesOf(key){if(!childSegments.length)return segmentState[key]?.exclusive?.sources||[]; /* no child segment: the line it always was (integration-704) */const ex=segmentState[key]?.exclusive?.sources||[],ck=childKeysOf(key);return ck.length?[...ex,...ck]:ex}
+// The children of the voxel takers ABOVE are sources too: an upper segment is built without its own children, so its final voxels do not contain them, and the segments below kept a child's voxels as their own (a cut-out or
+// hidden organ under contrast left soft tissue in its place instead of a hollow). Only the takers in `ex`: a plain upper segment takes its whole range, its children's
+// voxels in that range with it. A child's voxel OUTSIDE its parent's range is not drawn as the child (the shaders test the parent's range first), so it stays with the segment below (childLimitedTo): taking it out there would show a hole.
+// The segment whose range in use limits what the child takes from `key`: null = every voxel of the child is taken. An upper parent that adds voxels (Closing / hole filling) is drawn by its mask alone, so its child is drawn
+// everywhere; a parent's range that holds the whole range of `key` leaves nothing outside (unless `key` adds voxels, which may lie anywhere): no range has to be read then.
+export function childLimitedTo(key,childKey){
+ const p=childByKey(childKey)?.parentKey,P=segmentState[p],L=segmentState[key];if(!P||!L||p===key||segmentAddsVoxels(P))return null;
+ return !segmentAddsVoxels(L)&&P.min<=L.min&&P.max>=L.max?null:p;
+}
+export function segmentSourcesOf(key){
+ const ex=segmentState[key]?.exclusive?.sources||[];if(!childSegments.length)return ex; // no child segment: the line it always was (integration-704)
+ const ck=[...ex.flatMap(childKeysOf),...childKeysOf(key)];return ck.length?[...ex,...ck]:ex;
+}
 // the display / run / mask path decided voxel by voxel: own post-processing, manual edits, or voxel takers above
 export function segmentNeedsVoxelMask(key){const s=segmentState[key];return !!s&&(segmentNeedsGlobalMask(s)||segmentEditActive(key)||segmentSourcesOf(key).length>0)}
 // own post-processing or voxel takers above (manual edits are drawn from finalRuns separately)
 export function segmentHasProcessedMask(key){const s=segmentState[key];return !!s&&(segmentNeedsGlobalMask(s)||segmentSourcesOf(key).length>0)}
 export function segmentKeyOf(seg){for(const k of SEGMENT_PRESET_ORDER)if(segmentState[k]===seg)return k;return null}
+// the presets to rebuild when the children of `parents` changed: the parents and the segments below that follow them, each once
+export function segmentsFollowingChildrenOf(parents){return [...new Set(parents.flatMap(k=>[k,...dependentsOf(k)]))]}
 // segments whose final voxels depend on this one's (transitively through their sources)
 export function dependentsOf(key){
  const out=new Set(),visit=k=>{for(const o of SEGMENT_PRESET_ORDER)if(!out.has(o)&&o!==key&&segmentSourcesOf(o).includes(k)){out.add(o);visit(o)}};
@@ -276,7 +290,7 @@ function sourceExclusionMask(v,key){
  const src=segmentSourcesOf(key);if(!src.length)return null;
  const E=new Uint8Array(v.columns*v.rows*v.slices);
  for(const u of src){
-  if(isChildKey(u)){const c=childByKey(u),w=v.columns,h=v.rows;if(c)for(let z=0;z<v.slices;z++){const a=c.runsBySlice?.[z];if(!a)continue;for(let i=0;i<a.length;i+=3)E.fill(1,z*w*h+a[i]*w+a[i+1],z*w*h+a[i]*w+a[i+2]+1)}continue} // a child's mask goes straight into the exclusion
+  if(isChildKey(u)){const c=childByKey(u),w=v.columns,h=v.rows,P=segmentState[childLimitedTo(key,u)],T=v.data;if(c&&P)for(let z=0;z<v.slices;z++){const a=c.runsBySlice?.[z];if(!a)continue;for(let i=0;i<a.length;i+=3)for(let q=z*w*h+a[i]*w+a[i+1],e=z*w*h+a[i]*w+a[i+2];q<=e;q++)if(T[q]>=P.min&&T[q]<=P.max)E[q]=1}else if(c)for(let z=0;z<v.slices;z++){const a=c.runsBySlice?.[z];if(!a)continue;for(let i=0;i<a.length;i+=3)E.fill(1,z*w*h+a[i]*w+a[i+1],z*w*h+a[i]*w+a[i+2]+1)}continue} // a child's mask goes straight into the exclusion
   const m=finalSegmentMask(v,u);for(let i=0;i<E.length;i++)if(m[i])E[i]=1}
  return E;
 }

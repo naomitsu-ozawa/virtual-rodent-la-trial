@@ -13,7 +13,7 @@
 // Hidden parts are not looked at: they still count as tissue (shorter jumps, the shader's own test decides). Where the full texture allows a jump through them (hideVMode) the caller does not use the map, and there is none while a plane cuts a single child
 // segment: inside it the body is drawn faster as before.
 
-import { createFarAligned, farAligned } from './vr-far-map.js?v=20261225-build917';
+import { createFarAligned, farAligned } from './vr-far-map.js?v=20261228-build918';
 
 // own / ring: the class channels (bits) with tissue in the cell / in the cell and the ring of one voxel round it; kid: 1 = a child voxel in the cell, or null; dims: cells; vox: the voxels of the texture; he: its half extents in object space (y runs down);
 // slots: [{bit, planes: [[x, y, z, w], ..] (cut: dot(n, p) < w), kids: the child voxels stay}], only the slots on screen. Self-contained: part of the worker's source
