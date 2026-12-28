@@ -22,7 +22,7 @@ describe('vrDataKey / hiddenClsKey count baseRuns only for processed-mask segmen
   it('the voxels of a segment VR does not show do not change the key; those of a shown one do, and showing it does', () => {
     const i = src.indexOf('export function vrDataKey(){'), text = src.slice(i + 7, src.indexOf('\n}\n', i) + 2);
     const seg = { soft: { active: true, enabled: true }, lung: { active: true, enabled: false } }, edit = { soft: {}, lung: {} }; let event = false;
-    const key = new Function('gpuVolumeTarget', 'SEGMENT_PRESET_ORDER', 'segmentState', 'segmentEditState', 'segAvail', 'segmentHasProcessedMask', 'idOf', 'segmentSourceSignature', 'shownRegions', 'shownChildren', 'gpuSegmentOrder', text + ';return vrDataKey')(
+    const key = new Function('gpuVolumeTarget', 'SEGMENT_PRESET_ORDER', 'segmentState', 'segmentEditState', 'segAvail', 'segmentHasProcessedMask', 'idOf', 'segmentSourceSignature', 'shownRegions', 'shownChildren', 'pageSlots', text + ';return vrDataKey')(
       () => ({ series: { id: 'x' } }), ['soft', 'lung'], seg, edit, g => !!g?.active && (!!g.enabled || event), () => true, o => o ? o.id : 0, () => '', () => [], () => [], () => ['soft']);
     const k0 = key(); seg.lung.enabled = true; expect(key()).not.toBe(k0); seg.lung.enabled = false; expect(key()).toBe(k0); // shown before its voxels exist
     edit.lung.baseRuns = { id: 8 }; expect(key()).toBe(k0);

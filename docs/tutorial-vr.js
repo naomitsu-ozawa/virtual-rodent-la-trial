@@ -365,7 +365,7 @@ export function menuTargetRect(widgets, target) {
   if (target === 'levels') { const bs = widgets.filter(x => typeof x.id === 'string' && x.id.startsWith('level:')); if (!bs.length) return null; const x0 = Math.min(...bs.map(b => b.x)), y0 = Math.min(...bs.map(b => b.y)), x1 = Math.max(...bs.map(b => b.x + b.w)), y1 = Math.max(...bs.map(b => b.y + b.h)); return { rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, from: 'bottom' }; } // the Lv0-Lv3 buttons of the データ row (the data-switch page: only shows where)
   if (target === 'slider') { const s = widgets.find(x => x.type === 'slider'); if (!s) return null; const kx = s.x + s.w * (+s.value || 0), cy = s.y + s.h / 2; return { rect: { x: kx - 26, y: cy - 26, w: 52, h: 52 }, from: 'bottom' }; }
   const want = target === 'seg-hide' ? 'hide' : target === 'seg-show' ? 'show' : null; if (!want) return null;
-  const b = widgets.find(x => typeof x.id === 'string' && x.id.startsWith('seg:') && x.id.endsWith(':' + want) && !x.on && !x.disabled); if (!b) return null;
+  const b = widgets.find(x => typeof x.id === 'string' && x.id.startsWith('seg:') && x.id.endsWith(':' + want) && !x.on); if (!b) return null;
   return { rect: { x: b.x, y: b.y, w: b.w, h: b.h }, from: 'top', key: b.id.split(':')[1] }; // from above: the first tissue's row has nothing above it but the status line
 }
 // where the かんたんメニュー lights for a step (target = the step's menu: 'seg-hide' | 'seg-show' | 'slider'), from the menu's own widgets (event-mode.js simpleMenuLayout ids):
@@ -378,6 +378,6 @@ export function menuAnnotation(widgets, target, phase = 0) {
     return { type: 'draw', tut: 'slider', draw: ctx => drawKnobHint(ctx, { kx, cy, phase }) };
   }
   const want = target === 'seg-hide' ? 'hide' : target === 'seg-show' ? 'show' : null; if (!want) return null;
-  const b = widgets.find(x => typeof x.id === 'string' && x.id.startsWith('seg:') && x.id.endsWith(':' + want) && !x.on && !x.disabled); if (!b) return null;
+  const b = widgets.find(x => typeof x.id === 'string' && x.id.startsWith('seg:') && x.id.endsWith(':' + want) && !x.on); if (!b) return null;
   return { type: 'draw', tut: b.id, draw: ctx => drawPointer(ctx, { x: b.x, y: b.y, w: b.w, h: b.h, phase, from: null }) }; // the outline only: the moving arrow is the 3D one (tutorial-3d.js createBoardArrow)
 }

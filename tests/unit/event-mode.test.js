@@ -54,15 +54,6 @@ describe('the generic VR かんたん menu: segments and the trigger switch', ()
     for (const l of EVENT_LEVELS) { expect(l.segments).toBeUndefined(); expect(l.labels).toBeUndefined(); }
     expect(simpleMenuLayout.length).toBe(1); // simpleMenuLayout(o): no level argument
   });
-  it('a segment without a GPU slot has resting buttons (表示 / 非表示 / 断面を追加); the other rows are unchanged', () => {
-    const text = { show: '表示', hide: '非表示', section: '断面', sliceOpacity: 'x', scale: 'x', trigger: 'x', results: 'x', total: 'x', page: 'x', noSeg: 'x', home: 'x', undo: 'x', reset: 'x', all: 'x', exit: 'x' };
-    for (const sectionAdd of [undefined, { label: '断面を追加', disabled: false }]) {
-      const w = simpleMenuLayout({ text, sectionAdd, segments: [{ key: 'soft', name: '軟部組織', on: false }, { key: 'lung', name: '空気', on: false, disabled: true }], results: [], sliceOpacity: 0.6 });
-      const btns = k => w.filter(x => x.type === 'button' && x.id.startsWith('seg:' + k + ':'));
-      expect(btns('soft').length).toBe(sectionAdd ? 3 : 2); expect(btns('soft').some(b => b.disabled)).toBe(false);
-      expect(btns('lung').length).toBe(sectionAdd ? 3 : 2); expect(btns('lung').every(b => b.disabled)).toBe(true);
-    }
-  });
   it('segment rows = the shown segments of the loaded data, in order, capped', () => {
     expect(simpleMenuSegments(['bone'])).toEqual(['bone']);
     expect(simpleMenuSegments(['bone', 'soft', 'fat', 'lung'])).toEqual(['bone', 'soft', 'fat', 'lung']);

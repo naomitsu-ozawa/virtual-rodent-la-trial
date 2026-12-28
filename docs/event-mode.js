@@ -121,9 +121,9 @@ export const ROW_NAME_X = SIMPLE_MENU.X + 76, ROW_VOL_X = 556, TOGGLE_X = 754, T
 export function simpleMenuLayout(o){
  const M=SIMPLE_MENU,t=o.text,w=[],X=M.X,label=(id,x,y,text,extra={})=>w.push({type:'label',id,x,y,text,...extra});
  const btn=(id,x,y,wd,text,on,extra={})=>w.push({type:'button',id,x,y,w:wd,h:M.BTN_H,label:text,on,...extra});
- const row=(id,y,name,color,on,off)=>{label(id+':name',X,y+40,name,{color,bold:true,size:34});btn(id+':show',440,y,250,t.show,on,{size:32,color:on?color:undefined,...(off?{disabled:true}:{})});btn(id+':hide',710,y,250,t.hide,!on,{size:32,...(off?{disabled:true}:{})})};
+ const row=(id,y,name,color,on)=>{label(id+':name',X,y+40,name,{color,bold:true,size:34});btn(id+':show',440,y,250,t.show,on,{size:32,color:on?color:undefined});btn(id+':hide',710,y,250,t.hide,!on,{size:32})};
  // selective section: o.sectionAdd = {label, disabled} gives every segment row a third button 「断面を追加」 (id 'seg:<key>:section': a section of that segment); 表示 / 非表示 narrow to make room. Without it the rows are as before
- const segRowSec=(id,y,name,color,on,sa,off)=>{label(id+':name',X,y+40,name,{color,bold:true,size:34});btn(id+':show',440,y,170,t.show,on,{size:32,color:on?color:undefined,...(off?{disabled:true}:{})});btn(id+':hide',620,y,170,t.hide,!on,{size:32,...(off?{disabled:true}:{})});btn(id+':section',800,y,M.W-X-800,sa.label,false,{size:26,disabled:!!sa.disabled||!!off})}; // off = the segment has no GPU slot in this session (segment-slots.js): it cannot be shown
+ const segRowSec=(id,y,name,color,on,sa)=>{label(id+':name',X,y+40,name,{color,bold:true,size:34});btn(id+':show',440,y,170,t.show,on,{size:32,color:on?color:undefined});btn(id+':hide',620,y,170,t.hide,!on,{size:32});btn(id+':section',800,y,M.W-X-800,sa.label,false,{size:26,disabled:!!sa.disabled})};
  // one list row's non-text widgets: the colour sample (a button with no action: swatch) and the 色 / 表示 toggles (ids '<id>:color' / '<id>:shape')
  const rowToggles=(id,ry,r)=>{
   const dis=!!r.disabled,colorOn=r.colorOn!==false,shapeOn=r.shapeOn!==false;
@@ -136,7 +136,7 @@ export function simpleMenuLayout(o){
  let y=M.TOP;
  const segs=o.segments||[];
  if(!segs.length){label('noseg',X,y+40,t.noSeg);y+=M.ROW}
- for(const s of segs.slice(0,MAX_SEG_ROWS)){if(o.sectionAdd)segRowSec('seg:'+s.key,y,s.name,s.color||'#fff',s.on,o.sectionAdd,s.disabled);else row('seg:'+s.key,y,s.name,s.color||'#fff',s.on,s.disabled);y+=M.ROW}
+ for(const s of segs.slice(0,MAX_SEG_ROWS)){if(o.sectionAdd)segRowSec('seg:'+s.key,y,s.name,s.color||'#fff',s.on,o.sectionAdd);else row('seg:'+s.key,y,s.name,s.color||'#fff',s.on);y+=M.ROW}
  if(segs.length>MAX_SEG_ROWS){label('seg:more',X,y+8,'… +'+(segs.length-MAX_SEG_ROWS),{size:24,color:'#9fb3c3'});y+=40}
  row('section',y,t.section,'#cfe3f0',!!o.sectionOn);y+=M.ROW;
  const so=sliceOpacityValue(o.sliceOpacity??SLICE_OPACITY_DEFAULT);

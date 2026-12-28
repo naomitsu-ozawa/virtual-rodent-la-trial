@@ -54,8 +54,8 @@ export function refuseSegmentEnable(key){
 }
 // sets the shown flag; the contrast preset moves between GPU slots, so the GPU edit masks follow when the slot assignment changed
 // (a processed segment shown again is resynced by its refresh in app.js; hiding needs no upload)
-export function setSegmentEnabled(key,on,before=gpuSegmentSignature()){ // before: the slot assignment the GPU edits were made for (a caller that changed `active` first passes the one from before that)
- segmentState[key].enabled=!!on;
+export function setSegmentEnabled(key,on){
+ const before=gpuSegmentSignature();segmentState[key].enabled=!!on;
  if(gpuSegmentSignature()!==before&&threeRenderMode==='volume')syncGpuVolumeEdits(sourceVolume||volume);
  renderChildTree(); // the children's toggles rest while their parent is unticked
 }
@@ -174,9 +174,9 @@ export function renderSegmentPresets(){
 }
 export function addSegmentPreset(key){
  if(!volume||!SEGMENT_PRESET_ORDER.includes(key)||segmentState[key].active)return;
- const seg=segmentState[key],slotsBefore=gpuSegmentSignature();seg.active=true; // a preset in use keeps its slot (segment-slots.js): contrast may move already here
+ const seg=segmentState[key];seg.active=true;
  // a fifth enabled segment is refused: the card is added, its checkbox stays off (turn another one off, then tick it)
- const allowed=!refuseSegmentEnable(key);setSegmentEnabled(key,allowed,slotsBefore);
+ const allowed=!refuseSegmentEnable(key);setSegmentEnabled(key,allowed);
  const enabled=$('[data-seg-enabled="'+key+'"]'),color=$('[data-seg-color="'+key+'"]'),min=$('[data-seg-min="'+key+'"]'),max=$('[data-seg-max="'+key+'"]'),opacity=$('[data-seg-opacity="'+key+'"]'),removeBtn=$('[data-seg-remove="'+key+'"]'),opening=$('[data-seg-opening="'+key+'"]'),closing=$('[data-seg-closing="'+key+'"]'),minComponent=$('[data-seg-min-component="'+key+'"]'),holeFill=$('[data-seg-hole-fill="'+key+'"]');
  enabled.checked=allowed;enabled.disabled=false;color.disabled=false;min.disabled=false;max.disabled=false;opacity.disabled=false;
  opening.disabled=false;closing.disabled=false;minComponent.disabled=false;holeFill.disabled=false;

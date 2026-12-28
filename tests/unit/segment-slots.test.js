@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { installDomStub, importApp } from '../helpers/dom-stub.js';
-import { gpuSlotOrder, canEnableSegment, enabledSegmentCount, slotSignature, GPU_SEGMENT_SLOTS } from '../../docs/segment-slots.js';
+import { gpuSlotOrder, canEnableSegment, enabledSegmentCount, slotSignature, GPU_SEGMENT_SLOTS, slotsWith } from '../../docs/segment-slots.js';
 
 // five presets (bone, soft, fat, lung, contrast), at most four enabled at once; the GPU views have four slots
 const ORDER = ['bone', 'soft', 'fat', 'lung', 'contrast'];
@@ -19,23 +19,9 @@ describe('gpuSlotOrder (pure)', () => {
     expect(gpuSlotOrder(ORDER, st('bone', 'soft', 'contrast'))).toEqual(['bone', 'soft', 'contrast', 'lung']);
     expect(gpuSlotOrder(ORDER, st('bone', 'soft', 'fat', 'contrast'))).toEqual(['bone', 'soft', 'fat', 'contrast']);
   });
-  it('a preset that is active but switched off keeps its slot while another one is not in use (体験会モード shows it inside VR / AR)', () => {
+  it('a preset that is active but switched off does not count as enabled', () => {
     const s = st('bone', 'contrast'); s.soft.active = true; // card shown, checkbox off
-    expect(gpuSlotOrder(ORDER, s)).toEqual(['bone', 'soft', 'contrast', 'lung']);
-  });
-  it('with all five in use the last hidden one gives up its slot: air, then fat, then soft tissue', () => {
-    const all = (...on) => { const s = st(...on); for (const k of ORDER) s[k].active = true; return s; };
-    expect(gpuSlotOrder(ORDER, all('bone', 'contrast'))).toEqual(['bone', 'soft', 'fat', 'contrast']);
-    expect(gpuSlotOrder(ORDER, all('contrast'))).toEqual(['bone', 'soft', 'fat', 'contrast']);
-    expect(gpuSlotOrder(ORDER, all('bone', 'lung', 'contrast'))).toEqual(['bone', 'soft', 'contrast', 'lung']);
-    expect(gpuSlotOrder(ORDER, all('bone', 'fat', 'lung', 'contrast'))).toEqual(['bone', 'contrast', 'fat', 'lung']);
-  });
-  it('an enabled preset never loses its slot, whatever is in use, while a slot is free', () => {
-    for (let a = 0; a < 32; a++) for (let e = 0; e < 32; e++) {
-      const s = Object.fromEntries(ORDER.map((k, i) => [k, { active: !!(a >> i & 1), enabled: !!(e >> i & 1) }])), on = ORDER.filter(k => s[k].active && s[k].enabled), r = gpuSlotOrder(ORDER, s);
-      expect(new Set(r).size).toBe(4); if (on.length <= 4) for (const k of on) expect(r).toContain(k);
-      if (ORDER.filter(k => s[k].active).length <= 4 && s.contrast.enabled) for (const k of ORDER) if (s[k].active) expect(r).toContain(k); // four or fewer in use: every one can be shown
-    }
+    expect(gpuSlotOrder(ORDER, s)).toEqual(['bone', 'contrast', 'fat', 'lung']);
   });
   it('always returns exactly the slot count, and never changes a state or the order passed in', () => {
     const s = st('contrast', 'bone'), o = [...ORDER];
@@ -102,22 +88,6 @@ describe('app state with the fifth preset', () => {
     expect(S.segmentState.contrast.min).toBe(300);
     expect(S.segmentState.bone.exclusive.empty).toBe(true); // wholly inside contrast: bone has nothing left by range alone
   });
-  it('adding a preset that moves contrast to another slot hands the GPU edits over again, whatever was shown and in use before', async () => {
-    const ST = await importApp('state'), O = S.SEGMENT_PRESET_ORDER, orders = [];
-    ST.setSceneState({ medicalVolume: { setEditRuns: (d, order) => orders.push(order.join()) } }); ST.setThreeRenderMode('volume');
-    ST.setVolume({ columns: 1, rows: 1, slices: 1, data: new Int16Array(1), spacing: [1, 1, 1] });
-    let moved = 0;
-    try {
-      for (let a = 0; a < 32; a++) for (let e = 0; e < 32; e++) for (const key of O) {
-        if ((e & ~a) || (a >> O.indexOf(key) & 1)) continue; // shown implies in use; the added one is not in use yet
-        O.forEach((k, i) => { S.segmentState[k].active = !!(a >> i & 1); S.segmentState[k].enabled = !!(e >> i & 1); });
-        if (O.filter(k => S.segmentState[k].enabled).length > 4) continue;
-        const before = S.gpuSegmentSignature(); orders.length = 0; UI.addSegmentPreset(key); const after = S.gpuSegmentSignature();
-        if (after !== before) { moved++; expect(orders.at(-1), before + ' + ' + key).toBe(after); }
-      }
-      expect(moved).toBeGreaterThan(50);
-    } finally { ST.setThreeRenderMode('surface'); ST.setSceneState(null); ST.setVolume(null); }
-  });
   it('refuseSegmentEnable: the fifth enable is refused with a message, nothing changes', () => {
     for (const k of ['bone', 'soft', 'fat', 'lung']) S.segmentState[k].active = S.segmentState[k].enabled = true;
     S.segmentState.contrast.active = true;
@@ -132,5 +102,33 @@ describe('app state with the fifth preset', () => {
   it('the refusal message exists in Japanese and English', () => {
     expect(I18N.ja.segmentLimit).toMatch(/4/); expect(I18N.en.segmentLimit).toMatch(/4/);
     expect(I18N.ja.contrast).toBe('造影領域'); expect(I18N.en.contrast).toBe('Contrast');
+  });
+});
+
+describe('slotsWith: a segment without a slot is shown inside the session', () => {
+  const ORDER5 = ['bone', 'soft', 'fat', 'lung', 'contrast'];
+  const all = on => Object.fromEntries(ORDER5.map(k => [k, { active: true, enabled: on.includes(k) }]));
+  it('every one of five segments can be shown from every state with a hidden slot, and only one slot changes', () => {
+    const state = all(['bone', 'contrast']), start = gpuSlotOrder(ORDER5, state);
+    expect(start).toEqual(['bone', 'contrast', 'fat', 'lung']); // as ever: air and fat need no wait
+    for (let bits = 0; bits < 32; bits++) {
+      const shown = new Set(ORDER5.filter((k, i) => bits >> i & 1));
+      let order = start;
+      for (const key of shown) {
+        const next = slotsWith(order, key, k => shown.has(k), state);
+        if (shown.size > 4) { if (!order.includes(key)) expect(next).toBe(null); continue; }
+        expect(next).not.toBe(null);
+        expect(next.filter((k, i) => k !== order[i]).length).toBeLessThanOrEqual(1);
+        expect(new Set(next).size).toBe(4);
+        order = next;
+      }
+      if (shown.size <= 4) for (const k of shown) expect(order).toContain(k);
+    }
+  });
+  it('a segment that has a slot changes nothing; one that is not in use gives way first', () => {
+    const order = ['bone', 'soft', 'fat', 'lung'], state = all([]);
+    expect(slotsWith(order, 'fat', () => false, state)).toBe(order);
+    state.soft.active = false;
+    expect(slotsWith(order, 'contrast', k => k === 'bone', state)).toEqual(['bone', 'contrast', 'fat', 'lung']);
   });
 });
