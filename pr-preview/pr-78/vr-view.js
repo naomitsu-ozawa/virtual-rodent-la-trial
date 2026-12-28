@@ -2894,6 +2894,7 @@ const segMode={};
 // masks, analysis results) and listed in the かんたん menu, so that showing it in VR works at once and needs no new preparation. Outside event mode only shown segments count, as before.
 // The session starts with what the page shows (initialVrModes: not enabled -> 非表示); segMode (VR-local) switches it from there.
 const segAvail=g=>!!g?.active&&(!!g.enabled||eventModeOn());
+const segNoSlot=key=>gpuSegmentOrder().indexOf(key)<0; // five segments in use, four GPU slots (segment-slots.js): this one cannot be shown in this session, its menu buttons rest
 const vrSegments=()=>eventModeOn()?Object.fromEntries(SEGMENT_PRESET_ORDER.map(k=>[k,{...segmentState[k],enabled:!!segmentState[k]?.active}])):segmentState;
 const initialVrModes=()=>{if(!eventModeOn())return;for(const k of Object.keys(segMode))delete segMode[k];for(const k of SEGMENT_PRESET_ORDER){const g=segmentState[k];if(g?.active&&!g.enabled)segMode[k]=2}};
 // the page's own preparation input (see vr-prep-inputs.js): getters over the globals, read when asked (not a snapshot), no allocation per call
@@ -5951,7 +5952,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    kidItems.forEach((k,j)=>{acts['kid:'+j+':color']=()=>{if(k.canToggle)pressChildColor(k.key)};acts['kid:'+j+':shape']=()=>{if(k.canToggle)setChildLook(k.key,{visible:!k.shapeOn})}});
    for(const key of keys)acts['seg:'+key]=v=>{emit('seg-toggle');const was=segMode[key]|0;segMode[key]=v?(was===2?0:was):2;if(v&&was===2)emit('seg-show');else if(!v&&was!==2)emit('seg-hide')}; // seg-hide / seg-show = the tissue really went hidden / shown (tutorial ステップ4)
    for(const key of keys)acts['seg:'+key+':section']=()=>{if(dedFull({kind:'preset',key}))return;addPlane(null,true,{target:{kind:'preset',key}})}; // selective section: the row's 断面を追加 (as the full menu's 表示 tab: a section of that parent preset at the volume's centre, facing the head)
-   const simple=simpleMenuLayout({sectionAdd:{label:tr('segSectionAdd'),disabled:dedFull(null)},segments:keys.map(k=>({key:k,name:tr(k),color:segmentState[k].color,on:segMode[k]!==2})),sectionOn:section.on,sliceOpacity:settings.sliceOpacity,scale:scaleView(),trigger:{show:triggerModeRow(hasRes),label:evLabelOn()},
+   const simple=simpleMenuLayout({sectionAdd:{label:tr('segSectionAdd'),disabled:dedFull(null)},segments:keys.map(k=>({key:k,name:tr(k),color:segmentState[k].color,on:segMode[k]!==2&&!segNoSlot(k),...(segNoSlot(k)?{disabled:true}:{})})),sectionOn:section.on,sliceOpacity:settings.sliceOpacity,scale:scaleView(),trigger:{show:triggerModeRow(hasRes),label:evLabelOn()},
     page:ui.resPage|0,results:regionList.map(r=>({hex:'#'+r.color.toString(16).padStart(6,'0'),name:vrChipTitle(r),text:vrVolumeText(r.mm3,sn),colorOn:regionColorSeen(r.rid),shapeOn:regionCountedVr(r.rid),disabled:!regionParentOn(regionById(r.rid)||r)})),kidPage:ui.kidPage|0,kids:kidItems.map(k=>({hex:k.hex,name:k.name,colorOn:k.colorOn,shapeOn:k.shapeOn,disabled:!k.canToggle})),showAll:(()=>{const n=hiddenShapeCount();return{n,label:tr('vrShowAllHidden').replace('{n}',String(n))}})(),total:(sn?sn.mark+' ':'')+regionList.reduce((a,r)=>a+(regionCountedVr(r.rid)?r.mm3:0),0).toFixed(2)+' mm³',resetArmed:resetArmed(ui.resetUntil||0,performance.now()),pair:pairRowOn()?{label:pairRowText(),on:pairShownNow(),busy:!!pairLoading||ui.swapBusy}:null,levels:(eventModeOn()||(tutLive&&!tutEnded))&&levelSwitchOn()?{items:levelSwitchItems(tr,globalThis.__vrlOpenSample,levelForSample(swapArmedId())?.id??null,levelSwitchTargets(globalThis.__vrlOpenSample)),busy:ui.swapBusy,hint:swapArmedId()?L.dataHint+levelNameOf(swapArmedId()):'',text:{title:L.dataT,again:L.dataAgain}}:null, // 元に戻す is always pressable: with nothing to undo it only says so (undoLast)
     text:{show:tr('evShow'),hide:tr('evHide'),color:tr('regionColorToggle'),shape:tr('regionShapeToggle'),section:L.sec,sliceOpacity:L.sl,scale:L.scaleL,trigger:tr('evMode'),trigPoint:tr('evModePoint'),trigLabel:tr('evModeAnalysis'),trigHintPoint:tr('evModeHintPoint'),trigHintLabel:tr('evModeHintAnalysis'),results:L.anT,kids:tr('childSegment'),total:L.anTotal,page:L.anPage,noSeg:L.noSeg,home:L.home,undo:L.ptUndo,reset:tr('evReset'),resetAgain:tr('evResetAgain'),all:tr('evAllSettings'),exit:tr(mode==='ar'?'evExitAr':'evExitVr')}});
    for(const it of simple){
@@ -5979,8 +5980,8 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    const kidsOf=new Map(treeGroups.map(g=>[g.key,g])),treeOn=!!ui.segTree&&treeGroups.length>0;
    // name + display mode. (VR / AR objects need no transparency): segments are always opaque, the opacity slider and its % are gone
    const segRow=(key,y)=>{const seg=segmentState[key],m=segMode[key]|0,g=kidsOf.get(key);label(X,y+36,tr(key),{color:seg.color||'#fff',bold:true,size:28});
-    L.segModes.forEach((t,j)=>btn(250+j*128,y,120,t,m===j,()=>{emit('seg-toggle');if(j===2&&m!==2)emit('seg-hide');else if(j!==2&&m===2)emit('seg-show');segMode[key]=j},{color:j===0?seg.color:undefined,size:28}));
-    btn(636,y,150,tr('segSectionAdd'),false,()=>{addPlane(null,true,{target:{kind:'preset',key}})},{size:22,disabled:dedFull({kind:'preset',key})}); // selective section: a section of this parent preset (as the 断面 tab's 断面を追加: at the volume's centre, facing the head)
+    L.segModes.forEach((t,j)=>btn(250+j*128,y,120,t,m===j,()=>{emit('seg-toggle');if(j===2&&m!==2)emit('seg-hide');else if(j!==2&&m===2)emit('seg-show');segMode[key]=j},{color:j===0?seg.color:undefined,size:28,disabled:segNoSlot(key)}));
+    btn(636,y,150,tr('segSectionAdd'),false,()=>{addPlane(null,true,{target:{kind:'preset',key}})},{size:22,disabled:segNoSlot(key)||dedFull({kind:'preset',key})}); // selective section: a section of this parent preset (as the 断面 tab's 断面を追加: at the volume's centre, facing the head)
     if(g)btn(796,y,MENU_W-X-796,(treeOn?'▾ ':'▸ ')+tr('analysisRegions')+' '+g.count,treeOn,()=>{ui.segTree=!ui.segTree;ui.treePage=0},{size:22})};
    const yb=MENU_H-110;
    if(treeOn){
@@ -6059,7 +6060,7 @@ export async function startVrView({language='ja',mode='vr',onStep=()=>{}}={}){
    if(segCut.status)label(X,yb2+490,segCut.status,{size:22,maxW:MENU_W-2*X,color:'#ffd27a'});
    // selective section: 断面を追加 per shown segment (the same as the 表示 tab's: a section of that parent preset at the volume's centre, facing the head), one button per segment named after it, below the status line
    {const act=SEGMENT_PRESET_ORDER.filter(k=>segAvail(segmentState[k]));if(act.length){const sy=yb2+520,bw=Math.min(220,(MENU_W-X-CX-(act.length-1)*12)/act.length);label(X,sy+36,tr('segSectionAdd'));
-    act.forEach((key,i)=>btn(CX+i*(bw+12),sy,bw,tr(key),false,()=>{addPlane(null,true,{target:{kind:'preset',key}})},{color:segmentState[key].color,size:24,disabled:dedFull({kind:'preset',key})}))}}
+    act.forEach((key,i)=>btn(CX+i*(bw+12),sy,bw,tr(key),false,()=>{addPlane(null,true,{target:{kind:'preset',key}})},{color:segmentState[key].color,size:24,disabled:segNoSlot(key)||dedFull({kind:'preset',key})}))}}
   }else if(ui.tab===2){
    // VR-local window: slider 0..1 over the app's slider range, presets set it as given
    const cr=[+wc.min,+wc.max],[cMin,cMax]=Number.isFinite(cr[0])&&Number.isFinite(cr[1])&&cr[0]<cr[1]?cr:[-2000,4000],wMax=Number.isFinite(+ww.max)&&+ww.max>1?+ww.max:8000,cl=(v,a,b)=>Math.min(b,Math.max(a,v));
